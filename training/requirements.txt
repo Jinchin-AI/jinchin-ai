@@ -1,0 +1,7 @@
+# Сургалтад backend-ийн сангууд дээр нэмэгдэх сангууд. PyTorch-ийг эхэлж тусад нь суулгана (README).
+-r ../backend/requirements.txt
+datasets
+accelerate
+transformers
+sentencepiece
+matplotlib

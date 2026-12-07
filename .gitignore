@@ -16,10 +16,8 @@ e5_ckpt/
 .env.*
 !.env.example
 
-# Notebook-ийн завсрын файлууд
-outputs/train_clean.csv
-outputs/jinchin_search.py
-outputs/candidates_hybrid_top15.jsonl
+# Сургалтын түр файлууд (training/run.py --quick, checkpoint)
+runs/
 
 # Frontend
 node_modules/

@@ -114,7 +114,7 @@ Fine-tune хийгээгүй ижил загвар ба бусад 4 аргат�
 `e5_jinchin_ft` нь [`intfloat/multilingual-e5-base`](https://huggingface.co/intfloat/multilingual-e5-base) загварыг АНУ-ын гаалийн 12,286 шийдвэр ба тэдгээрийн 3,000 монгол орчуулга дээр нэмж сургасан хувилбар. Repo-д ороогүй (1.1 GB). Авах хоёр арга:
 
 - Хүлээлгэн өгсөн `e5_jinchin_ft` хавтсыг repo-ийн үндсэн хавтсанд хуулна.
-- Эсвэл `Jinchin_AI_03_finetune.ipynb`-ийг Google Colab (T4 GPU) дээр **Run all** хийж дахин сургана (~20 минут). Гарсан `e5_jinchin_ft` хавтас ба `outputs/e5_ft_passages.npy` файлыг хуулна.
+- Эсвэл [Загварыг дахин сургах](#загварыг-дахин-сургах) хэсгийн дагуу өөрөө сургана (~20 минут, NVIDIA GPU). Загвар ба embedding зөв газартаа автоматаар бичигдэнэ.
 
 Загварыг солих бүрт `outputs/e5_ft_passages.npy`-г хамт солино эсвэл устгана (сервер шинээр тооцно). Хуучин embedding шинэ загвартай таарахгүй.
 
@@ -145,13 +145,24 @@ Fine-tune хийгээгүй ижил загвар ба бусад 4 аргат�
 
 ## Загварыг дахин сургах
 
-| Notebook | Хийх зүйл |
-|---|---|
-| `Jinchin_AI_01_data.ipynb` | Өгөгдлийн эх сурвалжуудыг ачаалж шалгана. |
-| `Jinchin_AI_02_baselines.ipynb` | Өгөгдөл цэвэрлэж (давхардал, хуучин код), суурь аргуудыг харьцуулна. |
-| `Jinchin_AI_03_finetune.ipynb` | Монгол орчуулга, загварыг нэмж сургах, эцсийн харьцуулалт, backend-ийн файлууд. |
+NVIDIA GPU-тэй компьютер эсвэл Google Colab (T4 GPU) дээр, [Суулгах](#суулгах) хэсгийн дагуу PyTorch суулгасны дараа, repo-ийн үндсэн хавтаснаас:
 
-Google Colab дээр **Runtime → Change runtime type → T4 GPU → Run all**. Өгөгдлийг Hugging Face-ээс автоматаар татна.
+```bash
+pip install -r training/requirements.txt
+python -m training.data            # өгөгдлийн хураангуй (~1 минут)
+python -m training.run --quick     # код ажиллаж байгааг шалгах: жижиг өгөгдөл, runs/quick/-д бичнэ
+python -m training.run             # бүтэн сургалт (~20 минут): outputs/ ба e5_jinchin_ft/-г шинэчилнэ
+```
+
+Өгөгдлийг интернэтээс автоматаар татна. Бүтэн сургалт `outputs/` дахь үр дүн ба `e5_jinchin_ft/` загварыг дарж бичнэ; хуучныг хадгалах бол `--out`, `--model-dir`-ээр өөр хавтас заана. GPU санах ой хүрэлцэхгүй бол `--batch 32`. Бүх тохиргоо: `python -m training.run --help`.
+
+| Файл | Хийх зүйл |
+|---|---|
+| `training/data.py` | Өгөгдөл ачаалах ба цэвэрлэх: хуучин код, давхардал, тесттэй давхардсан тайлбар (leakage) |
+| `training/methods.py` | Хайлтын аргууд (TF-IDF + LogReg, BM25, e5, hybrid) ба үнэлгээний үзүүлэлт |
+| `training/finetune.py` | Монгол орчуулга (NLLB-200), hard negative, fine-tune |
+| `training/report.py` | Үр дүнгийн хүснэгт ба график |
+| `training/run.py` | Бүх алхмыг дарааллаар ажиллуулж, `outputs/` ба загварыг хадгална |
 
 ## Файлын бүтэц
 
@@ -160,7 +171,7 @@ Google Colab дээр **Runtime → Change runtime type → T4 GPU → Run all**
 | `backend/` | Сервер (`app.py`), хайлтын модуль (`jinchin_search.py`), вэб хуудас (`static/`) |
 | `docs/API.md` | API-ийн баримт |
 | `outputs/` | Кодын текстийн жагсаалт, хайлтын тохиргоо, үнэлгээний хүснэгт ба график |
-| `Jinchin_AI_0*.ipynb` | Өгөгдөл бэлтгэх, загвар сургах, үнэлэх notebook |
+| `training/` | Өгөгдөл бэлтгэх, загвар сургах, үнэлэх код |
 
 ## Өгөгдөл ба лиценз
 

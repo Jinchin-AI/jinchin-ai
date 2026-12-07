@@ -10,7 +10,7 @@ Fine-tuned multilingual-e5 загвар (сонголтоор BM25-тай RRF hy
     # -> [{"rank": 1, "hs6": "610910", "text": "... > Of cotton", "similarity": 0.87}, ...]
 
 Анхаар: embedding (.npy) нь яг ижил загвараар тооцогдсон байх ёстой. Загвараа дахин сургавал
-notebook 03 шинэ e5_ft_passages.npy гаргана. Хоёуланг нь хамт солино.
+training/run.py шинэ e5_ft_passages.npy гаргана. Хоёуланг нь хамт солино.
 """
 import re
 from pathlib import Path
