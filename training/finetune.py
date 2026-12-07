@@ -15,7 +15,9 @@ def translate_to_mongolian(*text_lists, device, batch_size=48):
     Жагсаалт бүрийг тусад нь орчуулж, ижил дарааллаар буцаана. Загварыг дараа нь санах ойгоос чөлөөлнө.
     """
     from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
+    from transformers.utils import logging as hf_logging
 
+    hf_logging.set_verbosity_error()   # max_length/max_new_tokens-ийн хоосон анхааруулгыг нуух
     tok = AutoTokenizer.from_pretrained(MT_NAME, src_lang="eng_Latn")
     dtype = torch.float16 if device == "cuda" else torch.float32
     mt = AutoModelForSeq2SeqLM.from_pretrained(MT_NAME, torch_dtype=dtype).to(device).eval()
@@ -61,11 +63,13 @@ def training_rows(df, code_text):
                          "negative": "passage: " + df["neg_hs6"].map(code_text)})
 
 
-def finetune(rows, val, codes, texts, *, epochs, batch, lr, seed, device, work_dir):
+def finetune(rows, val, codes, texts, *, epochs, batch, lr, seed, device, work_dir, mini_batch=None):
     """multilingual-e5-base-ийг MultipleNegativesRankingLoss-оор fine-tune хийнэ.
 
     Loss нь (тайлбар, зөв код)-ыг ойртуулж, hard negative ба batch-ийн бусад кодоос холдуулна.
     NO_DUPLICATES: нэг batch-д ижил текст давхардахгүй, "худал буруу" жишээ үүсэхгүй.
+    mini_batch: batch-ийг жижиг хэсгээр тооцно (CachedMNRL, GradCache). Үр дүн нь бүтэн batch-тай
+    ижил, GPU санах ой хэд дахин бага, хурд ~20% удаан.
     Epoch бүрийн дараа CROSS val дээр хэмжинэ. Буцаах: (загвар, log_history).
     """
     from datasets import Dataset
@@ -90,7 +94,9 @@ def finetune(rows, val, codes, texts, *, epochs, batch, lr, seed, device, work_d
         learning_rate=lr, warmup_steps=int(0.1 * steps), fp16=(device == "cuda"),
         batch_sampler=BatchSamplers.NO_DUPLICATES, eval_strategy="epoch", save_strategy="no",
         logging_steps=max(1, min(25, steps // 10)), report_to="none", seed=seed)
+    loss = (losses.CachedMultipleNegativesRankingLoss(model, mini_batch_size=mini_batch) if mini_batch
+            else losses.MultipleNegativesRankingLoss(model))
     trainer = SentenceTransformerTrainer(model=model, args=args, train_dataset=train_ds,
-                                         loss=losses.MultipleNegativesRankingLoss(model), evaluator=val_ir)
+                                         loss=loss, evaluator=val_ir)
     trainer.train()
     return model, trainer.state.log_history

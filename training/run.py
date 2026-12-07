@@ -2,6 +2,7 @@
 
     python -m training.run            # бүтэн ажиллагаа (NVIDIA GPU дээр ~10-25 минут)
     python -m training.run --quick    # шалгах горим: жижиг өгөгдөл, 1 epoch, runs/quick/ хавтсанд бичнэ
+    python -m training.run --mini-batch 16 --gpu-mem 0.4   # GPU-г өөр програмтай хуваах (санах ойн 40%)
 
 Алхмууд:
     1. Өгөгдөл ачаалж цэвэрлэнэ (training/data.py)
@@ -49,11 +50,13 @@ def parse_args():
     p.add_argument("--out", help="гаралтын хавтас (default: outputs, --quick үед runs/quick)")
     p.add_argument("--model-dir", help="загвар хадгалах хавтас (default: e5_jinchin_ft, --quick үед runs/quick/e5_jinchin_ft)")
     p.add_argument("--epochs", type=int, default=2)
-    p.add_argument("--batch", type=int, default=64, help='"CUDA out of memory" гарвал 32')
+    p.add_argument("--batch", type=int, default=64, help='batch-ийн хэмжээ. Санах ой хүрэлцэхгүй бол үүнийг биш --mini-batch-ийг ашиглана')
     p.add_argument("--lr", type=float, default=2e-5)
     p.add_argument("--max-per-code", type=int, default=40, help="нэг кодод хамгийн ихдээ хэдэн жишээ")
     p.add_argument("--n-mn", type=int, default=3000, help="монгол руу орчуулах сургалтын тайлбарын тоо (0 = монголгүй)")
     p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--mini-batch", type=int, help="batch-ийг ийм хэмжээгээр хувааж тооцно: үр дүн ижил, санах ой бага (жишээ: 16)")
+    p.add_argument("--gpu-mem", type=float, help="GPU санах ойн дээд хувь, 0-1 (жишээ: 0.4; e5-base-д хамгийн багадаа ~9 GB). Тоглоом зэрэгт зай үлдээнэ")
     p.add_argument("--quick", action="store_true", help="жижиг өгөгдөл, 1 epoch: код ажиллаж байгааг шалгах")
     a = p.parse_args()
     a.out = Path(a.out or ("runs/quick" if a.quick else "outputs"))
@@ -79,6 +82,9 @@ def main():
     pd.set_option("display.max_colwidth", 60)
     a.out.mkdir(parents=True, exist_ok=True)
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    if device == "cuda" and a.gpu_mem:
+        # Хэтэрвэл удаан RAM руу шилжихийн оронд "out of memory" алдаа өгнө: --mini-batch-ийг багасгана
+        torch.cuda.set_per_process_memory_fraction(a.gpu_mem)
     torch.manual_seed(a.seed)
     np.random.seed(a.seed)
     T = Timer()
@@ -152,7 +158,8 @@ def main():
     rows = pd.concat([finetune.training_rows(train_cap, TEXT), finetune.training_rows(aug, TEXT)], ignore_index=True)
     print(f"Сургалтын мөр: {len(rows):,} (англи {len(train_cap):,} + монгол {len(aug):,})")
     model, log = finetune.finetune(rows, val, CODES, TEXTS, epochs=a.epochs, batch=a.batch, lr=a.lr,
-                                   seed=a.seed, device=device, work_dir=str(Path("runs") / "ckpt"))
+                                   seed=a.seed, device=device, work_dir=str(Path("runs") / "ckpt"),
+                                   mini_batch=a.mini_batch)
     print(report.val_history(log).to_string(index=False))
     report.plot_loss(log, a.out / "training_loss.png")
 
