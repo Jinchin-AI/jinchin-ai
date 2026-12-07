@@ -1,0 +1,13 @@
+Method,Test set,n,Top-1,Top-3,Top-10,Recall@15,2-digit,4-digit
+TF-IDF + LogReg,CROSS val,200,56.5,71.5,78.5,79.5,83.5,64.0
+TF-IDF + LogReg,CROSS test,200,49.0,63.5,70.5,73.0,77.0,54.0
+TF-IDF + LogReg,HSCodeComp,632,6.5,10.4,17.2,19.1,24.1,10.9
+BM25,CROSS val,200,7.0,16.0,24.5,27.0,37.0,15.0
+BM25,CROSS test,200,7.0,11.5,20.5,21.5,35.5,15.5
+BM25,HSCodeComp,632,5.7,15.3,24.5,28.8,32.6,16.3
+e5 (no fine-tune),CROSS val,200,14.5,25.0,39.0,43.5,58.5,31.5
+e5 (no fine-tune),CROSS test,200,10.5,21.5,31.5,39.5,57.5,24.5
+e5 (no fine-tune),HSCodeComp,632,9.0,16.8,32.6,36.7,42.1,19.5
+Hybrid BM25 + e5,CROSS val,200,13.0,20.5,35.5,42.0,56.0,24.5
+Hybrid BM25 + e5,CROSS test,200,11.0,17.0,31.5,35.5,52.0,22.0
+Hybrid BM25 + e5,HSCodeComp,632,11.1,22.9,35.1,41.0,47.2,25.9

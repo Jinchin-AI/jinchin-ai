@@ -1,0 +1,27 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Загвар ба том файлууд (git-д оруулахгүй, тусад нь хүлээлгэн өгнө)
+e5_jinchin_ft/
+e5_ckpt/
+*.safetensors
+*.npy
+*.zip
+
+# Нууц тохиргоо
+.env
+.env.*
+!.env.example
+
+# Notebook-ийн завсрын файлууд
+outputs/train_clean.csv
+outputs/jinchin_search.py
+outputs/candidates_hybrid_top15.jsonl
+
+# Frontend
+node_modules/
+.next/
+.vercel/

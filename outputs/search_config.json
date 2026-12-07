@@ -1,0 +1,11 @@
+{
+  "method": "e5 fine-tuned",
+  "hybrid": false,
+  "k": 15,
+  "base_model": "intfloat/multilingual-e5-base",
+  "epochs": 2,
+  "batch": 64,
+  "lr": 2e-05,
+  "max_per_code": 40,
+  "n_mongolian_aug": 3000
+}

@@ -1,0 +1,7 @@
+Test set,Method,n (6 бүлэг),Top-1 (6 бүлэг),Top-1 (бүгд),Recall@15 (6 бүлэг),Recall@15 (бүгд)
+CROSS test,e5 (no fine-tune),126,11.9,10.5,44.4,39.5
+CROSS test,e5 fine-tuned,126,41.3,39.0,81.7,76.0
+HSCodeComp,e5 (no fine-tune),201,5.5,9.0,26.9,36.7
+HSCodeComp,e5 fine-tuned,201,22.4,21.2,58.7,66.0
+CROSS test MN (MT),e5 (no fine-tune),126,0.8,1.0,7.1,6.0
+CROSS test MN (MT),e5 fine-tuned,126,13.5,13.5,44.4,41.5

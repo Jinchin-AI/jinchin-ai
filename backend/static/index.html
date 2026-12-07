@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Жинчин AI: БТКУС код санал болгох</title>
+<style>
+  :root { --ink:#191919; --muted:#666; --line:#e4e4e4; --accent:#1f5fae; --soft:#eef4fb; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: #fafafa; }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  textarea { width: 100%; min-height: 150px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: #fff; }
+  .bar { display: flex; gap: 12px; align-items: center; margin: 10px 0 22px; flex-wrap: wrap; }
+  button { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 9px 18px; font: inherit; cursor: pointer; }
+  button:disabled { opacity: .55; cursor: wait; }
+  #status { color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; background: #f6f6f6; }
+  tr:last-child td { border-bottom: 0; }
+  .code { font-family: ui-monospace, Consolas, monospace; font-weight: 600; }
+  .path { color: var(--muted); font-size: 13px; }
+  .alts span { display: inline-block; margin: 0 6px 4px 0; padding: 1px 8px; border-radius: 99px; background: var(--soft); font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  .note { margin-top: 18px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Жинчин AI</h1>
+  <p class="sub">Мөр бүрт нэг барааны тайлбар (англи эсвэл монгол). Сервер БТКУС-ын 6 оронтой хамгийн ойр кодуудыг санал болгоно.</p>
+  <textarea id="items">men's knitted cotton t-shirt
+Ухаалаг гар утас
+Portland cement in 50 kg bags
+Brake pads for passenger cars
+Хүүхдийн хуванцар тоглоом машин</textarea>
+  <div class="bar"><button id="go">Код олох</button><span id="status"></span></div>
+  <table id="out" hidden>
+    <thead><tr><th>#</th><th>Тайлбар</th><th>Санал болгосон код</th><th>Ойролцоо байдал</th><th>Бусад нэр дэвшигч</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <p class="note">Санал болгосон код нь зөвлөмж: эцсийн кодыг зуучлагч шалгаж баталгаажуулна. "Ойролцоо байдал" нь итгэлийн түвшин биш, хайлтын оноо. Тайлбарыг сервер хадгалахгүй.</p>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const cell = (tr, text, cls) => { const td = tr.insertCell(); if (cls) td.className = cls; td.textContent = text; return td; };
+
+$("#go").addEventListener("click", async () => {
+  const items = $("#items").value.split("\n").map((s) => s.trim()).filter(Boolean);
+  if (!items.length) return;
+  $("#go").disabled = true; $("#status").textContent = "Хайж байна…";
+  try {
+    const r = await fetch("/classify", { method: "POST", headers: { "Content-Type": "application/json" },
+                                         body: JSON.stringify({ items, k: 15 }) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}: ${await r.text()}`);
+    const data = await r.json();
+    const body = $("#out tbody"); body.replaceChildren();
+    data.results.forEach((row, i) => {
+      const tr = body.insertRow();
+      cell(tr, i + 1);
+      cell(tr, row.description);
+      const td = tr.insertCell();
+      const code = document.createElement("div"); code.className = "code"; code.textContent = row.code;
+      const path = document.createElement("div"); path.className = "path"; path.textContent = row.code_text;
+      td.append(code, path);
+      cell(tr, row.candidates[0].similarity.toFixed(2));
+      const alts = tr.insertCell(); alts.className = "alts";
+      row.candidates.slice(1, 4).forEach((c) => {
+        const s = document.createElement("span"); s.textContent = c.hs6; s.title = c.text; alts.append(s);
+      });
+    });
+    $("#out").hidden = false;
+    $("#status").textContent = `${items.length} мөр, сервер дээр ${data.ms} ms`;
+  } catch (e) {
+    $("#status").textContent = "Алдаа: " + e.message;
+  } finally {
+    $("#go").disabled = false;
+  }
+});
+</script>
+</body>
+</html>

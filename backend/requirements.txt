@@ -1,0 +1,11 @@
+# PyTorch-ийг эхэлж тусад нь суулгана:
+#   NVIDIA GPU: pip install torch --index-url https://download.pytorch.org/whl/cu128
+#   GPU-гүй (CPU): pip install torch --index-url https://download.pytorch.org/whl/cpu
+fastapi>=0.110
+uvicorn[standard]
+python-dotenv
+sentence-transformers>=3.1
+scikit-learn
+pandas
+numpy
+rank-bm25
