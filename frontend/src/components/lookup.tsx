@@ -136,7 +136,7 @@ function ErrorCard({ error, onRetry }: { error: ApiError; onRetry: () => void })
       <p className="text-[15px]">{error.message}</p>
       {error.kind === "offline" && (
         <p className="text-sm text-ink/75">
-          Backend ажиллаж байгаа эсэхийг шалгана: repo-ийн үндсэн хавтаснаас{" "}
+          Сервер унтсан байвал асахад хагас минут орчим болно. Дахин оролдоно уу. Local backend ашиглаж байгаа бол repo-ийн үндсэн хавтаснаас{" "}
           <code className="rounded bg-white px-1.5 py-0.5 text-[13px]">python -m uvicorn backend.app:app --port 8000</code>
         </p>
       )}
