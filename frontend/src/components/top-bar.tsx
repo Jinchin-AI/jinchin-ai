@@ -1,0 +1,55 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { ServerStatus } from "./server-status";
+
+const NAV = [
+  { href: "/", label: "Код хайх", short: "Хайх" },
+  { href: "/invoice", label: "Нэхэмжлэх", short: "Нэхэмжлэх" },
+  { href: "/queue", label: "Хянах дараалал", short: "Дараалал" },
+  { href: "/history", label: "Түүх", short: "Түүх" },
+] as const;
+
+export function TopBar() {
+  const pathname = usePathname();
+
+  return (
+    <header className="flex flex-wrap items-center gap-2 px-6 py-4 md:px-10">
+      <Link href="/" className="flex flex-1 items-center gap-2.5">
+        <span className="flex size-7 items-center justify-center rounded-full bg-brand text-sm font-bold text-white" aria-hidden>
+          Ж
+        </span>
+        <span className="text-base font-bold">Жинчин AI</span>
+      </Link>
+
+      <nav
+        aria-label="Үндсэн цэс"
+        className="order-last -mx-2 flex w-[calc(100%+1rem)] items-center justify-between gap-1 overflow-x-auto whitespace-nowrap sm:justify-start sm:gap-2 md:order-none md:mx-0 md:w-auto"
+      >
+        {NAV.map(({ href, label, short }) => {
+          const active = pathname === href;
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={active ? "page" : undefined}
+              className={`rounded-full px-3 py-2 text-[13px] sm:px-4 sm:text-sm focus-visible:outline-2 focus-visible:outline-brand ${
+                active ? "bg-brand/10 font-semibold text-brand" : "text-ink/70 hover:bg-ink/5 hover:text-ink"
+              }`}
+            >
+              <span aria-hidden className="sm:hidden">
+                {short}
+              </span>
+              <span className="sr-only sm:not-sr-only">{label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+
+      <div className="flex flex-1 justify-end">
+        <ServerStatus />
+      </div>
+    </header>
+  );
+}

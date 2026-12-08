@@ -1,0 +1,172 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { resolveDecision, type Decision } from "@/lib/decisions";
+import { formatCode, leafText } from "@/lib/hs";
+import { AlertIcon, CheckIcon } from "./icons";
+import { formatDate, useDecisions } from "./use-decisions";
+
+const pill =
+  "rounded-full px-[22px] py-[11px] text-sm font-semibold transition-colors outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50";
+
+export function Queue() {
+  const { state, reload, setRows } = useDecisions("review");
+  const [resolved, setResolved] = useState(0);
+
+  return (
+    <div className="flex w-full max-w-[880px] flex-col gap-5">
+      <div className="flex flex-col gap-1 text-center">
+        <h1 className="text-[32px] font-bold">Хянах дараалал</h1>
+        <p className="text-[15px] text-ink/70">“Хянуулах” гэж илгээсэн бараа. Ахлах зуучлагч кодыг шалгаж шийднэ.</p>
+      </div>
+
+      <div className="flex items-center gap-3 text-sm">
+        <span className="text-ink/70">
+          {state.status === "done" && (
+            <>
+              <span className="tabular font-semibold text-ink">{state.rows.length}</span> хүлээгдэж буй
+              {resolved > 0 && <> · {resolved} шийдсэн</>}
+            </>
+          )}
+        </span>
+        <button type="button" onClick={reload} className="ml-auto font-semibold text-brand underline-offset-4 hover:underline">
+          Шинэчлэх
+        </button>
+      </div>
+
+      <div aria-live="polite" className="contents">
+        {state.status === "loading" && (
+          <div role="status" className="flex flex-col gap-3">
+            <span className="sr-only">Ачаалж байна…</span>
+            {[0, 1].map((i) => (
+              <div key={i} className="h-40 animate-pulse rounded-3xl bg-ink/[0.03]" />
+            ))}
+          </div>
+        )}
+
+        {state.status === "error" && (
+          <div role="alert" className="flex items-center gap-2 rounded-3xl bg-warn/[0.06] p-6 text-[15px]">
+            <AlertIcon className="size-4 text-warn" />
+            <span className="font-semibold text-warn">Ачаалж чадсангүй.</span> {state.message}
+          </div>
+        )}
+
+        {state.status === "done" && state.rows.length === 0 && (
+          <div className="flex flex-col items-center gap-3 rounded-3xl bg-ink/[0.03] px-8 py-12 text-center">
+            <CheckIcon className="size-6 text-brand" />
+            <p className="text-[15px] text-ink/75">Хянах зүйл алга.</p>
+            <Link href="/" className="text-sm font-semibold text-brand underline-offset-4 hover:underline">
+              Код хайх руу
+            </Link>
+          </div>
+        )}
+
+        {state.status === "done" &&
+          state.rows.map((d) => (
+            <ReviewItem
+              key={d.id}
+              decision={d}
+              onResolved={() => {
+                setRows((rows) => rows.filter((r) => r.id !== d.id));
+                setResolved((n) => n + 1);
+              }}
+            />
+          ))}
+      </div>
+    </div>
+  );
+}
+
+function ReviewItem({ decision: d, onResolved }: { decision: Decision; onResolved: () => void }) {
+  const [code, setCode] = useState(d.chosen_code);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const candidates = d.candidates.some((c) => c.hs6 === code)
+    ? d.candidates
+    : [{ rank: 0, hs6: code, text: "", similarity: 0 }, ...d.candidates];
+  const text = candidates.find((c) => c.hs6 === code)?.text ?? "";
+
+  async function resolve() {
+    setBusy(true);
+    setError(null);
+    try {
+      await resolveDecision(d.id, code, note.trim() || null);
+      onResolved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <article className="flex flex-col gap-4 rounded-3xl bg-ink/[0.03] p-5 md:p-6">
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <p className="text-[17px] font-semibold">{d.description}</p>
+          <p className="text-xs text-ink/60">
+            {formatDate(d.created_at)} · AI санал <span className="tabular font-semibold">{formatCode(d.suggested_code)}</span>
+            {d.changed && (
+              <>
+                {" "}· зуучлагч <span className="tabular font-semibold">{formatCode(d.chosen_code)}</span> сонгосон
+              </>
+            )}
+          </p>
+        </div>
+        <span className="rounded-full bg-warn/10 px-2.5 py-1 text-xs font-semibold text-warn">Хянагдаж буй</span>
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`code-${d.id}`} className="text-xs font-medium text-ink/70">
+            Эцсийн код
+          </label>
+          <select
+            id={`code-${d.id}`}
+            value={code}
+            disabled={busy}
+            onChange={(e) => setCode(e.target.value)}
+            className="tabular w-full min-w-0 truncate rounded-xl border border-ink/20 bg-white px-3 py-2.5 text-[15px] font-semibold focus:border-brand focus:outline-2 focus:outline-brand/25"
+          >
+            {candidates.map((c) => (
+              <option key={c.hs6} value={c.hs6}>
+                {formatCode(c.hs6)}
+                {c.text && ` — ${leafText(c.text).slice(0, 60)}`}
+                {c.hs6 === d.suggested_code ? " (AI)" : ""}
+              </option>
+            ))}
+          </select>
+          {text && <p className="line-clamp-3 text-xs text-ink/60">{text.replaceAll(" > ", " › ")}</p>}
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`note-${d.id}`} className="text-xs font-medium text-ink/70">
+            Тэмдэглэл (заавал биш)
+          </label>
+          <textarea
+            id={`note-${d.id}`}
+            value={note}
+            disabled={busy}
+            onChange={(e) => setNote(e.target.value)}
+            rows={3}
+            maxLength={500}
+            placeholder="Яагаад энэ кодыг сонгосон бэ"
+            className="resize-none rounded-xl border border-ink/20 bg-white px-3 py-2 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        {error && (
+          <p role="alert" className="flex items-center gap-2 text-sm text-warn">
+            <AlertIcon className="size-4" /> {error}
+          </p>
+        )}
+        <button type="button" onClick={resolve} disabled={busy} className={`${pill} ml-auto bg-brand text-white hover:bg-brand-strong`}>
+          {busy ? "Хадгалж байна…" : `Шийдэх · ${formatCode(code)}`}
+        </button>
+      </div>
+    </article>
+  );
+}

@@ -1,0 +1,22 @@
+@import "tailwindcss";
+
+/* Design tokens from Figma "02 Зөөлөн · Soft" (white + ink + green).
+   Amber is only for "Шалгах" (needs review), always with an icon and a word. */
+@theme inline {
+  --color-paper: #ffffff;
+  --color-ink: #1c1917;
+  --color-brand: #15803d;
+  --color-brand-strong: #166534;
+  --color-warn: #b45309;
+  --font-sans: var(--font-manrope), system-ui, sans-serif;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+/* HS codes and scores line up in lists */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
