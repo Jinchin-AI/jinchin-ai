@@ -57,7 +57,7 @@ python -m uvicorn backend.app:app --port 8000
 
 ### Frontend (Next.js)
 
-Шинэ вэб хуудас `frontend/` хавтсанд. Node.js 20.9+ хэрэгтэй. Backend (дээрх) 8000 порт дээр ажиллаж байх ёстой.
+Шинэ вэб хуудас `frontend/` хавтсанд. Node.js 20.9+ хэрэгтэй. Анхдагчаар Modal дээр байршсан загварт (`https://joppari14--jinchin-ai.us-east.modal.run`) холбогдох тул backend-ийг өөрөө ажиллуулах шаардлагагүй. Local backend ашиглах бол `JINCHIN_API_URL=http://localhost:8000` гэж тохируулна.
 
 1. Supabase төсөл үүсгээд **SQL Editor** дээр [`docs/supabase.sql`](docs/supabase.sql)-ийг нэг удаа ажиллуулна.
 2. `frontend/.env.example`-ийг `frontend/.env.local` нэрээр хуулж Supabase-ийн URL ба **publishable** key-г бичнэ (secret key биш).
@@ -76,7 +76,7 @@ python -m uvicorn backend.app:app --port 8000
 | **Хянах дараалал** `/queue` | “Хянуулах” гэж илгээсэн бараа. Ахлах зуучлагч эцсийн кодыг сонгож шийднэ. |
 | **Түүх** `/history` | Хадгалсан бүх шийдвэр, шүүлт, AI саналыг зассан хувь. |
 
-Хөтөч `/api/*` руу хандана, Next.js түүнийг `JINCHIN_API_URL` (default `http://localhost:8000`) руу дамжуулна.
+Хөтөч `/api/*` руу хандана, Next.js түүнийг `JINCHIN_API_URL` (default нь Modal URL) руу дамжуулна. Modal хэсэг хугацаа ашиглагдаагүй бол унтдаг тул эхний хүсэлт удаан байж болно.
 
 > Нэвтрэх хэсэг одоогоор байхгүй: сайтын хаягтай хэн ч хадгалсан мэдээллийг харж, өөрчилж чадна. Зөвхөн туршилтын өгөгдөл ашиглана.
 

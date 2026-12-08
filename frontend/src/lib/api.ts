@@ -55,7 +55,7 @@ async function post<T>(path: string, body: unknown): Promise<T> {
     throw new ApiError(detail, "invalid");
   }
   if (!data) throw new ApiError("Сервертэй холбогдож чадсангүй.", "offline");
-  throw new ApiError("Серверт алдаа гарлаа. Терминалын log-ийг шалгана уу.", "server");
+  throw new ApiError("Серверт алдаа гарлаа. Хэсэг хүлээгээд дахин оролдоно уу.", "server");
 }
 
 export async function classify(text: string, k = 15): Promise<ClassifyResult> {
