@@ -96,13 +96,13 @@ export function History() {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Тайлбар эсвэл код…"
-          className="ml-auto w-full rounded-full border border-ink/20 bg-white px-4 py-2 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25 md:w-64"
+          className="ml-auto w-full rounded-full border border-ink/20 bg-paper px-4 py-2 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25 md:w-64"
         />
         {rows.length > 0 && (
           <button
             type="button"
             onClick={downloadCsv}
-            className="rounded-full border border-ink/20 bg-white px-3.5 py-1.5 text-sm font-semibold hover:bg-ink/5"
+            className="rounded-full border border-ink/20 bg-paper px-3.5 py-1.5 text-sm font-semibold hover:bg-ink/5"
           >
             CSV татах
           </button>
@@ -134,7 +134,7 @@ export function History() {
                   <th scope="col" className="px-4 py-3 font-medium">Төлөв</th>
                 </tr>
               </thead>
-              <tbody className="bg-white">
+              <tbody className="bg-paper">
                 {rows.map((d) => (
                   <tr key={d.id} className="border-t border-ink/10 align-top first:border-t-0">
                     <td className="tabular px-4 py-3 whitespace-nowrap text-ink/60">{formatDate(d.created_at)}</td>

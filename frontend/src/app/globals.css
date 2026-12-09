@@ -2,18 +2,55 @@
 
 /* Design tokens from Figma "02 Зөөлөн · Soft" (white + ink + green).
    Amber is only for "Шалгах" (needs review), always with an icon and a word. */
+:root {
+  --page: #ffffff;
+  --paper: #ffffff;
+  --ink: #1c1917;
+  --brand: #15803d;
+  --brand-strong: #166534;
+  --on-brand: #ffffff;
+  --warn: #b45309;
+  color-scheme: light;
+}
+
+/* Dark: follows Windows/macOS unless the user picked a theme with the top-bar toggle. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #131210;
+    --paper: #1d1c1a;
+    --ink: #ece8e1;
+    --brand: #4ade80;
+    --brand-strong: #86efac;
+    --on-brand: #052e16;
+    --warn: #fbbf24;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --page: #131210;
+  --paper: #1d1c1a;
+  --ink: #ece8e1;
+  --brand: #4ade80;
+  --brand-strong: #86efac;
+  --on-brand: #052e16;
+  --warn: #fbbf24;
+  color-scheme: dark;
+}
+
 @theme inline {
-  --color-paper: #ffffff;
-  --color-ink: #1c1917;
-  --color-brand: #15803d;
-  --color-brand-strong: #166534;
-  --color-warn: #b45309;
+  --color-page: var(--page);
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-on-brand: var(--on-brand);
+  --color-warn: var(--warn);
   --font-sans: var(--font-manrope), system-ui, sans-serif;
 }
 
 body {
-  background: var(--color-paper);
-  color: var(--color-ink);
+  background: var(--page);
+  color: var(--ink);
 }
 
 /* HS codes and scores line up in lists */
@@ -34,7 +71,7 @@ body {
 }
 @keyframes land-ok {
   from {
-    background-color: rgb(21 128 61 / 0.14);
+    background-color: color-mix(in oklab, var(--brand) 14%, transparent);
   }
   to {
     background-color: transparent;

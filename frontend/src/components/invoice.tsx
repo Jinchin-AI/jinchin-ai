@@ -244,7 +244,7 @@ export function Invoice() {
             >
               <span
                 className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                  current ? "bg-brand text-white" : done ? "bg-brand/15 text-brand" : "bg-ink/10 text-ink/60"
+                  current ? "bg-brand text-on-brand" : done ? "bg-brand/15 text-brand" : "bg-ink/10 text-ink/60"
                 }`}
               >
                 {done ? <CheckIcon className="size-3.5" /> : n}
@@ -270,7 +270,7 @@ export function Invoice() {
             }}
             className={`flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed px-4 text-center transition-colors ${
               upload ? "py-4" : "py-8"
-            } ${dragging ? "border-brand bg-brand/[0.06]" : "border-ink/20 bg-white"}`}
+            } ${dragging ? "border-brand bg-brand/[0.06]" : "border-ink/20 bg-paper"}`}
           >
             <input
               ref={fileRef}
@@ -296,20 +296,20 @@ export function Invoice() {
             )}
             <label
               htmlFor="invoice-file"
-              className="mt-1 cursor-pointer rounded-full border border-ink/20 bg-white px-4 py-2 text-sm font-semibold hover:bg-ink/5"
+              className="mt-1 cursor-pointer rounded-full border border-ink/20 bg-paper px-4 py-2 text-sm font-semibold hover:bg-ink/5"
             >
               {upload ? "Өөр файл" : "Файл сонгох"}
             </label>
           </div>
 
           {upload && upload.sheet.columns.length > 1 && (
-            <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white px-4 py-2.5 text-sm text-ink/75">
+            <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-paper px-4 py-2.5 text-sm text-ink/75">
               <label htmlFor="desc-col">Тайлбарын багана:</label>
               <select
                 id="desc-col"
                 value={upload.column}
                 onChange={(e) => changeColumn(Number(e.target.value), upload.skipHeader)}
-                className="max-w-[280px] truncate rounded-lg border border-ink/20 bg-white px-2.5 py-1 text-sm font-semibold text-ink focus:border-brand focus:outline-2 focus:outline-brand/25"
+                className="max-w-[280px] truncate rounded-lg border border-ink/20 bg-paper px-2.5 py-1 text-sm font-semibold text-ink focus:border-brand focus:outline-2 focus:outline-brand/25"
               >
                 {upload.sheet.columns.map((c) => (
                   <option key={c.index} value={c.index}>
@@ -354,7 +354,7 @@ export function Invoice() {
                 rows={5}
                 spellCheck={false}
                 placeholder={"Men's cotton knit T-shirt\nПортланд цемент, 50 кг уут"}
-                className="w-full resize-y rounded-2xl border border-ink/20 bg-white px-4 py-3 text-[15px] leading-6 placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
+                className="w-full resize-y rounded-2xl border border-ink/20 bg-paper px-4 py-3 text-[15px] leading-6 placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
               />
             </>
           )}
@@ -398,7 +398,7 @@ export function Invoice() {
               type="button"
               onClick={run}
               disabled={items.length === 0 || tooMany}
-              className={`${pill} ml-auto bg-brand text-white hover:bg-brand-strong`}
+              className={`${pill} ml-auto bg-brand text-on-brand hover:bg-brand-strong`}
             >
               Код олох
             </button>
@@ -487,9 +487,9 @@ function StatusChip({ state, stamp }: { state: RowState | "pending"; stamp?: boo
 }
 
 const outline =
-  "inline-flex items-center gap-1.5 rounded-full border border-ink/20 bg-white px-3.5 py-1.5 text-sm font-semibold hover:bg-ink/5 disabled:opacity-50";
+  "inline-flex items-center gap-1.5 rounded-full border border-ink/20 bg-paper px-3.5 py-1.5 text-sm font-semibold hover:bg-ink/5 disabled:opacity-50";
 const replyChip =
-  "rounded-full border border-brand/40 bg-white px-3.5 py-1.5 text-sm font-semibold text-brand hover:bg-brand hover:text-white disabled:opacity-50";
+  "rounded-full border border-brand/40 bg-paper px-3.5 py-1.5 text-sm font-semibold text-brand hover:bg-brand hover:text-on-brand disabled:opacity-50";
 
 function Results({
   rows,
@@ -625,7 +625,7 @@ function Results({
 
   return (
     <section aria-label="Үр дүн" className="flex flex-col gap-3 rounded-3xl bg-ink/[0.03] p-3 md:p-4">
-      <div className="sticky top-2 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-white/95 px-4 py-3 shadow-sm backdrop-blur">
+      <div className="sticky top-2 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-paper/95 px-4 py-3 shadow-sm backdrop-blur">
         <div className="mr-1 min-w-0">
           <p className="truncate text-sm font-semibold">{source}</p>
           <p className="text-xs text-ink/60">
@@ -672,7 +672,7 @@ function Results({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Бараа эсвэл код хайх…"
-              className="w-44 rounded-full border border-ink/20 bg-white px-3.5 py-1.5 text-xs placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
+              className="w-44 rounded-full border border-ink/20 bg-paper px-3.5 py-1.5 text-xs placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
             />
           </>
         )}
@@ -693,7 +693,7 @@ function Results({
                 <CopyIcon className="size-3.5" />
                 {copied ? "Хуулсан" : "Кодууд"}
               </button>
-              <button type="button" onClick={exportExcel} className={`${pill} bg-brand py-2 text-white hover:bg-brand-strong`}>
+              <button type="button" onClick={exportExcel} className={`${pill} bg-brand py-2 text-on-brand hover:bg-brand-strong`}>
                 Excel татах
               </button>
             </>
@@ -729,7 +729,7 @@ function Results({
         </p>
       )}
 
-      <div className="overflow-hidden rounded-2xl bg-white">
+      <div className="overflow-hidden rounded-2xl bg-paper">
         <table className="w-full border-collapse text-left text-sm">
           <thead className="border-b border-ink/10 text-xs text-ink/60">
             <tr>
@@ -916,7 +916,7 @@ function GoodsRow({
                   placeholder="эсвэл өөрөө бичих…"
                   aria-label="Тодруулга бичих"
                   disabled={busy !== null}
-                  className="min-w-0 flex-1 basis-[180px] rounded-full border border-ink/20 bg-white px-3 py-1.5 text-sm focus:border-brand focus:outline-2 focus:outline-brand/25"
+                  className="min-w-0 flex-1 basis-[180px] rounded-full border border-ink/20 bg-paper px-3 py-1.5 text-sm focus:border-brand focus:outline-2 focus:outline-brand/25"
                 />
               </div>
             )}
@@ -943,7 +943,7 @@ function GoodsRow({
             )}
             <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
               {!askNat && (
-                <button type="button" onClick={onConfirm} className="rounded-full bg-brand px-4 py-1.5 font-semibold text-white hover:bg-brand-strong">
+                <button type="button" onClick={onConfirm} className="rounded-full bg-brand px-4 py-1.5 font-semibold text-on-brand hover:bg-brand-strong">
                   Зөв
                 </button>
               )}
@@ -990,7 +990,7 @@ function CodePicker({ r, i, onCode }: { r: Row; i: number; onCode: (hs6: string)
         aria-label={`${i + 1}-р барааны код солих`}
         value={r.code}
         onChange={(e) => onCode(e.target.value)}
-        className="tabular max-w-[280px] truncate rounded-lg border border-ink/20 bg-white px-2 py-1 text-sm focus:border-brand focus:outline-2 focus:outline-brand/25"
+        className="tabular max-w-[280px] truncate rounded-lg border border-ink/20 bg-paper px-2 py-1 text-sm focus:border-brand focus:outline-2 focus:outline-brand/25"
       >
         {r.result.candidates.map((c) => (
           <option key={c.hs6} value={c.hs6}>

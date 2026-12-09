@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Manrope } from "next/font/google";
+import Script from "next/script";
+import { THEME_SCRIPT } from "@/components/theme-toggle";
 import { TopBar } from "@/components/top-bar";
 import "./globals.css";
 
@@ -16,8 +18,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="mn" className={`${manrope.variable} h-full antialiased`}>
+    <html lang="mn" className={`${manrope.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="flex min-h-full flex-col font-sans">
+        <Script id="theme" strategy="beforeInteractive">
+          {THEME_SCRIPT}
+        </Script>
         <TopBar />
         <main className="flex flex-1 flex-col items-center px-6 py-8">{children}</main>
       </body>

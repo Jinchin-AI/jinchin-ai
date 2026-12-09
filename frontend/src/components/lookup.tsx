@@ -66,12 +66,12 @@ export function Lookup() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Барааны тайлбар, жишээ нь: эрэгтэй хөвөн сүлжмэл футболк"
-          className="min-w-0 flex-1 rounded-full border border-ink/20 bg-white px-[18px] py-[14px] text-[15px] placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
+          className="min-w-0 flex-1 rounded-full border border-ink/20 bg-paper px-[18px] py-[14px] text-[15px] placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
         />
         <button
           type="submit"
           disabled={!query.trim() || state.status === "loading"}
-          className="rounded-full bg-brand px-[22px] py-[11px] text-sm font-semibold text-white outline-offset-2 hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-full bg-brand px-[22px] py-[11px] text-sm font-semibold text-on-brand outline-offset-2 hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50"
         >
           Код олох
         </button>
@@ -89,7 +89,7 @@ export function Lookup() {
                   key={ex}
                   type="button"
                   onClick={() => run(ex)}
-                  className="rounded-full border border-ink/20 bg-white px-3.5 py-1.5 text-sm text-ink/75 hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-brand"
+                  className="rounded-full border border-ink/20 bg-paper px-3.5 py-1.5 text-sm text-ink/75 hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-brand"
                 >
                   {ex}
                 </button>
@@ -126,8 +126,8 @@ function LoadingCard({ text }: { text: string }) {
       <AgentStages text={text} layout="list" stepMs={700} />
       <div className="h-[52px] w-56 max-w-full animate-pulse rounded-xl bg-ink/[0.07]" />
       <div className="grid gap-4 md:grid-cols-2">
-        <div className="h-28 animate-pulse rounded-2xl bg-white" />
-        <div className="h-28 animate-pulse rounded-2xl bg-white" />
+        <div className="h-28 animate-pulse rounded-2xl bg-paper" />
+        <div className="h-28 animate-pulse rounded-2xl bg-paper" />
       </div>
     </div>
   );
@@ -150,7 +150,7 @@ function ErrorCard({ error, onRetry }: { error: ApiError; onRetry: () => void })
         <button
           type="button"
           onClick={onRetry}
-          className="self-start rounded-full border border-ink/20 bg-white px-[22px] py-[11px] text-sm font-semibold hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
+          className="self-start rounded-full border border-ink/20 bg-paper px-[22px] py-[11px] text-sm font-semibold hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
         >
           Дахин оролдох
         </button>

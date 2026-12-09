@@ -95,7 +95,7 @@ export function ResultCard({
               <span className="tabular text-[40px] leading-none font-bold tracking-[-0.8px] sm:text-[48px]">
                 {nat8 ? formatNatCode(nat8) : formatCode(chosen.hs6)}
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-ink/15 bg-white px-2 py-1 text-xs font-medium text-ink/60 group-hover:border-brand/40 group-hover:text-brand">
+              <span className="inline-flex items-center gap-1 rounded-full border border-ink/15 bg-paper px-2 py-1 text-xs font-medium text-ink/60 group-hover:border-brand/40 group-hover:text-brand">
                 <CopyIcon className="size-3.5" />
                 {copied ? "Хуулсан" : "Хуулах"}
               </span>
@@ -113,7 +113,7 @@ export function ResultCard({
         <div className="grid w-full grid-cols-3 gap-2 sm:ml-auto sm:flex sm:w-auto sm:items-center sm:gap-2.5">
           <button
             type="button"
-            className={`${pill} bg-brand text-white hover:bg-brand-strong`}
+            className={`${pill} bg-brand text-on-brand hover:bg-brand-strong`}
             onClick={() => decide("accepted")}
             disabled={saving || decision !== null}
           >
@@ -194,7 +194,7 @@ export function ResultCard({
 
       {/* Official gaali.mn 8-digit national codes */}
       {chosen.nat_codes && chosen.nat_codes.length > 0 && (
-        <div className="flex flex-col gap-2 rounded-2xl bg-white p-5">
+        <div className="flex flex-col gap-2 rounded-2xl bg-paper p-5">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-medium text-ink/70">
               Монголын 8 оронтой үндэсний код — gaali.mn ({chosen.nat_codes.length})
@@ -250,7 +250,7 @@ export function ResultCard({
 
       <div className="grid gap-4 md:grid-cols-2">
         {/* Reason */}
-        <div className="flex flex-col gap-1.5 self-start rounded-2xl bg-white p-5">
+        <div className="flex flex-col gap-1.5 self-start rounded-2xl bg-paper p-5">
           <p className="text-xs font-medium text-ink/70">Үндэслэл</p>
           <p className="text-[15px] leading-[22px]">
             {changed ? "Ойролцоо кодуудаас гараар сонгосон." : result.reason}
@@ -302,7 +302,7 @@ export function ResultCard({
                       key={opt}
                       type="button"
                       onClick={() => onClarify(opt)}
-                      className="rounded-full border border-brand/30 bg-white px-3 py-1 text-xs font-semibold text-brand transition-colors hover:bg-brand hover:text-white"
+                      className="rounded-full border border-brand/30 bg-paper px-3 py-1 text-xs font-semibold text-brand transition-colors hover:bg-brand hover:text-on-brand"
                     >
                       {opt}
                     </button>
@@ -314,12 +314,12 @@ export function ResultCard({
                   value={clarify}
                   onChange={(e) => setClarify(e.target.value)}
                   placeholder="Эсвэл өөрөө бичих…"
-                  className="min-w-0 flex-1 rounded-full border border-ink/20 bg-white px-3 py-1.5 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
+                  className="min-w-0 flex-1 rounded-full border border-ink/20 bg-paper px-3 py-1.5 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
                 />
                 <button
                   type="submit"
                   disabled={!clarify.trim()}
-                  className="rounded-full bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-strong disabled:opacity-50"
+                  className="rounded-full bg-brand px-3.5 py-1.5 text-xs font-semibold text-on-brand hover:bg-brand-strong disabled:opacity-50"
                 >
                   Дахин ангилах
                 </button>
@@ -329,7 +329,7 @@ export function ResultCard({
         </div>
 
         {/* Alternatives */}
-        <div className="flex flex-col gap-2 rounded-2xl bg-white p-5">
+        <div className="flex flex-col gap-2 rounded-2xl bg-paper p-5">
           <p className="text-xs text-ink/70 font-medium">
             {editing ? `Ойролцоо бүх код (${result.candidates.length})` : "Ойролцоо бусад код"}
           </p>

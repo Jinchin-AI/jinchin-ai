@@ -128,7 +128,7 @@ function ReviewItem({ decision: d, onResolved }: { decision: Decision; onResolve
             value={code}
             disabled={busy}
             onChange={(e) => setCode(e.target.value)}
-            className="tabular w-full min-w-0 truncate rounded-xl border border-ink/20 bg-white px-3 py-2.5 text-[15px] font-semibold focus:border-brand focus:outline-2 focus:outline-brand/25"
+            className="tabular w-full min-w-0 truncate rounded-xl border border-ink/20 bg-paper px-3 py-2.5 text-[15px] font-semibold focus:border-brand focus:outline-2 focus:outline-brand/25"
           >
             {candidates.map((c) => (
               <option key={c.hs6} value={c.hs6}>
@@ -152,7 +152,7 @@ function ReviewItem({ decision: d, onResolved }: { decision: Decision; onResolve
             rows={3}
             maxLength={500}
             placeholder="Яагаад энэ кодыг сонгосон бэ"
-            className="resize-none rounded-xl border border-ink/20 bg-white px-3 py-2 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
+            className="resize-none rounded-xl border border-ink/20 bg-paper px-3 py-2 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
           />
         </div>
       </div>
@@ -163,7 +163,7 @@ function ReviewItem({ decision: d, onResolved }: { decision: Decision; onResolve
             <AlertIcon className="size-4" /> {error}
           </p>
         )}
-        <button type="button" onClick={resolve} disabled={busy} className={`${pill} ml-auto bg-brand text-white hover:bg-brand-strong`}>
+        <button type="button" onClick={resolve} disabled={busy} className={`${pill} ml-auto bg-brand text-on-brand hover:bg-brand-strong`}>
           {busy ? "Хадгалж байна…" : `Шийдэх · ${formatCode(code)}`}
         </button>
       </div>

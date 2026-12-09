@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ServerStatus } from "./server-status";
+import { ThemeToggle } from "./theme-toggle";
 
 const NAV = [
   { href: "/", label: "Нэхэмжлэх", short: "Нэхэмжлэх" },
@@ -17,7 +18,7 @@ export function TopBar() {
   return (
     <header className="flex flex-wrap items-center gap-2 px-6 py-4 md:px-10">
       <Link href="/" className="flex flex-1 items-center gap-2.5">
-        <span className="flex size-7 items-center justify-center rounded-full bg-brand text-sm font-bold text-white" aria-hidden>
+        <span className="flex size-7 items-center justify-center rounded-full bg-brand text-sm font-bold text-on-brand" aria-hidden>
           Ж
         </span>
         <span className="text-base font-bold">Жинчин AI</span>
@@ -47,8 +48,9 @@ export function TopBar() {
         })}
       </nav>
 
-      <div className="flex flex-1 justify-end">
+      <div className="flex flex-1 items-center justify-end gap-2">
         <ServerStatus />
+        <ThemeToggle />
       </div>
     </header>
   );
