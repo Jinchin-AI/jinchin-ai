@@ -28,7 +28,7 @@ DEFAULT_MODEL = str(ROOT / ("e5_jinchin_ft_v2" if (ROOT / "e5_jinchin_ft_v2").ex
 MODEL = os.getenv("JINCHIN_MODEL", DEFAULT_MODEL)
 PASSAGES = os.getenv("JINCHIN_PASSAGES", str(ROOT / "outputs" / "hs6_passages.csv"))
 EMB = os.getenv("JINCHIN_EMB", str(ROOT / "outputs" / (
-    "e5_ft_v2_passages_en.npy" if (ROOT / "outputs" / "e5_ft_v2_passages_en.npy").exists() else "e5_ft_passages.npy"
+    "e5_ft_v2_passages_en.npy" if "v2" in Path(MODEL).name else "e5_ft_passages.npy"
 )))
 EMB_MN = os.getenv("JINCHIN_EMB_MN", str(ROOT / "outputs" / "e5_ft_v2_passages_mn.npy"))
 GAALI_META = os.getenv("JINCHIN_GAALI_META", str(ROOT / "outputs" / "gaali_btkus_meta.json"))
