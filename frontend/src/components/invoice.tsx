@@ -435,7 +435,35 @@ export function Invoice() {
   );
 }
 
-function StatusChip({ state }: { state: RowState | "pending" }) {
+/** Digits roll in on short reels, left to right, like a departure board. */
+function CodeReveal({ code }: { code: string }) {
+  return (
+    <p className="tabular text-[19px] leading-[1.2] font-bold" aria-label={code}>
+      {[...code].map((ch, k) => {
+        const delay = { animationDelay: `${60 + k * 55}ms` };
+        if (!/\d/.test(ch))
+          return (
+            <span key={k} className="anim-fade-in" style={delay} aria-hidden>
+              {ch}
+            </span>
+          );
+        const t = Number(ch);
+        return (
+          <span key={k} className="flap" aria-hidden>
+            <span className="flap-reel" style={delay}>
+              {Array.from({ length: 7 }, (_, j) => (
+                <span key={j}>{(t + 4 + j) % 10}</span>
+              ))}
+            </span>
+          </span>
+        );
+      })}
+    </p>
+  );
+}
+
+function StatusChip({ state, stamp }: { state: RowState | "pending"; stamp?: boolean }) {
+  const s = stamp ? "anim-stamp " : "";
   if (state === "pending")
     return (
       <span className="inline-flex items-center gap-1.5 text-xs text-ink/55">
@@ -445,13 +473,13 @@ function StatusChip({ state }: { state: RowState | "pending" }) {
     );
   if (state === "ready")
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2.5 py-1 text-xs font-semibold text-brand">
+      <span className={`${s}inline-flex items-center gap-1 rounded-full bg-brand/10 px-2.5 py-1 text-xs font-semibold text-brand`}>
         <CheckIcon className="size-3.5" /> Бэлэн
       </span>
     );
   if (state === "check")
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-warn/10 px-2.5 py-1 text-xs font-semibold text-warn">
+      <span className={`${s}inline-flex items-center gap-1 rounded-full bg-warn/10 px-2.5 py-1 text-xs font-semibold text-warn`}>
         <AlertIcon className="size-3.5" /> Шалгах
       </span>
     );
@@ -626,7 +654,10 @@ function Results({
                 filter === f.id ? "bg-brand/10 text-brand" : "text-ink/65 hover:bg-ink/5"
               }`}
             >
-              {f.label} <span className="tabular">{f.n}</span>
+              {f.label}{" "}
+              <span key={f.n} className="tabular anim-tick">
+                {f.n}
+              </span>
             </button>
           ))}
         </div>
@@ -679,7 +710,7 @@ function Results({
             aria-valuenow={progress.done}
           >
             <div
-              className="h-full rounded-full bg-brand transition-all duration-300"
+              className="h-full rounded-full bg-brand transition-[width] duration-700 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
               style={{ width: `${Math.max(4, Math.round((progress.done / Math.max(progress.total, 1)) * 100))}%` }}
             />
           </div>
@@ -838,19 +869,13 @@ function GoodsRow({
           </div>
         </td>
         <td className="px-2 py-3">
-          <p className="tabular text-[19px] leading-tight font-bold" aria-label={declCode(r)}>
-            {[...declCode(r)].map((ch, k) => (
-              <span key={k} className="anim-digit" style={{ animationDelay: `${120 + k * 35}ms` }} aria-hidden>
-                {ch}
-              </span>
-            ))}
-          </p>
+          <CodeReveal code={declCode(r)} />
           <p className="mt-0.5 line-clamp-2 text-xs text-ink/60" title={name}>
             {name}
           </p>
         </td>
         <td className="hidden px-2 py-3 md:table-cell">
-          <StatusChip state={r.state} />
+          <StatusChip state={r.state} stamp />
         </td>
         <td className="px-2 py-2.5 text-right">
           <button
@@ -869,7 +894,7 @@ function GoodsRow({
       {needsWork && (
         <tr id={`work-${i}`} className={`${tint} ${open ? "" : "border-b border-ink/10"}`}>
           <td className={edge} />
-          <td colSpan={4} className="px-2 pb-3">
+          <td colSpan={4} className="anim-expand px-2 pb-3">
             <p className="flex items-start gap-1.5 text-warn">
               <AlertIcon className="mt-0.5 size-3.5 shrink-0" />
               <span>
@@ -934,7 +959,7 @@ function GoodsRow({
       {open && (
         <tr className="border-b border-ink/10 bg-ink/[0.02]">
           <td />
-          <td colSpan={4} className="px-2 pt-1 pb-4">
+          <td colSpan={4} className="anim-expand px-2 pt-1 pb-4">
             <Why row={r} />
             {!needsWork && (
               <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
