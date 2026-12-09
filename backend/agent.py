@@ -2,12 +2,14 @@
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 CYRILLIC_RE = re.compile(r"[\u0400-\u04FF]")
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+RETRY_CODES = {429, 500, 502, 503, 504}
 
 SYSTEM_PROMPT = """You are Жинчин AI, a Mongolian customs БТКУС (HS 2022) classification agent.
 A licensed customs broker makes the final legal decision; you provide grounded recommendations.
@@ -52,20 +54,32 @@ def _gemini_json(api_key, model, user_text, system_text=None, json_mode=True, ti
     if system_text:
         body["systemInstruction"] = {"parts": [{"text": system_text}]}
     url = GEMINI_URL.format(model=model, key=api_key)
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(body).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        data = json.loads(r.read().decode("utf-8"))
-    parts = data["candidates"][0]["content"]["parts"]
-    text = "".join(p.get("text", "") for p in parts).strip()
-    if not json_mode:
-        return text
-    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.S)
-    return json.loads(text)
+    payload = json.dumps(body).encode("utf-8")
+    last_err = None
+    for attempt in range(3):
+        try:
+            req = urllib.request.Request(
+                url, data=payload, headers={"Content-Type": "application/json"}, method="POST"
+            )
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                data = json.loads(r.read().decode("utf-8"))
+            parts = data["candidates"][0]["content"]["parts"]
+            text = "".join(p.get("text", "") for p in parts).strip()
+            if not json_mode:
+                return text
+            text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.S)
+            return json.loads(text)
+        except urllib.error.HTTPError as e:
+            last_err = e
+            if e.code not in RETRY_CODES or attempt == 2:
+                raise
+            time.sleep(1.5 * (attempt + 1))
+        except (urllib.error.URLError, TimeoutError) as e:
+            last_err = e
+            if attempt == 2:
+                raise
+            time.sleep(1.5 * (attempt + 1))
+    raise last_err
 
 
 class GIRAgent:

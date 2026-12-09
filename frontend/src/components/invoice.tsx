@@ -27,12 +27,19 @@ const SAMPLE_CSV = [
 
 type RowState = "ready" | "check" | "senior";
 type Filter = "all" | "check" | "ready";
-type Row = { result: ClassifyResult; code: string; nat: string | null; state: RowState; edited: boolean };
+type Row = {
+  result: ClassifyResult;
+  code: string;
+  nat: string | null;
+  state: RowState;
+  edited: boolean;
+  clarified?: { answer: string; prevCode: string };
+};
 
 type State =
   | { status: "idle" }
   | { status: "loading"; done: number; total: number; rows: Row[] }
-  | { status: "done"; rows: Row[]; stopped?: boolean }
+  | { status: "done"; rows: Row[]; stopped?: boolean; warning?: string }
   | { status: "error"; message: string };
 
 type UploadInfo = { sheet: ParsedSheet; column: number; skipHeader: boolean };
@@ -169,7 +176,12 @@ export function Invoice() {
         );
         return;
       }
-      setState({ status: "error", message: e instanceof ApiError || e instanceof Error ? e.message : String(e) });
+      const msg = e instanceof ApiError || e instanceof Error ? e.message : String(e);
+      setState((prev) =>
+        prev.status === "loading" && prev.rows.length > 0
+          ? { status: "done", rows: prev.rows, stopped: true, warning: msg }
+          : { status: "error", message: msg },
+      );
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
     }
@@ -183,8 +195,10 @@ export function Invoice() {
 
   async function clarifyRow(i: number, answer: string) {
     if (state.status !== "done" && state.status !== "loading") return;
-    const next = await classify(`${state.rows[i].result.description} (${answer})`, 15);
-    setRow(i, () => newRow(next));
+    const prevRow = state.rows[i];
+    const prevCode = declCode(prevRow);
+    const next = await classify(`${prevRow.result.description} (${answer})`, 15);
+    setRow(i, () => ({ ...newRow(next), clarified: { answer, prevCode } }));
   }
 
   function clearAll() {
@@ -437,6 +451,7 @@ export function Invoice() {
           rows={state.rows}
           streaming={state.status === "loading"}
           stopped={state.status === "done" && state.stopped}
+          warning={state.status === "done" ? state.warning : undefined}
           setRow={setRow}
           onClarify={clarifyRow}
         />
@@ -448,12 +463,14 @@ export function Invoice() {
 function Results({
   rows,
   stopped,
+  warning,
   streaming,
   setRow,
   onClarify,
 }: {
   rows: Row[];
   stopped?: boolean;
+  warning?: string;
   streaming?: boolean;
   setRow: (i: number, next: (r: Row) => Row) => void;
   onClarify: (i: number, answer: string) => Promise<void>;
@@ -464,6 +481,7 @@ function Results({
   const [editing, setEditing] = useState<Record<number, boolean>>({});
   const [answer, setAnswer] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState<{ index: number; answer: string } | null>(null);
+  const [rowError, setRowError] = useState<Record<number, string>>({});
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState<Record<number, string>>({});
   const [saveNote, setSaveNote] = useState<string | null>(null);
@@ -485,9 +503,12 @@ function Results({
     const a = text.trim();
     if (!a || busy !== null) return;
     setBusy({ index: i, answer: a });
+    setRowError((prev) => ({ ...prev, [i]: "" }));
     try {
       await onClarify(i, a);
       setAnswer((prev) => ({ ...prev, [i]: "" }));
+    } catch (e) {
+      setRowError((prev) => ({ ...prev, [i]: e instanceof Error ? e.message : "Дахин ангилж чадсангүй." }));
     } finally {
       setBusy(null);
     }
@@ -562,7 +583,13 @@ function Results({
         </div>
       </div>
 
-      {stopped && <p className="text-xs text-warn">Зогсоосон тул зөвхөн {rows.length} барааг харуулж байна.</p>}
+      {stopped && (
+        <p className="text-xs text-warn">
+          {warning
+            ? `${rows.length} бараа боловсруулагдсан, үлдсэн хэсэгт алдаа гарлаа: ${warning}`
+            : `Зогсоосон тул зөвхөн ${rows.length} барааг харуулж байна.`}
+        </p>
+      )}
 
       {rows.length > 8 && (
         <div className="flex flex-wrap items-center gap-2.5">
@@ -623,7 +650,14 @@ function Results({
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
                     {r.state === "ready" && (
                       <span className="inline-flex items-center gap-1 font-semibold text-brand">
-                        <CheckIcon className="size-3.5" /> Бэлэн{r.edited && <span className="font-normal text-ink/60"> · гараар сонгосон</span>}
+                        <CheckIcon className="size-3.5" /> Бэлэн
+                        {r.edited && <span className="font-normal text-ink/60"> · гараар сонгосон</span>}
+                        {!r.edited && r.clarified && (
+                          <span className="font-normal text-ink/65">
+                            {" "}· «{r.clarified.answer}» тодруулгаар
+                            {r.clarified.prevCode !== declCode(r) ? ` (${r.clarified.prevCode} → ${declCode(r)})` : " баталгаажлаа"}
+                          </span>
+                        )}
                       </span>
                     )}
                     {r.state === "senior" && <span className="font-semibold text-ink/65">Ахлах зуучлагчид илгээсэн</span>}
@@ -681,6 +715,11 @@ function Results({
                     <p role="status" className="inline-flex items-center gap-2 text-xs font-medium text-brand">
                       <span className="size-1.5 animate-pulse rounded-full bg-brand" aria-hidden />
                       Агент «{busy.answer}» мэдээллээр дахин ангилж байна…
+                    </p>
+                  )}
+                  {rowError[i] && (
+                    <p role="alert" className="text-xs text-warn">
+                      {rowError[i]}
                     </p>
                   )}
                 </div>
