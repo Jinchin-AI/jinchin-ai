@@ -31,7 +31,7 @@
 
 1. Repo-г татна:
    ```bash
-   git clone https://github.com/MUST-b241960028/jinchin-ai.git
+   git clone https://github.com/Jinchin-AI/jinchin-ai.git
    cd jinchin-ai
    ```
 2. `e5_jinchin_ft` хавтсыг repo-ийн үндсэн хавтсанд (энэ README-тэй ижил газар) хуулна.
