@@ -24,14 +24,14 @@ export function ServerStatus() {
   }
 
   const ready = state !== "checking" && state?.status === "ok";
-  const label = state === "checking" ? "Сервер шалгаж байна…" : ready ? "Сервер бэлэн" : "Сервер холбогдоогүй";
+  const label = state === "checking" ? "AI холбогдож байна…" : ready ? "AI бэлэн" : "AI холбогдоогүй";
 
   return (
     <button
       type="button"
       onClick={recheck}
       disabled={state === "checking"}
-      title="Серверийн төлөвийг дахин шалгах"
+      title={ready && state.codes != null ? `${state.codes.toLocaleString("en-US")} код${state.agent ? ` · ${state.agent}` : ""}. Дахин шалгах` : "Дахин шалгах"}
       className="inline-flex items-center gap-2 rounded-full border border-ink/20 px-2.5 py-1 text-xs whitespace-nowrap text-ink/75 transition-colors hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-wait"
     >
       <span
@@ -39,11 +39,6 @@ export function ServerStatus() {
         className={`size-1.5 rounded-full ${state === "checking" ? "bg-ink/30" : ready ? "bg-brand" : "bg-warn"}`}
       />
       <span role="status">{label}</span>
-      {ready && state.codes != null && (
-        <span className="hidden sm:inline">
-          · {state.codes.toLocaleString("en-US")} код{state.agent ? " · GIR агент" : ""}
-        </span>
-      )}
     </button>
   );
 }

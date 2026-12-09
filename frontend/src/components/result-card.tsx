@@ -46,6 +46,7 @@ export function ResultCard({
   const chosen = result.candidates.find((c) => c.hs6 === selected) ?? result.candidates[0];
   const changed = selected !== result.code;
   const others = result.candidates.filter((c) => c.hs6 !== selected);
+  const nat8 = chosen.nat_codes?.length === 1 ? chosen.nat_codes[0].code : null;
   const shown = editing ? others : others.slice(0, 2);
 
   function choose(hs6: string) {
@@ -76,22 +77,24 @@ export function ResultCard({
       <div className="flex flex-wrap items-center gap-6">
         <div className="flex flex-col gap-1.5">
           <p className="text-xs font-medium text-ink/70">
-            {changed ? "Зуучлагчийн сонгосон 6 оронтой код" : "6 оронтой код"}
+            {changed ? "Таны сонгосон код" : "Мэдүүлэгт бичих код"}
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={async () => {
                 try {
-                  await navigator.clipboard.writeText(chosen.hs6);
+                  await navigator.clipboard.writeText(nat8 ?? chosen.hs6);
                   setCopied(true);
                   setTimeout(() => setCopied(false), 1600);
                 } catch {}
               }}
-              title="6 оронтой кодыг хуулах"
+              title="Кодыг хуулах"
               className="group inline-flex items-center gap-2 rounded-xl text-left transition-colors hover:text-brand focus-visible:outline-2 focus-visible:outline-brand"
             >
-              <span className="tabular text-[52px] leading-none font-bold tracking-[-1.04px]">{formatCode(chosen.hs6)}</span>
+              <span className="tabular text-[40px] leading-none font-bold tracking-[-0.8px] sm:text-[48px]">
+                {nat8 ? formatNatCode(nat8) : formatCode(chosen.hs6)}
+              </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-ink/15 bg-white px-2 py-1 text-xs font-medium text-ink/60 group-hover:border-brand/40 group-hover:text-brand">
                 <CopyIcon className="size-3.5" />
                 {copied ? "Хуулсан" : "Хуулах"}

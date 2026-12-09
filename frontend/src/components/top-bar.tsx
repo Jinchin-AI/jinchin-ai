@@ -5,9 +5,9 @@ import { usePathname } from "next/navigation";
 import { ServerStatus } from "./server-status";
 
 const NAV = [
-  { href: "/", label: "Код хайх", short: "Хайх" },
-  { href: "/invoice", label: "Нэхэмжлэх", short: "Нэхэмжлэх" },
-  { href: "/queue", label: "Хянах дараалал", short: "Дараалал" },
+  { href: "/", label: "Нэхэмжлэх", short: "Нэхэмжлэх" },
+  { href: "/lookup", label: "Нэг бараа", short: "Нэг бараа" },
+  { href: "/queue", label: "Ахлахад илгээсэн", short: "Ахлах" },
   { href: "/history", label: "Түүх", short: "Түүх" },
 ] as const;
 

@@ -57,7 +57,7 @@ export function Queue() {
             <CheckIcon className="size-6 text-brand" />
             <p className="text-[15px] text-ink/75">Хянах зүйл алга.</p>
             <Link href="/" className="text-sm font-semibold text-brand underline-offset-4 hover:underline">
-              Код хайх руу
+              Нэхэмжлэх рүү
             </Link>
           </div>
         )}

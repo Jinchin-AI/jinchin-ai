@@ -44,7 +44,7 @@ export function Lookup() {
 
   return (
     <div className="flex w-full max-w-[880px] flex-col gap-5">
-      <h1 className="text-center text-[32px] font-bold">Барааны кодыг олъё</h1>
+      <h1 className="text-center text-[32px] font-bold">Нэг барааны код</h1>
 
       <form
         role="search"
@@ -113,7 +113,7 @@ export function Lookup() {
       </div>
 
       <p className="text-center text-[13px] text-ink/70">
-        AI санал болгоно — эцсийн шийдвэрийг зуучлагч гаргана. Зөвхөн 6 оронтой код; татварын хувь хэмжээ харуулахгүй.
+        AI санал болгоно — эцсийн шийдвэрийг зуучлагч гаргана. 8 оронтой код gaali.mn-ээс; татварын хувь хэмжээ харуулахгүй.
       </p>
     </div>
   );
