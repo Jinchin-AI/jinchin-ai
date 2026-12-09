@@ -60,6 +60,14 @@ function lines(text: string): string[] {
     .filter(Boolean);
 }
 
+const TOOL_LABEL: Record<string, string> = {
+  translate: "Орчуулга",
+  search_btkus: "БТКУС хайлт",
+  gaali_notes: "gaali.mn тайлбар",
+  re_search: "Дахин хайлт",
+  gir_decide: "GIR шийдвэр",
+};
+
 function formatStep(step: AgentStep): { tool?: string; summary: string } {
   return typeof step === "string" ? { summary: step } : step;
 }
@@ -505,8 +513,8 @@ function Results({
     }
   }
 
-  async function submitClarify(i: number) {
-    const ans = (clarifyText[i] ?? "").trim();
+  async function submitClarify(i: number, override?: string) {
+    const ans = (override ?? clarifyText[i] ?? "").trim();
     if (!ans || clarifying !== null) return;
     setClarifying(i);
     try {
@@ -655,6 +663,9 @@ function Results({
                   <td className="tabular row-span-3 py-2 pl-4 text-ink/50 md:table-cell md:px-4 md:py-3">{i + 1}</td>
                   <td className="px-4 py-1.5 md:py-3">
                     <p className="font-medium">{r.result.description}</p>
+                    {!isOpen && r.result.decided_by === "agent" && !changed && (
+                      <p className="mt-1 line-clamp-2 text-xs text-ink/70">{r.result.reason}</p>
+                    )}
                     <div className="mt-1.5 flex flex-wrap items-center gap-2">
                       <ConfidenceBadge confidence={r.result.confidence} needsReview={r.result.needs_review} />
                       {r.result.gir_rule && (
@@ -702,14 +713,20 @@ function Results({
                           </div>
                         )}
                         {r.result.steps && r.result.steps.length > 0 && (
-                          <ol className="flex flex-col gap-1 border-t border-ink/10 pt-1.5 text-ink/70">
+                          <ol className="flex flex-col gap-1 border-t border-ink/10 pt-1.5 text-ink/75">
                             {r.result.steps.map((raw, sIdx) => {
                               const s = formatStep(raw);
                               return (
                                 <li key={sIdx}>
                                   <span className="tabular mr-1 text-ink/45">{sIdx + 1}.</span>
                                   {s.tool && (
-                                    <code className="mr-1 rounded bg-white px-1 py-0.5 text-[11px]">{s.tool}</code>
+                                    <span
+                                      className={`mr-1.5 rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${
+                                        s.tool === "re_search" ? "bg-warn/15 text-warn" : "bg-brand/10 text-brand"
+                                      }`}
+                                    >
+                                      {TOOL_LABEL[s.tool] ?? s.tool}
+                                    </span>
                                   )}
                                   {s.summary}
                                 </li>
@@ -718,8 +735,23 @@ function Results({
                           </ol>
                         )}
                         {!locked && r.result.clarifying_question && (
-                          <div className="flex flex-col gap-1.5 rounded-lg bg-warn/[0.08] p-2.5">
+                          <div className="flex flex-col gap-2 rounded-lg bg-warn/[0.08] p-2.5">
                             <p className="font-semibold text-warn">Тодруулга: {r.result.clarifying_question}</p>
+                            {r.result.quick_replies && r.result.quick_replies.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {r.result.quick_replies.map((opt) => (
+                                  <button
+                                    key={opt}
+                                    type="button"
+                                    disabled={clarifying !== null}
+                                    onClick={() => submitClarify(i, opt)}
+                                    className="rounded-full border border-brand/30 bg-white px-2.5 py-0.5 text-xs font-semibold text-brand hover:bg-brand hover:text-white disabled:opacity-50"
+                                  >
+                                    {opt}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
                             <div className="flex gap-1.5">
                               <input
                                 value={clarifyText[i] ?? ""}
@@ -734,7 +766,7 @@ function Results({
                                 onClick={() => submitClarify(i)}
                                 className="rounded-full bg-brand px-3 py-1 text-xs font-semibold text-white hover:bg-brand-strong disabled:opacity-50"
                               >
-                                {clarifying === i ? "…" : "Дахин хайх"}
+                                {clarifying === i ? "…" : "Дахин ангилах"}
                               </button>
                             </div>
                           </div>

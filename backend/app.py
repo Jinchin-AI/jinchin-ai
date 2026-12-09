@@ -11,8 +11,10 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 try:
+    from .agent import GIRAgent
     from .jinchin_search import Searcher
 except ImportError:
+    from agent import GIRAgent
     from jinchin_search import Searcher
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,9 +56,11 @@ def load_model():
         if CHAPTER_NOTES and Path(CHAPTER_NOTES).exists()
         else {}
     )
+    state["agent"] = GIRAgent(state["searcher"], state["notes"])
     state["info"] = {
         "model": Path(MODEL).name,
         "method": cfg.get("method", "e5 fine-tuned"),
+        "agent": state["agent"].model if state["agent"].enabled else None,
         "codes": len(state["searcher"].codes),
         "gaali_meta": bool(state["searcher"].meta),
         "load_seconds": round(time.time() - t, 1),
@@ -135,7 +139,12 @@ def classify(req: Items):
     texts = _clean(req.items)
     t = time.perf_counter()
     res = state["searcher"].search_batch(texts, k=req.k)
-    rows = [{"description": d, **choose(d, c), "candidates": c} for d, c in zip(texts, res)]
+    agent = state.get("agent")
+    if agent and agent.enabled:
+        decided = agent.classify_batch(texts, res, k=req.k)
+        rows = [{"description": d, **r} for d, r in zip(texts, decided)]
+    else:
+        rows = [{"description": d, **choose(d, c), "candidates": c} for d, c in zip(texts, res)]
     return {"ms": round((time.perf_counter() - t) * 1000), "results": rows}
 
 

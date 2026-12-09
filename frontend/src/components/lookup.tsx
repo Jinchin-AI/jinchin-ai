@@ -120,11 +120,23 @@ export function Lookup() {
 }
 
 function LoadingCard() {
+  const stages = [
+    "1. Хэл таних & гаалийн нэр томьёонд хөрвүүлэх",
+    "2. 5,613 БТКУС кодоос топ 15 шүүх (e5_jinchin_ft_v2)",
+    "3. gaali.mn бүлгийн тайлбар & GIR 1–6 дүрмээр шийдэх",
+  ];
   return (
-    <div role="status" className="flex flex-col gap-5 rounded-3xl bg-ink/[0.03] p-5 md:p-8">
-      <p className="text-sm font-medium text-ink/70">5,613 кодоос хамгийн ойрыг хайж байна…</p>
+    <div role="status" className="flex flex-col gap-4 rounded-3xl bg-ink/[0.03] p-5 md:p-8">
+      <p className="text-sm font-semibold text-brand">Жинчин AI агент ажиллаж байна…</p>
+      <ol className="flex flex-col gap-1.5 text-sm text-ink/70">
+        {stages.map((s) => (
+          <li key={s} className="flex items-center gap-2">
+            <span className="size-1.5 animate-pulse rounded-full bg-brand" aria-hidden />
+            {s}
+          </li>
+        ))}
+      </ol>
       <div className="h-[52px] w-56 max-w-full animate-pulse rounded-xl bg-ink/[0.07]" />
-      <div className="h-4 w-2/3 animate-pulse rounded bg-ink/[0.07]" />
       <div className="grid gap-4 md:grid-cols-2">
         <div className="h-28 animate-pulse rounded-2xl bg-white" />
         <div className="h-28 animate-pulse rounded-2xl bg-white" />

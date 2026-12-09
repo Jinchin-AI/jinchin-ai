@@ -14,6 +14,14 @@ type Save = { state: "idle" } | { state: "saving"; decision: Decision } | { stat
 const pill =
   "rounded-full px-2 py-[11px] text-[13px] font-semibold sm:px-[22px] sm:text-sm transition-colors outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50";
 
+const TOOL_LABEL: Record<string, string> = {
+  translate: "Орчуулга",
+  search_btkus: "БТКУС хайлт",
+  gaali_notes: "gaali.mn тайлбар",
+  re_search: "Дахин хайлт",
+  gir_decide: "GIR шийдвэр",
+};
+
 function formatStep(step: AgentStep): { tool?: string; summary: string } {
   return typeof step === "string" ? { summary: step } : step;
 }
@@ -251,42 +259,63 @@ export function ResultCard({
             </p>
           )}
           {!changed && result.steps && result.steps.length > 0 && (
-            <details className="mt-1 border-t border-ink/10 pt-2 text-[13px]">
-              <summary className="cursor-pointer font-medium text-ink/70 hover:text-ink">
-                Агентын алхмууд ({result.steps.length})
-              </summary>
-              <ol className="mt-2 flex flex-col gap-1.5 text-ink/75">
+            <div className="mt-2 border-t border-ink/10 pt-3 text-[13px]">
+              <p className="mb-2 text-xs font-medium text-ink/60">Агентын алхмууд ({result.steps.length})</p>
+              <ol className="flex flex-col gap-1.5 text-ink/80">
                 {result.steps.map((raw, idx) => {
                   const s = formatStep(raw);
+                  const isRetry = s.tool === "re_search";
                   return (
-                    <li key={idx} className="flex gap-2">
-                      <span className="tabular shrink-0 text-ink/45">{idx + 1}.</span>
+                    <li key={idx} className="flex items-start gap-2">
+                      <span className="tabular mt-0.5 shrink-0 text-xs text-ink/45">{idx + 1}.</span>
                       <span>
-                        {s.tool && <code className="mr-1.5 rounded bg-ink/[0.06] px-1.5 py-0.5 text-xs">{s.tool}</code>}
+                        {s.tool && (
+                          <span
+                            className={`mr-1.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                              isRetry ? "bg-warn/15 text-warn" : "bg-brand/10 text-brand"
+                            }`}
+                          >
+                            {TOOL_LABEL[s.tool] ?? s.tool}
+                          </span>
+                        )}
                         {s.summary}
                       </span>
                     </li>
                   );
                 })}
               </ol>
-            </details>
+            </div>
           )}
           {!changed && result.clarifying_question && onClarify && decision === null && (
             <form
-              className="mt-2 flex flex-col gap-2 rounded-xl bg-warn/[0.07] p-3"
+              className="mt-2 flex flex-col gap-2.5 rounded-xl bg-warn/[0.08] p-3.5"
               onSubmit={(e) => {
                 e.preventDefault();
                 const ans = clarify.trim();
                 if (ans) onClarify(ans);
               }}
             >
-              <p className="text-xs font-semibold text-warn">Тодруулга хэрэгтэй</p>
-              <p className="text-sm text-ink/85">{result.clarifying_question}</p>
+              <p className="text-xs font-semibold text-warn">Агент тодруулга асууж байна</p>
+              <p className="text-sm font-medium text-ink/90">{result.clarifying_question}</p>
+              {result.quick_replies && result.quick_replies.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {result.quick_replies.map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => onClarify(opt)}
+                      className="rounded-full border border-brand/30 bg-white px-3 py-1 text-xs font-semibold text-brand transition-colors hover:bg-brand hover:text-white"
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="flex gap-2">
                 <input
                   value={clarify}
                   onChange={(e) => setClarify(e.target.value)}
-                  placeholder="Жишээ нь: сүлжмэл, 100% хөвөн"
+                  placeholder="Эсвэл өөрөө бичих…"
                   className="min-w-0 flex-1 rounded-full border border-ink/20 bg-white px-3 py-1.5 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
                 />
                 <button
@@ -294,7 +323,7 @@ export function ResultCard({
                   disabled={!clarify.trim()}
                   className="rounded-full bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-strong disabled:opacity-50"
                 >
-                  Дахин хайх
+                  Дахин ангилах
                 </button>
               </div>
             </form>

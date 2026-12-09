@@ -38,6 +38,7 @@ export type ClassifyResult = {
   decided_by: string;
   candidates: Candidate[];
   clarifying_question?: string | null;
+  quick_replies?: string[];
   steps?: AgentStep[];
 };
 
@@ -45,6 +46,7 @@ export type Health = {
   status: string;
   model?: string;
   method?: string;
+  agent?: string | null;
   codes?: number;
 };
 

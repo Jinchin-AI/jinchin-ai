@@ -40,7 +40,9 @@ export function ServerStatus() {
       />
       <span role="status">{label}</span>
       {ready && state.codes != null && (
-        <span className="hidden sm:inline">· {state.codes.toLocaleString("en-US")} код</span>
+        <span className="hidden sm:inline">
+          · {state.codes.toLocaleString("en-US")} код{state.agent ? " · GIR агент" : ""}
+        </span>
       )}
     </button>
   );
