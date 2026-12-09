@@ -78,6 +78,28 @@ export async function listDecisions(status?: DecisionStatus, limit = 200): Promi
   return data as Decision[];
 }
 
+/** Same item, same key: case, spacing and punctuation do not matter. */
+export function memoryKey(description: string): string {
+  return description.toLowerCase().replace(/[\s.,;:()"'«»\-]+/g, " ").trim();
+}
+
+/** The clerk's memory: the latest approved code for every description approved before. */
+export async function loadMemory(limit = 5000): Promise<Map<string, string>> {
+  const { data, error } = await db()
+    .from("decisions")
+    .select("description, chosen_code")
+    .in("status", ["accepted", "resolved"])
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) fail(error);
+  const memory = new Map<string, string>();
+  for (const d of (data ?? []) as Pick<Decision, "description" | "chosen_code">[]) {
+    const key = memoryKey(d.description);
+    if (!memory.has(key)) memory.set(key, d.chosen_code.trim());
+  }
+  return memory;
+}
+
 export async function resolveDecision(id: string, chosen_code: string, note: string | null): Promise<Decision> {
   const { data, error } = await db()
     .from("decisions")

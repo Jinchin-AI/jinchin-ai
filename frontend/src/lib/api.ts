@@ -36,6 +36,8 @@ export type ClassifyResult = {
   confidence: number | null;
   needs_review: boolean;
   decided_by: string;
+  /** The search's own first pick before the agent decided. */
+  search_top?: string | null;
   candidates: Candidate[];
   clarifying_question?: string | null;
   quick_replies?: string[];

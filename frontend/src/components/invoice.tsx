@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { ApiError, classify, classifyChunked, MAX_LINES, type AgentStep, type ClassifyResult, type NatCode } from "@/lib/api";
-import { saveDecisions } from "@/lib/decisions";
+import { loadMemory, memoryKey, saveDecisions } from "@/lib/decisions";
 import { codePath, formatCode, formatNatCode, gaaliUrl, leafText } from "@/lib/hs";
 import { extractColumnLines, parseInvoiceFile, type ParsedSheet } from "@/lib/spreadsheet";
 import { AgentStages } from "./agent-stages";
@@ -32,6 +32,8 @@ const CHUNK = 6; // backend/agent.py runs 6 rows in parallel per request
 type Filter = "all" | "check" | "ready";
 type Row = {
   result: ClassifyResult;
+  source: string;
+  fromMemory?: boolean;
   code: string;
   nat: string | null;
   state: RowState;
@@ -70,11 +72,24 @@ function natsFor(result: ClassifyResult, hs6: string): NatCode[] {
   return cand?.nat_codes ?? (hs6 === result.code ? result.nat_codes ?? [] : []);
 }
 
-function newRow(result: ClassifyResult): Row {
+function searchTop(result: ClassifyResult): string | undefined {
+  return result.search_top ?? result.candidates[0]?.hs6;
+}
+
+function newRow(result: ClassifyResult, source = result.description, memory?: Map<string, string>, clarified = false): Row {
+  const remembered = memory?.get(memoryKey(source));
+  if (remembered && result.candidates.some((c) => c.hs6 === remembered)) {
+    const nats = natsFor(result, remembered);
+    const nat = nats.length === 1 ? nats[0].code : null;
+    return { result, source, fromMemory: true, code: remembered, nat, state: nat || nats.length === 0 ? "ready" : "check", edited: false };
+  }
   const nats = natsFor(result, result.code);
   const nat = nats.length === 1 ? nats[0].code : null;
-  const aiSure = result.decided_by === "agent" && !result.needs_review;
-  return { result, code: result.code, nat, state: aiSure && (nat || nats.length === 0) ? "ready" : "check", edited: false };
+  // Green only when the agent is very sure and agrees with the search's own first pick (86-98% correct in
+  // outputs/agent_results tests). After the clerk answers a question, the agent's normal rule is enough.
+  const agent = result.decided_by === "agent" && !result.needs_review;
+  const sure = clarified || ((result.confidence ?? 0) >= 0.9 && result.code === searchTop(result));
+  return { result, source, code: result.code, nat, state: agent && sure && (nat || nats.length === 0) ? "ready" : "check", edited: false };
 }
 
 /** Why a row needs the clerk, in plain words. */
@@ -84,7 +99,15 @@ function checkReason(row: Row): string {
   if (natsFor(row.result, row.code).length > 1 && !row.nat)
     return "Энэ ангилалд 8 оронтой хэд хэдэн дэд код байна. Тохирохыг нь сонгоно уу.";
   if (row.result.decided_by !== "agent") return "Кодыг нягталж баталгаажуулна уу.";
+  if (disagreement(row)) return "AI болон хайлт өөр код санал болгосон. Аль нь зөвийг сонгоно уу.";
   return "Кодыг шалгаад таарч байвал «Зөв» дарна уу, эсвэл доороос өөр код сонгоно уу.";
+}
+
+/** The agent picked a different code than the search's own first pick. */
+function disagreement(row: Row): string | null {
+  const top = searchTop(row.result);
+  if (row.edited || row.fromMemory || row.state !== "check" || !top || top === row.code) return null;
+  return row.result.candidates.some((c) => c.hs6 === top) ? top : null;
 }
 
 /** Short code name a clerk can read: national leaf, then its heading ("Хөвөн · … цамц"). */
@@ -163,10 +186,12 @@ export function Invoice() {
     const controller = new AbortController();
     abortRef.current = controller;
     setState({ status: "loading", done: 0, total: items.length, rows: [] });
+    // Codes the clerk approved before; without Supabase the memory is simply empty.
+    const memory = await loadMemory().catch(() => new Map<string, string>());
     // Append new rows only, so edits made while the rest is still streaming are kept.
     const merge = (prev: State, results: ClassifyResult[]): Row[] => {
       const kept = prev.status === "loading" || prev.status === "done" ? prev.rows : [];
-      return [...kept, ...results.slice(kept.length).map(newRow)];
+      return [...kept, ...results.slice(kept.length).map((r, j) => newRow(r, items[kept.length + j] ?? r.description, memory))];
     };
     try {
       const results = await classifyChunked(items, {
@@ -206,8 +231,8 @@ export function Invoice() {
     if (state.status !== "done" && state.status !== "loading") return;
     const prevRow = state.rows[i];
     const prevCode = declCode(prevRow);
-    const next = await classify(`${prevRow.result.description} (${answer})`, 15);
-    setRow(i, () => ({ ...newRow(next), clarified: { answer, prevCode } }));
+    const next = await classify(`${prevRow.source} (${answer})`, 15);
+    setRow(i, () => ({ ...newRow(next, prevRow.source, undefined, true), clarified: { answer, prevCode } }));
   }
 
   function clearAll() {
@@ -581,8 +606,15 @@ function Results({
       ...rows.map((r, i) => {
         const name = codeName(r);
         const code = r.nat ? formatNatCode(r.nat) : `${formatCode(r.code)} (8 орон сонгоогүй)`;
-        const note = r.state === "check" ? checkReason(r) : r.edited ? `Гараар зассан (AI: ${formatCode(r.result.code)})` : "";
-        return [i + 1, esc(r.result.description), esc(code), esc(name), label[r.state], esc(note)].join(",");
+        const note =
+          r.state === "check"
+            ? checkReason(r)
+            : r.edited
+              ? `Гараар зассан (AI: ${formatCode(r.result.code)})`
+              : r.fromMemory
+                ? "Өмнө баталсан"
+                : "";
+        return [i + 1, esc(r.source), esc(code), esc(name), label[r.state], esc(note)].join(",");
       }),
     ].join("\n");
     download("jinchin-btkus-kod.csv", csv);
@@ -590,16 +622,17 @@ function Results({
     // Keep a history of what the clerk exported: ready -> accepted, sent to senior -> review.
     const changed = rows
       .map((r, i) => ({ r, i, sig: `${r.code}|${r.state}` }))
-      .filter(({ r, i, sig }) => r.state !== "check" && saved[i] !== sig);
+      .filter(({ r, i, sig }) => r.state !== "check" && saved[i] !== sig && !(r.fromMemory && !r.edited));
     if (changed.length === 0) return;
     try {
       await saveDecisions(
         changed.map(({ r }) => ({
-          description: r.result.description,
+          description: r.source,
           suggested_code: r.result.code,
           chosen_code: r.code,
           status: r.state === "senior" ? "review" : "accepted",
           candidates: r.result.candidates,
+          note: r.clarified ? `Тодруулга: ${r.clarified.answer}` : null,
         })),
       );
       setSaved((prev) => ({ ...prev, ...Object.fromEntries(changed.map(({ i, sig }) => [i, sig])) }));
@@ -839,6 +872,7 @@ function GoodsRow({
   const question = r.state === "check" && !r.edited ? r.result.clarifying_question : null;
   const retried = !!r.result.steps?.some((s) => stepOf(s).tool === "re_search");
   const needsWork = r.state === "check";
+  const alt = disagreement(r);
   const name = codeName(r);
   const tint = needsWork ? "bg-warn/[0.05]" : "";
   const edge = needsWork ? "shadow-[inset_3px_0_0_var(--color-warn)]" : "";
@@ -858,6 +892,11 @@ function GoodsRow({
               <StatusChip state={r.state} />
             </span>
             {r.state === "ready" && r.edited && <span>Гараар сонгосон</span>}
+            {!r.edited && r.fromMemory && (
+              <span className="rounded-full bg-brand/10 px-2 py-0.5 font-semibold text-brand">
+                Өмнө баталсан{r.result.code !== r.code ? ` · AI: ${formatCode(r.result.code)}` : ""}
+              </span>
+            )}
             {r.state === "ready" && !r.edited && r.clarified && (
               <span>
                 «{r.clarified.answer}» гэж тодруулсан
@@ -941,8 +980,38 @@ function GoodsRow({
                 ))}
               </div>
             )}
+            {alt && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {[
+                  { code: r.code, who: "AI" },
+                  { code: alt, who: "Хайлт" },
+                ].map(({ code, who }) => {
+                  const c = r.result.candidates.find((x) => x.hs6 === code);
+                  const path = (c?.text_mn || c?.text || "").split(" > ");
+                  const nats = c?.nat_codes ?? [];
+                  const leaf = (nats.length === 1 ? nats[0].mn : "") || path[path.length - 1];
+                  const label = [leaf, (path[1] ?? "").replace(/\.$/, "")].filter(Boolean).join(" · ");
+                  return (
+                    <button
+                      key={code}
+                      type="button"
+                      onClick={() => (code === r.code ? onConfirm() : onCode(code))}
+                      className={`${replyChip} text-left font-normal`}
+                    >
+                      <span className="mr-1.5 text-xs text-ink/55">{who}</span>
+                      <span className="tabular font-semibold">{formatCode(code)}</span>
+                      {label && (
+                        <span className="ml-1.5 text-ink/75" title={label}>
+                          {label.length > 70 ? `${label.slice(0, 70)}…` : label}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-              {!askNat && (
+              {!askNat && !alt && (
                 <button type="button" onClick={onConfirm} className="rounded-full bg-brand px-4 py-1.5 font-semibold text-on-brand hover:bg-brand-strong">
                   Зөв
                 </button>
@@ -1009,6 +1078,9 @@ function Why({ row }: { row: Row }) {
   const nats = natsFor(r, row.code);
   return (
     <div className="flex flex-col gap-2 text-sm text-ink/80">
+      {row.fromMemory && !row.edited && (
+        <p className="font-medium text-brand">Энэ барааг өмнө {formatCode(row.code)} кодоор баталсан тул тэр кодыг авлаа.</p>
+      )}
       <p>{row.edited ? `Санал болгосон ${formatCode(r.code)} кодыг гараар өөрчилсөн.` : r.reason}</p>
       <p className="text-xs text-ink/60">{path.map((s) => `${s.level} ${s.code}: ${s.text}`).join(" › ")}</p>
       <p className="text-xs text-ink/60">

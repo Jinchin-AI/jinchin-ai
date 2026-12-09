@@ -254,6 +254,7 @@ class GIRAgent:
                 "confidence": conf,
                 "needs_review": bool(conf < 0.70 or clarify),
                 "decided_by": "agent",
+                "search_top": initial_candidates[0]["hs6"] if initial_candidates else None,
                 "steps": steps,
                 "candidates": candidates,
             }
