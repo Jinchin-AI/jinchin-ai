@@ -33,6 +33,28 @@ export function History() {
   );
   const changed = all.filter((d) => d.changed).length;
 
+  function downloadCsv() {
+    const esc = (v: string) => `"${(/^[=+\-@]/.test(v) ? `'${v}` : v).replaceAll('"', '""')}"`;
+    const csv = [
+      ["created_at", "description", "chosen_btkus6", "ai_btkus6", "changed", "status", "note"].join(","),
+      ...rows.map((d) =>
+        [
+          d.created_at,
+          esc(d.description),
+          d.chosen_code,
+          d.suggested_code,
+          d.changed ? "yes" : "no",
+          d.status,
+          esc(d.note ?? ""),
+        ].join(","),
+      ),
+    ].join("\n");
+    const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
+    const a = Object.assign(document.createElement("a"), { href: url, download: "jinchin-history.csv" });
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <div className="flex w-full max-w-[1040px] flex-col gap-5">
       <div className="flex flex-col gap-1 text-center">
@@ -76,6 +98,15 @@ export function History() {
           placeholder="Тайлбар эсвэл код…"
           className="ml-auto w-full rounded-full border border-ink/20 bg-white px-4 py-2 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25 md:w-64"
         />
+        {rows.length > 0 && (
+          <button
+            type="button"
+            onClick={downloadCsv}
+            className="rounded-full border border-ink/20 bg-white px-3.5 py-1.5 text-sm font-semibold hover:bg-ink/5"
+          >
+            CSV татах
+          </button>
+        )}
         <button type="button" onClick={reload} className="text-sm font-semibold text-brand underline-offset-4 hover:underline">
           Шинэчлэх
         </button>

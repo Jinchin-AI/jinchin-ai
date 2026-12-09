@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useState } from "react";
 import type { AgentStep, ClassifyResult } from "@/lib/api";
 import { saveDecision } from "@/lib/decisions";
-import { codePath, formatCode, leafText } from "@/lib/hs";
+import { codePath, formatCode, formatNatCode, gaaliUrl, leafText, TAX_LABEL } from "@/lib/hs";
 import { ConfidenceBadge } from "./confidence-badge";
-import { AlertIcon, ArrowIcon, CheckIcon } from "./icons";
+import { AlertIcon, ArrowIcon, CheckIcon, CopyIcon } from "./icons";
 
 type Decision = "accepted" | "review";
 type Save = { state: "idle" } | { state: "saving"; decision: Decision } | { state: "saved"; decision: Decision; code: string } | { state: "error"; message: string };
@@ -30,6 +30,7 @@ export function ResultCard({
   const [selected, setSelected] = useState(result.code);
   const [editing, setEditing] = useState(false);
   const [clarify, setClarify] = useState("");
+  const [copied, setCopied] = useState(false);
   const [save, setSave] = useState<Save>({ state: "idle" });
   const saving = save.state === "saving";
   const decision = save.state === "saved" ? save.decision : null;
@@ -69,8 +70,25 @@ export function ResultCard({
           <p className="text-xs font-medium text-ink/70">
             {changed ? "Зуучлагчийн сонгосон 6 оронтой код" : "6 оронтой код"}
           </p>
-          <div className="flex flex-wrap items-center gap-4">
-            <p className="tabular text-[52px] leading-none font-bold tracking-[-1.04px]">{formatCode(chosen.hs6)}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(chosen.hs6);
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1600);
+                } catch {}
+              }}
+              title="6 оронтой кодыг хуулах"
+              className="group inline-flex items-center gap-2 rounded-xl text-left transition-colors hover:text-brand focus-visible:outline-2 focus-visible:outline-brand"
+            >
+              <span className="tabular text-[52px] leading-none font-bold tracking-[-1.04px]">{formatCode(chosen.hs6)}</span>
+              <span className="inline-flex items-center gap-1 rounded-full border border-ink/15 bg-white px-2 py-1 text-xs font-medium text-ink/60 group-hover:border-brand/40 group-hover:text-brand">
+                <CopyIcon className="size-3.5" />
+                {copied ? "Хуулсан" : "Хуулах"}
+              </span>
+            </button>
             {changed ? (
               <span className="rounded-full border border-ink/20 px-2.5 py-[5px] text-[13px] font-semibold text-ink/75">
                 Гараар сонгосон
@@ -149,7 +167,7 @@ export function ResultCard({
 
       {/* Chapter → heading → subheading */}
       <ol aria-label="Кодын зам" className="grid gap-3 md:grid-cols-[1fr_auto_1fr_auto_1fr]">
-        {codePath(chosen.hs6, chosen.text).map((step, i, all) => (
+        {codePath(chosen.hs6, chosen.text_mn || chosen.text).map((step, i, all) => (
           <li key={step.level} className="contents">
             <div className="flex flex-col gap-0.5">
               <span className="text-xs text-ink/70">
@@ -161,6 +179,63 @@ export function ResultCard({
           </li>
         ))}
       </ol>
+      {chosen.text_mn && <p className="-mt-2 text-xs text-ink/50">{chosen.text.replaceAll(" > ", " › ")}</p>}
+
+      {/* Official gaali.mn 8-digit national codes */}
+      {chosen.nat_codes && chosen.nat_codes.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-2xl bg-white p-5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-ink/70">
+              Монголын 8 оронтой үндэсний код — gaali.mn ({chosen.nat_codes.length})
+            </p>
+            <a
+              href={gaaliUrl(chosen.nat_codes[0]?.gaali_id)}
+              target="_blank"
+              rel="noreferrer"
+              className="text-xs font-semibold text-brand underline-offset-4 hover:underline"
+            >
+              gaali.mn дээр харах ↗
+            </a>
+          </div>
+          <ul className="flex flex-col divide-y divide-ink/10">
+            {chosen.nat_codes.map((n) => (
+              <li key={n.code} className="flex flex-wrap items-start gap-2 py-2 first:pt-0 last:pb-0">
+                <a
+                  href={gaaliUrl(n.gaali_id)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="tabular shrink-0 text-sm font-semibold text-ink hover:text-brand"
+                >
+                  {formatNatCode(n.code)}
+                </a>
+                <span className="min-w-0 flex-1 text-sm text-ink/80">{n.mn || n.en}</span>
+                <div className="flex flex-wrap gap-1">
+                  {n.tax_types.slice(0, 3).map((t) => (
+                    <span key={t} className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-medium text-ink/75">
+                      {TAX_LABEL[t] ?? t}
+                    </span>
+                  ))}
+                  {n.pref_countries.length > 0 && (
+                    <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">
+                      EPA: {n.pref_countries.join(", ")}
+                    </span>
+                  )}
+                  {n.lab_required && (
+                    <span className="rounded-full bg-warn/10 px-2 py-0.5 text-[11px] font-semibold text-warn">
+                      Лаборатори
+                    </span>
+                  )}
+                  {n.gs_license && (
+                    <span className="rounded-full bg-warn/10 px-2 py-0.5 text-[11px] font-semibold text-warn">
+                      Тусгай зөвшөөрөл
+                    </span>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="grid gap-4 md:grid-cols-2">
         {/* Reason */}
@@ -243,7 +318,7 @@ export function ResultCard({
                 >
                   <span className="tabular w-[62px] shrink-0 text-[15px] font-semibold">{formatCode(c.hs6)}</span>
                   <span className="tabular w-8 shrink-0 text-[13px] text-ink/70">{c.similarity.toFixed(2)}</span>
-                  <span className="line-clamp-2 flex-1 text-sm text-ink/75">{leafText(c.text)}</span>
+                  <span className="line-clamp-2 flex-1 text-sm text-ink/75">{leafText(c.text_mn || c.text)}</span>
                   {c.hs6 === result.code && (
                     <span className="shrink-0 rounded-full bg-brand/10 px-2 py-0.5 text-xs font-semibold text-brand">
                       AI санал

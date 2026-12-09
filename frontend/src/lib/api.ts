@@ -1,10 +1,25 @@
 // Types and calls for the FastAPI backend (backend/app.py, docs/API.md).
 // The browser calls /api/*; next.config.ts proxies it to JINCHIN_API_URL.
 
+export type NatCode = {
+  code: string;
+  mn: string;
+  en: string;
+  tax_types: string[];
+  pref_countries: string[];
+  lab_required: boolean;
+  gs_required: boolean;
+  gs_license: boolean;
+  measure: string | null;
+  gaali_id: string | null;
+};
+
 export type Candidate = {
   rank: number;
   hs6: string;
   text: string;
+  text_mn?: string;
+  nat_codes?: NatCode[];
   similarity: number;
 };
 
@@ -14,6 +29,8 @@ export type ClassifyResult = {
   description: string;
   code: string;
   code_text: string;
+  code_text_mn?: string;
+  nat_codes?: NatCode[];
   reason: string;
   gir_rule: string | null;
   confidence: number | null;
@@ -40,15 +57,17 @@ export class ApiError extends Error {
   }
 }
 
-async function post<T>(path: string, body: unknown): Promise<T> {
+async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      signal,
     });
-  } catch {
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
     throw new ApiError("Сервертэй холбогдож чадсангүй.", "offline");
   }
   if (res.ok) return res.json();
@@ -67,37 +86,43 @@ export async function classify(text: string, k = 15): Promise<ClassifyResult> {
   return result;
 }
 
-/** One request for a batch of lines; the backend accepts up to MAX_LINES lines. */
-export async function classifyMany(items: string[], k = 15): Promise<ClassifyResult[]> {
-  const data = await post<{ results: ClassifyResult[] }>("/classify", { items, k });
+/** One request for a batch of lines; the backend accepts up to 200 lines per call. */
+export async function classifyMany(items: string[], k = 15, signal?: AbortSignal): Promise<ClassifyResult[]> {
+  const data = await post<{ results: ClassifyResult[] }>("/classify", { items, k }, signal);
   return data.results;
 }
 
 /**
- * Send a whole invoice in chunks so large batches show live progress and avoid
- * proxy timeouts once an LLM agent runs per line.
+ * Send a whole invoice/inventory in chunks so large batches show live progress,
+ * support cancellation, and stay well under the backend's 200-line per-request limit.
  */
 export async function classifyChunked(
   items: string[],
-  options: { k?: number; chunkSize?: number; onProgress?: (done: number, total: number) => void } = {},
+  options: {
+    k?: number;
+    chunkSize?: number;
+    signal?: AbortSignal;
+    onProgress?: (done: number, total: number, partial: ClassifyResult[]) => void;
+  } = {},
 ): Promise<ClassifyResult[]> {
-  const { k = 15, chunkSize = 25, onProgress } = options;
+  const { k = 15, chunkSize = 25, signal, onProgress } = options;
   if (items.length <= chunkSize) {
-    const res = await classifyMany(items, k);
-    onProgress?.(res.length, items.length);
+    const res = await classifyMany(items, k, signal);
+    onProgress?.(res.length, items.length, res);
     return res;
   }
   const out: ClassifyResult[] = [];
   for (let i = 0; i < items.length; i += chunkSize) {
+    if (signal?.aborted) break;
     const slice = items.slice(i, i + chunkSize);
-    const part = await classifyMany(slice, k);
+    const part = await classifyMany(slice, k, signal);
     out.push(...part);
-    onProgress?.(out.length, items.length);
+    onProgress?.(out.length, items.length, out);
   }
   return out;
 }
 
-export const MAX_LINES = 200;
+export const MAX_LINES = 1000;
 
 export async function health(): Promise<Health | null> {
   try {

@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { ApiError, classify, classifyChunked, MAX_LINES, type AgentStep, type ClassifyResult } from "@/lib/api";
 import { saveDecisions } from "@/lib/decisions";
-import { codePath, formatCode, leafText } from "@/lib/hs";
+import { codePath, formatCode, formatNatCode, gaaliUrl, leafText } from "@/lib/hs";
 import { extractColumnLines, parseInvoiceFile, type ParsedSheet } from "@/lib/spreadsheet";
 import { ConfidenceBadge } from "./confidence-badge";
-import { AlertIcon, CheckIcon, ChevronIcon, UploadIcon } from "./icons";
+import { AlertIcon, CheckIcon, ChevronIcon, CopyIcon, UploadIcon } from "./icons";
 
 const SAMPLE = `Men's cotton knit T-shirt, short sleeve
 Laptop computer 15.6", 1.8 kg
@@ -16,6 +16,18 @@ Front brake pads for passenger cars
 Stainless steel kitchen sink, single bowl
 LED light bulbs, E27, 9W`;
 
+const SAMPLE_CSV = [
+  ["No", "Supplier", "Product Description", "Qty", "Unit Price USD", "Total USD"].join(","),
+  ["1", "Demo Textile Co.", '"Men\'s 100% cotton knitted T-shirt, short sleeve"', "500", "4.50", "2250"].join(","),
+  ["2", "Demo Tech Ltd.", '"Laptop computer 15.6 inch, 1.8 kg"', "20", "620.00", "12400"].join(","),
+  ["3", "Demo Materials", '"Портланд цемент, саарал, 50 кг уут"', "400", "7.20", "2880"].join(","),
+  ["4", "Demo Auto Parts", '"Front ceramic brake pads for passenger cars"', "120", "18.00", "2160"].join(","),
+  ["5", "Demo Kitchen", '"Stainless steel kitchen sink, single bowl"', "35", "42.00", "1470"].join(","),
+  ["6", "Demo Lighting", '"LED light bulbs, E27 base, 9W warm white"', "1000", "1.10", "1100"].join(","),
+  ["7", "Demo Electronics", '"Ухаалаг гар утас, 5G, 256GB"', "40", "310.00", "12400"].join(","),
+  ["8", "Demo Toys", '"Хүүхдийн хуванцар тоглоом машин"', "300", "3.40", "1020"].join(","),
+].join("\n");
+
 type Choice = "accepted" | "review";
 type Filter = "all" | "review" | "accepted";
 type Row = { result: ClassifyResult; code: string; choice: Choice };
@@ -23,7 +35,7 @@ type Row = { result: ClassifyResult; code: string; choice: Choice };
 type State =
   | { status: "idle" }
   | { status: "loading"; done: number; total: number }
-  | { status: "done"; rows: Row[]; ms: number }
+  | { status: "done"; rows: Row[]; ms: number; stopped?: boolean }
   | { status: "error"; message: string };
 
 type Save =
@@ -52,6 +64,21 @@ function formatStep(step: AgentStep): { tool?: string; summary: string } {
   return typeof step === "string" ? { summary: step } : step;
 }
 
+function toRows(results: ClassifyResult[]): Row[] {
+  return results.map((result) => ({
+    result,
+    code: result.code,
+    choice: result.needs_review ? "review" : "accepted",
+  }));
+}
+
+function downloadSampleCsv() {
+  const url = URL.createObjectURL(new Blob(["\uFEFF" + SAMPLE_CSV], { type: "text/csv;charset=utf-8" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: "jinchin-sample-invoice.csv" });
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export function Invoice() {
   const [text, setText] = useState("");
   const [upload, setUpload] = useState<UploadInfo | null>(null);
@@ -60,6 +87,7 @@ export function Invoice() {
   const [state, setState] = useState<State>({ status: "idle" });
   const [save, setSave] = useState<Save>({ state: "idle" });
   const fileRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   const items = lines(text);
   const tooMany = items.length > MAX_LINES;
@@ -96,27 +124,52 @@ export function Invoice() {
 
   async function run() {
     if (items.length === 0 || tooMany) return;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setSave({ state: "idle" });
     setState({ status: "loading", done: 0, total: items.length });
     const t = performance.now();
+    let partial: ClassifyResult[] = [];
     try {
       const results = await classifyChunked(items, {
         k: 15,
         chunkSize: 25,
-        onProgress: (done, total) => setState({ status: "loading", done, total }),
+        signal: controller.signal,
+        onProgress: (done, total, soFar) => {
+          partial = soFar;
+          setState({ status: "loading", done, total });
+        },
       });
       setState({
         status: "done",
         ms: Math.round(performance.now() - t),
-        rows: results.map((result) => ({
-          result,
-          code: result.code,
-          choice: result.needs_review ? "review" : "accepted",
-        })),
+        rows: toRows(results),
+        stopped: controller.signal.aborted,
       });
     } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") {
+        if (partial.length > 0) {
+          setState({
+            status: "done",
+            ms: Math.round(performance.now() - t),
+            rows: toRows(partial),
+            stopped: true,
+          });
+        } else {
+          setState({ status: "idle" });
+        }
+        return;
+      }
       setState({ status: "error", message: e instanceof ApiError || e instanceof Error ? e.message : String(e) });
+    } finally {
+      if (abortRef.current === controller) abortRef.current = null;
     }
+  }
+
+  function stopRun() {
+    abortRef.current?.abort();
   }
 
   function update(i: number, patch: Partial<Row>) {
@@ -172,6 +225,7 @@ export function Invoice() {
   }
 
   function clearAll() {
+    abortRef.current?.abort();
     setText("");
     setUpload(null);
     setUploadError(null);
@@ -185,7 +239,7 @@ export function Invoice() {
       <div className="flex flex-col gap-1 text-center">
         <h1 className="text-[32px] font-bold">Нэхэмжлэх</h1>
         <p className="text-[15px] text-ink/70">
-          Excel (`.xlsx`), CSV файл оруулах эсвэл барааны мөрүүдийг хуулж тавина. Нэг удаад {MAX_LINES} хүртэл бараа.
+          Бүтэн нэхэмжлэх, барааны жагсаалтыг Excel (<code className="text-xs">.xlsx</code>), CSV-ээр оруулах эсвэл хуулж тавина.
         </p>
       </div>
 
@@ -283,6 +337,12 @@ export function Invoice() {
           id="lines"
           value={text}
           onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && items.length > 0 && !tooMany && state.status !== "loading") {
+              e.preventDefault();
+              run();
+            }
+          }}
           rows={7}
           spellCheck={false}
           placeholder={"Барааны тайлбар нэг мөрөнд нэг\nжишээ нь: Portland cement, grey, 50 kg bags"}
@@ -294,13 +354,22 @@ export function Invoice() {
             {tooMany && ` — нэг удаад ${MAX_LINES} хүртэл`}
           </span>
           {!text && (
-            <button
-              type="button"
-              onClick={() => setText(SAMPLE)}
-              className="text-sm font-semibold text-brand underline-offset-4 hover:underline"
-            >
-              Жишээ нэхэмжлэх оруулах
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setText(SAMPLE)}
+                className="text-sm font-semibold text-brand underline-offset-4 hover:underline"
+              >
+                Жишээ оруулах
+              </button>
+              <button
+                type="button"
+                onClick={downloadSampleCsv}
+                className="text-sm text-ink/70 underline-offset-4 hover:text-ink hover:underline"
+              >
+                Жишээ CSV татах
+              </button>
+            </>
           )}
           {text && (
             <button
@@ -315,6 +384,7 @@ export function Invoice() {
             type="button"
             onClick={run}
             disabled={items.length === 0 || tooMany || state.status === "loading"}
+            title="Ctrl+Enter"
             className={`${pill} ml-auto bg-brand text-white hover:bg-brand-strong`}
           >
             {state.status === "loading" ? "Хайж байна…" : "Код олох"}
@@ -325,15 +395,22 @@ export function Invoice() {
       <div aria-live="polite" className="contents">
         {state.status === "loading" && (
           <div role="status" className="flex flex-col gap-3 rounded-3xl bg-ink/[0.03] p-6">
-            <div className="flex items-center justify-between text-sm font-medium text-ink/75">
+            <div className="flex flex-wrap items-center gap-3 text-sm font-medium text-ink/75">
               <span>
                 {state.done > 0
                   ? `${state.done} / ${state.total} мөрийн кодыг боловсрууллаа…`
                   : `${state.total} мөрийн кодыг хайж байна…`}
               </span>
-              <span className="tabular text-xs text-ink/60">
+              <span className="tabular ml-auto text-xs text-ink/60">
                 {Math.round((state.done / Math.max(state.total, 1)) * 100)}%
               </span>
+              <button
+                type="button"
+                onClick={stopRun}
+                className="rounded-full border border-ink/20 bg-white px-3 py-1 text-xs font-semibold text-ink/75 hover:bg-ink/5"
+              >
+                Зогсоох
+              </button>
             </div>
             <div className="h-2 w-full overflow-hidden rounded-full bg-ink/10">
               <div
@@ -358,6 +435,7 @@ export function Invoice() {
           <Results
             rows={state.rows}
             ms={state.ms}
+            stopped={state.stopped}
             save={save}
             onUpdate={update}
             onClarify={clarifyRow}
@@ -373,6 +451,7 @@ export function Invoice() {
 function Results({
   rows,
   ms,
+  stopped,
   save,
   onUpdate,
   onClarify,
@@ -381,6 +460,7 @@ function Results({
 }: {
   rows: Row[];
   ms: number;
+  stopped?: boolean;
   save: Save;
   onUpdate: (i: number, patch: Partial<Row>) => void;
   onClarify: (i: number, answer: string) => Promise<void>;
@@ -388,20 +468,41 @@ function Results({
   onSave: (rows: Row[]) => void;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState("");
+  const [copiedCodes, setCopiedCodes] = useState(false);
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
   const [clarifyText, setClarifyText] = useState<Record<number, string>>({});
   const [clarifying, setClarifying] = useState<number | null>(null);
 
   const accepted = rows.filter((r) => r.choice === "accepted").length;
   const review = rows.length - accepted;
+  const changedCount = rows.filter((r) => r.code !== r.result.code).length;
   const locked = save.state === "saving" || save.state === "saved";
 
+  const needle = query.trim().toLowerCase();
   const indexed = rows
     .map((row, index) => ({ row, index }))
-    .filter(({ row }) => filter === "all" || row.choice === filter);
+    .filter(
+      ({ row }) =>
+        (filter === "all" || row.choice === filter) &&
+        (!needle ||
+          row.result.description.toLowerCase().includes(needle) ||
+          row.code.startsWith(needle.replace(".", ""))),
+    );
 
   function toggleRow(i: number) {
     setExpanded((prev) => ({ ...prev, [i]: !prev[i] }));
+  }
+
+  async function copyCodesColumn() {
+    const col = rows.map((r) => r.code).join("\n");
+    try {
+      await navigator.clipboard.writeText(col);
+      setCopiedCodes(true);
+      setTimeout(() => setCopiedCodes(false), 1800);
+    } catch {
+      // Clipboard unavailable in restricted contexts
+    }
   }
 
   async function submitClarify(i: number) {
@@ -442,11 +543,36 @@ function Results({
 
   return (
     <section aria-label="Нэхэмжлэхийн үр дүн" className="flex flex-col gap-4 rounded-3xl bg-ink/[0.03] p-4 md:p-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="text-sm text-ink/70">
-          <span className="font-semibold text-ink">{rows.length} мөр</span> · {(ms / 1000).toFixed(1)} сек
-        </p>
+      {/* Summary stat cards */}
+      <dl className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
+        <div className="flex flex-col gap-0.5 rounded-2xl bg-white px-4 py-2.5">
+          <dt className="text-xs text-ink/65">Нийт мөр</dt>
+          <dd className="tabular text-xl font-bold">
+            {rows.length}
+            <span className="ml-1.5 text-xs font-normal text-ink/55">{(ms / 1000).toFixed(1)} сек</span>
+          </dd>
+        </div>
+        <div className="flex flex-col gap-0.5 rounded-2xl bg-white px-4 py-2.5">
+          <dt className="text-xs text-ink/65">Батлах</dt>
+          <dd className="tabular text-xl font-bold text-brand">{accepted}</dd>
+        </div>
+        <div className="flex flex-col gap-0.5 rounded-2xl bg-white px-4 py-2.5">
+          <dt className="text-xs text-ink/65">Шалгах</dt>
+          <dd className="tabular text-xl font-bold text-warn">{review}</dd>
+        </div>
+        <div className="flex flex-col gap-0.5 rounded-2xl bg-white px-4 py-2.5">
+          <dt className="text-xs text-ink/65">Зассан код</dt>
+          <dd className="tabular text-xl font-bold">{changedCount}</dd>
+        </div>
+      </dl>
 
+      {stopped && (
+        <p className="text-xs text-warn">
+          Зогсоосон тул зөвхөн боловсруулж амжсан {rows.length} мөрийг харуулж байна.
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2.5">
         {/* Triage filters */}
         <div role="radiogroup" aria-label="Мөрүүдийг шүүх" className="flex flex-wrap gap-1">
           {(
@@ -462,7 +588,7 @@ function Results({
               role="radio"
               aria-checked={filter === f.id}
               onClick={() => setFilter(f.id)}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
                 filter === f.id ? "bg-brand/10 text-brand" : "text-ink/65 hover:bg-ink/5"
               }`}
             >
@@ -471,13 +597,24 @@ function Results({
           ))}
         </div>
 
-        <div className="ml-auto flex flex-wrap items-center gap-2 text-sm">
+        <label htmlFor="inv-search" className="sr-only">
+          Үр дүнгээс хайх
+        </label>
+        <input
+          id="inv-search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Тайлбар эсвэл код шүүх…"
+          className="w-full rounded-full border border-ink/20 bg-white px-3.5 py-1.5 text-xs placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25 sm:w-52"
+        />
+
+        <div className="ml-auto flex flex-wrap items-center gap-2 text-xs">
           <span className="text-ink/70">Бүгдийг:</span>
           <button
             type="button"
             disabled={locked}
             onClick={() => onSetAll("accepted")}
-            className="rounded-full border border-ink/20 bg-white px-3 py-1.5 hover:bg-ink/5 disabled:opacity-50"
+            className="rounded-full border border-ink/20 bg-white px-3 py-1.5 font-semibold hover:bg-ink/5 disabled:opacity-50"
           >
             Батлах
           </button>
@@ -485,7 +622,7 @@ function Results({
             type="button"
             disabled={locked}
             onClick={() => onSetAll("review")}
-            className="rounded-full border border-ink/20 bg-white px-3 py-1.5 hover:bg-ink/5 disabled:opacity-50"
+            className="rounded-full border border-ink/20 bg-white px-3 py-1.5 font-semibold hover:bg-ink/5 disabled:opacity-50"
           >
             Хянуулах
           </button>
@@ -506,7 +643,9 @@ function Results({
             {indexed.map(({ row: r, index: i }) => {
               const changed = r.code !== r.result.code;
               const isOpen = !!expanded[i] || !!r.result.clarifying_question;
-              const chosenText = r.result.candidates.find((c) => c.hs6 === r.code)?.text ?? r.result.code_text;
+              const chosenCand = r.result.candidates.find((c) => c.hs6 === r.code);
+              const chosenText = chosenCand?.text_mn || chosenCand?.text || r.result.code_text_mn || r.result.code_text;
+              const natCodes = chosenCand?.nat_codes ?? r.result.nat_codes ?? [];
 
               return (
                 <tr
@@ -545,6 +684,23 @@ function Results({
                             .map((s) => `${s.level} ${s.code}: ${s.text}`)
                             .join(" › ")}
                         </p>
+                        {natCodes.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 border-t border-ink/10 pt-1.5">
+                            <span className="text-ink/60">gaali.mn 8 орон:</span>
+                            {natCodes.slice(0, 4).map((n) => (
+                              <a
+                                key={n.code}
+                                href={gaaliUrl(n.gaali_id)}
+                                target="_blank"
+                                rel="noreferrer"
+                                title={n.mn || n.en}
+                                className="tabular rounded-full bg-white px-2 py-0.5 font-semibold text-brand hover:underline"
+                              >
+                                {formatNatCode(n.code)}
+                              </a>
+                            ))}
+                          </div>
+                        )}
                         {r.result.steps && r.result.steps.length > 0 && (
                           <ol className="flex flex-col gap-1 border-t border-ink/10 pt-1.5 text-ink/70">
                             {r.result.steps.map((raw, sIdx) => {
@@ -599,7 +755,7 @@ function Results({
                     >
                       {r.result.candidates.map((c) => (
                         <option key={c.hs6} value={c.hs6}>
-                          {formatCode(c.hs6)} — {leafText(c.text).slice(0, 60)}
+                          {formatCode(c.hs6)} — {leafText(c.text_mn || c.text).slice(0, 60)}
                         </option>
                       ))}
                     </select>
@@ -658,18 +814,29 @@ function Results({
           <Link href="/history" className="text-ink/70 underline underline-offset-4 hover:text-ink">
             Түүх
           </Link>
-          <button type="button" onClick={downloadCsv} className="ml-auto font-semibold text-ink underline-offset-4 hover:underline">
+          <button type="button" onClick={copyCodesColumn} className="ml-auto font-semibold text-ink underline-offset-4 hover:underline">
+            {copiedCodes ? "Хуулсан ✓" : "Кодууд хуулах"}
+          </button>
+          <button type="button" onClick={downloadCsv} className="font-semibold text-ink underline-offset-4 hover:underline">
             CSV татах
           </button>
         </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           {save.state === "error" && (
             <p role="alert" className="flex items-center gap-2 text-sm text-warn">
               <AlertIcon className="size-4" /> Хадгалж чадсангүй. <span className="text-ink/75">{save.message}</span>
             </p>
           )}
-          <button type="button" onClick={downloadCsv} className={`${pill} ml-auto border border-ink/20 bg-white hover:bg-ink/5`}>
+          <button
+            type="button"
+            onClick={copyCodesColumn}
+            className={`${pill} ml-auto inline-flex items-center gap-1.5 border border-ink/20 bg-white hover:bg-ink/5`}
+          >
+            <CopyIcon className="size-3.5" />
+            {copiedCodes ? "Хуулсан ✓" : "Кодууд хуулах"}
+          </button>
+          <button type="button" onClick={downloadCsv} className={`${pill} border border-ink/20 bg-white hover:bg-ink/5`}>
             CSV татах
           </button>
           <button

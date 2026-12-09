@@ -1,19 +1,4 @@
-"""Жинчин AI backend: БТКУС код хайх API.
-
-Ажиллуулах (repo-ийн үндсэн хавтаснаас):
-    .venv\\Scripts\\python -m uvicorn backend.app:app --port 8000
-Дараа нь:
-    http://localhost:8000        туршилтын хуудас
-    http://localhost:8000/docs   API-ийн баримт (Swagger), эндээс шууд туршиж болно
-
-Тохиргоо (backend/.env эсвэл орчны хувьсагч, жишээ: backend/.env.example):
-    JINCHIN_MODEL     fine-tuned загварын хавтас эсвэл Hugging Face Hub нэр (default: ./e5_jinchin_ft)
-    JINCHIN_PASSAGES  кодын текст (default: ./outputs/hs6_passages.csv)
-    JINCHIN_EMB       кодын бэлэн embedding (default: ./outputs/e5_ft_passages.npy)
-    JINCHIN_CORS      зөвшөөрөх frontend хаяг, таслалаар (default: *; сервер дээр байршуулахдаа frontend-ийн хаягаар хязгаарлана)
-
-Нууцлал: барааны тайлбарыг log-д бичихгүй, хадгалахгүй. Хайлт энэ сервер дээр явагдана.
-"""
+"""Жинчин AI FastAPI backend."""
 import json
 import os
 import time
@@ -36,41 +21,64 @@ try:
     load_dotenv(Path(__file__).parent / ".env")
 except ImportError:
     pass
-DEFAULT_MODEL = str(ROOT / "e5_jinchin_ft")
+
+DEFAULT_MODEL = str(ROOT / ("e5_jinchin_ft_v2" if (ROOT / "e5_jinchin_ft_v2").exists() else "e5_jinchin_ft"))
 MODEL = os.getenv("JINCHIN_MODEL", DEFAULT_MODEL)
 PASSAGES = os.getenv("JINCHIN_PASSAGES", str(ROOT / "outputs" / "hs6_passages.csv"))
-EMB = os.getenv("JINCHIN_EMB", str(ROOT / "outputs" / "e5_ft_passages.npy"))
+EMB = os.getenv("JINCHIN_EMB", str(ROOT / "outputs" / (
+    "e5_ft_v2_passages_en.npy" if (ROOT / "outputs" / "e5_ft_v2_passages_en.npy").exists() else "e5_ft_passages.npy"
+)))
+EMB_MN = os.getenv("JINCHIN_EMB_MN", str(ROOT / "outputs" / "e5_ft_v2_passages_mn.npy"))
+GAALI_META = os.getenv("JINCHIN_GAALI_META", str(ROOT / "outputs" / "gaali_btkus_meta.json"))
+CHAPTER_NOTES = os.getenv("JINCHIN_CHAPTER_NOTES", str(ROOT / "outputs" / "gaali_chapter_notes.json"))
 CONFIG = ROOT / "outputs" / "search_config.json"
 MAX_ITEMS, MAX_CHARS = 200, 1000
 
 state = {}
 
 
-@asynccontextmanager
-async def lifespan(app):
+def load_model():
+    if "searcher" in state:
+        return
     if MODEL == DEFAULT_MODEL and not Path(MODEL).exists():
-        raise RuntimeError(f"Загвар олдсонгүй: {MODEL}. README-ийн 'Загвар' хэсгийг үзнэ үү "
-                           "(e5_jinchin_ft хавтсыг repo-ийн үндсэн хавтсанд хуулах эсвэл JINCHIN_MODEL тохируулах).")
+        raise RuntimeError(f"Загвар олдсонгүй: {MODEL}")
     cfg = json.loads(CONFIG.read_text(encoding="utf-8")) if CONFIG.exists() else {}
     t = time.time()
-    state["searcher"] = Searcher(MODEL, PASSAGES, EMB, hybrid=cfg.get("hybrid", False))
-    state["info"] = {"model": Path(MODEL).name, "method": cfg.get("method", "e5 fine-tuned"),
-                     "codes": len(state["searcher"].codes), "load_seconds": round(time.time() - t, 1)}
+    emb_mn = EMB_MN if (EMB_MN and Path(EMB_MN).exists()) else None
+    meta = GAALI_META if (GAALI_META and Path(GAALI_META).exists()) else None
+    state["searcher"] = Searcher(
+        MODEL, PASSAGES, EMB, hybrid=cfg.get("hybrid", False), emb_mn_npy=emb_mn, gaali_meta_json=meta
+    )
+    state["notes"] = (
+        json.loads(Path(CHAPTER_NOTES).read_text(encoding="utf-8"))
+        if CHAPTER_NOTES and Path(CHAPTER_NOTES).exists()
+        else {}
+    )
+    state["info"] = {
+        "model": Path(MODEL).name,
+        "method": cfg.get("method", "e5 fine-tuned"),
+        "codes": len(state["searcher"].codes),
+        "gaali_meta": bool(state["searcher"].meta),
+        "load_seconds": round(time.time() - t, 1),
+    }
+
+
+@asynccontextmanager
+async def lifespan(app):
+    load_model()
     yield
     state.clear()
 
 
-app = FastAPI(title="Жинчин AI", version="0.1.0", lifespan=lifespan,
-              description="Барааны тайлбараас БТКУС-ын 6 оронтой код санал болгох API.")
+app = FastAPI(title="Жинчин AI", version="0.2.0", lifespan=lifespan,
+              description="Барааны тайлбараас БТКУС-ын 6/8 оронтой код санал болгох API.")
 app.add_middleware(CORSMiddleware, allow_origins=os.getenv("JINCHIN_CORS", "*").split(","),
                    allow_methods=["GET", "POST"], allow_headers=["*"])
 
 
 class Items(BaseModel):
-    items: list[str] = Field(..., min_length=1, max_length=MAX_ITEMS,
-                             description="Нэхэмжлэхийн мөр бүрийн барааны тайлбар (англи эсвэл монгол)",
-                             examples=[["men's knitted cotton t-shirt", "Ухаалаг гар утас"]])
-    k: int = Field(15, ge=1, le=50, description="Мөр бүрт буцаах нэр дэвшигч кодын тоо")
+    items: list[str] = Field(..., min_length=1, max_length=MAX_ITEMS)
+    k: int = Field(15, ge=1, le=50)
 
 
 def _clean(items):
@@ -82,17 +90,21 @@ def _clean(items):
 
 
 def choose(description, candidates):
-    """Нэр дэвшигчдээс эцсийн кодыг сонгоно.
-
-    Энэ хувилбар: хайлтын 1-р кодыг буцааж, мөр бүрийг зуучлагч шалгахаар тэмдэглэнэ.
-    LLM агент холбох цэг: 15 нэр дэвшигчийг GIR дүрмийн хамт өгч, зөвхөн тэднээс сонгуулна.
-    Буцаах: code, code_text, reason, gir_rule, confidence (0-1); confidence < 0.70 бол needs_review.
-    LLM-д зөвхөн барааны тайлбарыг илгээнэ (компанийн нэр, үнэ, хүний мэдээлэл биш).
-    """
     top = candidates[0]
-    return {"code": top["hs6"], "code_text": top["text"],
-            "reason": "Хайлтын хамгийн ойр код. Зуучлагч шалгана.",
-            "gir_rule": None, "confidence": None, "needs_review": True, "decided_by": "retrieval"}
+    out = {
+        "code": top["hs6"],
+        "code_text": top["text"],
+        "reason": "Хайлтын хамгийн ойр код. Зуучлагч шалгана.",
+        "gir_rule": None,
+        "confidence": None,
+        "needs_review": True,
+        "decided_by": "retrieval",
+    }
+    if "text_mn" in top:
+        out["code_text_mn"] = top["text_mn"]
+    if "nat_codes" in top:
+        out["nat_codes"] = top["nat_codes"]
+    return out
 
 
 @app.get("/health")
@@ -100,9 +112,17 @@ def health():
     return {"status": "ok", **state.get("info", {})}
 
 
+@app.get("/chapter-notes/{chapter}")
+def chapter_notes(chapter: str):
+    ch = chapter.strip().zfill(2)[:2]
+    note = state.get("notes", {}).get(ch)
+    if note is None:
+        raise HTTPException(404, f"Бүлэг {ch} олдсонгүй")
+    return {"chapter": ch, "note_mn": note}
+
+
 @app.post("/search")
 def search(req: Items):
-    """Мөр бүрт хамгийн ойр k кодыг буцаана (агентгүй, цэвэр хайлт)."""
     texts = _clean(req.items)
     t = time.perf_counter()
     res = state["searcher"].search_batch(texts, k=req.k)
@@ -112,7 +132,6 @@ def search(req: Items):
 
 @app.post("/classify")
 def classify(req: Items):
-    """Мөр бүрт эцсийн код + үндэслэл + итгэл + 15 нэр дэвшигч (агентын гэрээ)."""
     texts = _clean(req.items)
     t = time.perf_counter()
     res = state["searcher"].search_batch(texts, k=req.k)
