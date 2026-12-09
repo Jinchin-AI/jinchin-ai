@@ -31,7 +31,7 @@ type Row = { result: ClassifyResult; code: string; nat: string | null; state: Ro
 
 type State =
   | { status: "idle" }
-  | { status: "loading"; done: number; total: number }
+  | { status: "loading"; done: number; total: number; rows: Row[] }
   | { status: "done"; rows: Row[]; stopped?: boolean }
   | { status: "error"; message: string };
 
@@ -146,16 +146,16 @@ export function Invoice() {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-    setState({ status: "loading", done: 0, total: items.length });
+    setState({ status: "loading", done: 0, total: items.length, rows: [] });
     let partial: ClassifyResult[] = [];
     try {
       const results = await classifyChunked(items, {
         k: 15,
-        chunkSize: 25,
+        chunkSize: 5,
         signal: controller.signal,
         onProgress: (done, total, soFar) => {
           partial = soFar;
-          setState({ status: "loading", done, total });
+          setState({ status: "loading", done, total, rows: soFar.map(newRow) });
         },
       });
       setState({ status: "done", rows: results.map(newRow), stopped: controller.signal.aborted });
@@ -391,26 +391,32 @@ export function Invoice() {
 
       <div aria-live="polite" className="contents">
         {state.status === "loading" && (
-          <div role="status" className="flex flex-col gap-3 rounded-3xl bg-ink/[0.03] p-6">
-            <div className="flex flex-wrap items-center gap-3 text-sm font-medium text-ink/75">
-              <span>
-                {state.done} / {state.total} бараа. AI бараа бүрийг уншиж, кодыг шалгаж байна…
-              </span>
-              <button
-                type="button"
-                onClick={() => abortRef.current?.abort()}
-                className="ml-auto rounded-full border border-ink/20 bg-white px-3 py-1 text-xs font-semibold text-ink/75 hover:bg-ink/5"
-              >
-                Зогсоох
-              </button>
+          <>
+            <div role="status" className="flex flex-col gap-3 rounded-3xl bg-ink/[0.03] p-5">
+              <div className="flex flex-wrap items-center gap-3 text-sm font-medium text-ink/75">
+                <span className="inline-flex items-center gap-2">
+                  <span className="size-2 animate-pulse rounded-full bg-brand" aria-hidden />
+                  {state.done} / {state.total} бараа · агент орчуулж, 5,613 кодоос шүүж, GIR дүрмээр шалгаж байна…
+                </span>
+                <button
+                  type="button"
+                  onClick={() => abortRef.current?.abort()}
+                  className="ml-auto rounded-full border border-ink/20 bg-white px-3 py-1 text-xs font-semibold text-ink/75 hover:bg-ink/5"
+                >
+                  Зогсоох
+                </button>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-ink/10">
+                <div
+                  className="h-full rounded-full bg-brand transition-all duration-300"
+                  style={{ width: `${Math.max(8, Math.round((state.done / Math.max(state.total, 1)) * 100))}%` }}
+                />
+              </div>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-ink/10">
-              <div
-                className="h-full rounded-full bg-brand transition-all duration-300"
-                style={{ width: `${Math.max(8, Math.round((state.done / Math.max(state.total, 1)) * 100))}%` }}
-              />
-            </div>
-          </div>
+            {state.rows.length > 0 && (
+              <Results rows={state.rows} streaming setRow={setRow} onClarify={clarifyRow} />
+            )}
+          </>
         )}
 
         {state.status === "error" && (
@@ -431,11 +437,13 @@ export function Invoice() {
 function Results({
   rows,
   stopped,
+  streaming,
   setRow,
   onClarify,
 }: {
   rows: Row[];
   stopped?: boolean;
+  streaming?: boolean;
   setRow: (i: number, next: (r: Row) => Row) => void;
   onClarify: (i: number, answer: string) => Promise<void>;
 }) {
@@ -444,7 +452,7 @@ function Results({
   const [open, setOpen] = useState<Record<number, boolean>>({});
   const [editing, setEditing] = useState<Record<number, boolean>>({});
   const [answer, setAnswer] = useState<Record<number, string>>({});
-  const [busy, setBusy] = useState<number | null>(null);
+  const [busy, setBusy] = useState<{ index: number; answer: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState<Record<number, string>>({});
   const [saveNote, setSaveNote] = useState<string | null>(null);
@@ -465,7 +473,7 @@ function Results({
   async function reply(i: number, text: string) {
     const a = text.trim();
     if (!a || busy !== null) return;
-    setBusy(i);
+    setBusy({ index: i, answer: a });
     try {
       await onClarify(i, a);
       setAnswer((prev) => ({ ...prev, [i]: "" }));
@@ -591,6 +599,7 @@ function Results({
           const question = r.state === "check" && !r.edited ? r.result.clarifying_question : null;
           const isOpen = !!open[i];
           const showEdit = r.state !== "ready" || !!editing[i];
+          const retried = !!r.result.steps?.some((s) => stepOf(s).tool === "re_search");
           const tone =
             r.state === "ready" ? "border-brand/25" : r.state === "check" ? "border-warn/40 bg-warn/[0.03]" : "border-ink/15";
 
@@ -600,7 +609,7 @@ function Results({
                 <span className="tabular w-6 pt-0.5 text-sm text-ink/45">{i + 1}</span>
                 <div className="min-w-0 flex-1 basis-[260px]">
                   <p className="font-medium">{r.result.description}</p>
-                  <p className="mt-1 text-sm">
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
                     {r.state === "ready" && (
                       <span className="inline-flex items-center gap-1 font-semibold text-brand">
                         <CheckIcon className="size-3.5" /> Бэлэн{r.edited && <span className="font-normal text-ink/60"> · гараар сонгосон</span>}
@@ -616,7 +625,17 @@ function Results({
                         </span>
                       </span>
                     )}
-                  </p>
+                    {!r.edited && r.result.gir_rule && (
+                      <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[11px] font-medium text-ink/65">
+                        {r.result.gir_rule}
+                      </span>
+                    )}
+                    {!r.edited && retried && (
+                      <span className="rounded-full bg-warn/10 px-2 py-0.5 text-[11px] font-semibold text-warn">
+                        Дахин хайж зассан
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <div className="flex min-w-[220px] flex-col items-start gap-1 sm:items-end">
                   <span className="tabular text-[22px] leading-none font-bold">{declCode(r)}</span>
@@ -624,27 +643,35 @@ function Results({
                 </div>
               </div>
 
-              {question && (
-                <div className="flex flex-wrap items-center gap-2 pl-10">
-                  {(r.result.quick_replies ?? []).map((opt) => (
-                    <button
-                      key={opt}
-                      type="button"
+              {question && !streaming && (
+                <div className="flex flex-col gap-2 pl-10">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(r.result.quick_replies ?? []).map((opt) => (
+                      <button
+                        key={opt}
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() => reply(i, opt)}
+                        className="rounded-full border border-brand/40 bg-white px-3.5 py-1.5 text-sm font-semibold text-brand hover:bg-brand hover:text-white disabled:opacity-50"
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                    <input
+                      value={answer[i] ?? ""}
+                      onChange={(e) => setAnswer((prev) => ({ ...prev, [i]: e.target.value }))}
+                      onKeyDown={(e) => e.key === "Enter" && reply(i, answer[i] ?? "")}
+                      placeholder="эсвэл өөрөө бичих…"
                       disabled={busy !== null}
-                      onClick={() => reply(i, opt)}
-                      className="rounded-full border border-brand/40 bg-white px-3.5 py-1.5 text-sm font-semibold text-brand hover:bg-brand hover:text-white disabled:opacity-50"
-                    >
-                      {busy === i ? "…" : opt}
-                    </button>
-                  ))}
-                  <input
-                    value={answer[i] ?? ""}
-                    onChange={(e) => setAnswer((prev) => ({ ...prev, [i]: e.target.value }))}
-                    onKeyDown={(e) => e.key === "Enter" && reply(i, answer[i] ?? "")}
-                    placeholder="эсвэл өөрөө бичих…"
-                    disabled={busy !== null}
-                    className="min-w-0 flex-1 basis-[160px] rounded-full border border-ink/20 px-3 py-1.5 text-sm focus:border-brand focus:outline-2 focus:outline-brand/25"
-                  />
+                      className="min-w-0 flex-1 basis-[160px] rounded-full border border-ink/20 px-3 py-1.5 text-sm focus:border-brand focus:outline-2 focus:outline-brand/25"
+                    />
+                  </div>
+                  {busy?.index === i && (
+                    <p role="status" className="inline-flex items-center gap-2 text-xs font-medium text-brand">
+                      <span className="size-1.5 animate-pulse rounded-full bg-brand" aria-hidden />
+                      Агент «{busy.answer}» мэдээллээр дахин ангилж байна…
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -734,18 +761,20 @@ function Results({
         {shown.length === 0 && <li className="px-4 py-8 text-center text-ink/60">Тохирох бараа алга.</li>}
       </ul>
 
-      <div className="flex flex-wrap items-center gap-3 border-t border-ink/10 pt-4">
-        <p className="text-sm text-ink/65">
-          {check > 0 ? `${check} бараа шийдээгүй байна. Татсан файлд «Шалгах» гэж тэмдэглэгдэнэ.` : saveNote ?? "Файлыг Excel-ээр нээгээд кодуудыг мэдүүлэгтээ хуулна."}
-        </p>
-        <button type="button" onClick={copyCodes} className="ml-auto inline-flex items-center gap-1.5 text-sm text-ink/70 hover:text-ink">
-          <CopyIcon className="size-3.5" />
-          {copied ? "Хуулсан ✓" : "Кодуудыг хуулах"}
-        </button>
-        <button type="button" onClick={exportExcel} className={`${pill} bg-brand text-white hover:bg-brand-strong`}>
-          Excel татах
-        </button>
-      </div>
+      {!streaming && (
+        <div className="flex flex-wrap items-center gap-3 border-t border-ink/10 pt-4">
+          <p className="text-sm text-ink/65">
+            {check > 0 ? `${check} бараа шийдээгүй байна. Татсан файлд «Шалгах» гэж тэмдэглэгдэнэ.` : saveNote ?? "Файлыг Excel-ээр нээгээд кодуудыг мэдүүлэгтээ хуулна."}
+          </p>
+          <button type="button" onClick={copyCodes} className="ml-auto inline-flex items-center gap-1.5 text-sm text-ink/70 hover:text-ink">
+            <CopyIcon className="size-3.5" />
+            {copied ? "Хуулсан ✓" : "Кодуудыг хуулах"}
+          </button>
+          <button type="button" onClick={exportExcel} className={`${pill} bg-brand text-white hover:bg-brand-strong`}>
+            Excel татах
+          </button>
+        </div>
+      )}
     </section>
   );
 }
