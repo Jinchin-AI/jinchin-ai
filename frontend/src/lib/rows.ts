@@ -54,9 +54,10 @@ function readyReason(result: ClassifyResult, source: string, memory: MemoryHit |
   const code = result.code;
   if (clarified) return "clarified";
   if (memory?.similar && memory.code === code) return "similar";
-  if (supplierHs && supplierHs === code) return "supplier";
+  if (supplierHs) return supplierHs === code ? "supplier" : null;
+  const conf = result.confidence ?? 0;
   const sure = CYRILLIC.test(source) ? SURE_MN : SURE_EN;
-  if ((result.confidence ?? 0) >= sure && code === searchTop(result)) return "sure";
+  if (conf >= 0.9 || (conf >= sure && code === searchTop(result))) return "sure";
   return null;
 }
 

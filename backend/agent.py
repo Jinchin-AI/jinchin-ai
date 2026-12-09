@@ -69,7 +69,7 @@ def _gemini_json(api_key, model, user_text, system_text=None, json_mode=True, ti
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 data = json.loads(r.read().decode("utf-8"))
             parts = data["candidates"][0]["content"]["parts"]
-            text = "".join(p.get("text", "") for p in parts).strip()
+            text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
             if not json_mode:
                 return text
             text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.S)
@@ -93,7 +93,7 @@ class GIRAgent:
         self.notes = chapter_notes or {}
         self.api_key = api_key or os.getenv("JINCHIN_LLM_API_KEY") or os.getenv("GEMINI_API_KEY")
         self.model = model or os.getenv("JINCHIN_LLM_MODEL", "gemini-3.8-flash")
-        self.thinking = int(os.getenv("JINCHIN_LLM_THINKING", "1024"))  # token budget for the decision call
+        self.thinking = int(os.getenv("JINCHIN_LLM_THINKING", "0"))
         self.by_heading = {}
         for c, t in zip(searcher.codes, searcher.texts):
             self.by_heading.setdefault(c[:4], []).append((c, t))
