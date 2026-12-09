@@ -13,8 +13,8 @@ export function ConfidenceBadge({
   const tone = ok ? "bg-brand/10 text-brand" : "bg-warn/10 text-warn";
   const title =
     confidence === null
-      ? "AI шалгаагүй. Зуучлагч шалгана."
-      : `AI-ийн итгэл ${Math.round(confidence * 100)}%; 70%-иас доош бол зуучлагч шалгана.`;
+      ? "Кодыг нягталж баталгаажуулна уу."
+      : `Тохирох магадлал ${Math.round(confidence * 100)}% (70%-иас доош бол гараар нягтална).`;
 
   return (
     <span

@@ -251,19 +251,14 @@ export function ResultCard({
       <div className="grid gap-4 md:grid-cols-2">
         {/* Reason */}
         <div className="flex flex-col gap-1.5 self-start rounded-2xl bg-white p-5">
-          <p className="text-xs font-medium text-ink/70">Шалтгаан</p>
+          <p className="text-xs font-medium text-ink/70">Үндэслэл</p>
           <p className="text-[15px] leading-[22px]">
-            {changed ? "Зуучлагч нэр дэвшигчдээс гараар сонгосон." : result.reason}
+            {changed ? "Ойролцоо кодуудаас гараар сонгосон." : result.reason}
           </p>
-          {!changed && result.gir_rule && <p className="text-[13px] text-ink/70">Дүрэм (GIR): {result.gir_rule}</p>}
-          {!changed && result.decided_by === "retrieval" && (
-            <p className="text-[13px] text-ink/70">
-              GIR дүрмээр сонгож, итгэлийн түвшин гаргах AI агент дараагийн хувилбарт нэмэгдэнэ.
-            </p>
-          )}
+          {!changed && result.gir_rule && <p className="text-[13px] text-ink/70">Ангиллын дүрэм: {result.gir_rule}</p>}
           {!changed && result.steps && result.steps.length > 0 && (
             <div className="mt-2 border-t border-ink/10 pt-3 text-[13px]">
-              <p className="mb-2 text-xs font-medium text-ink/60">Агентын алхмууд ({result.steps.length})</p>
+              <p className="mb-2 text-xs font-medium text-ink/60">Шалгасан дараалал ({result.steps.length})</p>
               <ol className="flex flex-col gap-1.5 text-ink/80">
                 {result.steps.map((raw, idx) => {
                   const s = formatStep(raw);
@@ -298,7 +293,7 @@ export function ResultCard({
                 if (ans) onClarify(ans);
               }}
             >
-              <p className="text-xs font-semibold text-warn">Агент тодруулга асууж байна</p>
+              <p className="text-xs font-semibold text-warn">Нэмэлт мэдээлэл хэрэгтэй</p>
               <p className="text-sm font-medium text-ink/90">{result.clarifying_question}</p>
               {result.quick_replies && result.quick_replies.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
@@ -335,8 +330,8 @@ export function ResultCard({
 
         {/* Alternatives */}
         <div className="flex flex-col gap-2 rounded-2xl bg-white p-5">
-          <p className="text-xs font-medium text-ink/70">
-            {editing ? `Бүх нэр дэвшигч (${result.candidates.length})` : "Бусад нэр дэвшигч"}
+          <p className="text-xs text-ink/70 font-medium">
+            {editing ? `Ойролцоо бүх код (${result.candidates.length})` : "Ойролцоо бусад код"}
           </p>
           <ul className={editing ? "max-h-[320px] overflow-y-auto" : ""}>
             {shown.map((c) => (
@@ -353,14 +348,14 @@ export function ResultCard({
                   <span className="line-clamp-2 flex-1 text-sm text-ink/75">{leafText(c.text_mn || c.text)}</span>
                   {c.hs6 === result.code && (
                     <span className="shrink-0 rounded-full bg-brand/10 px-2 py-0.5 text-xs font-semibold text-brand">
-                      AI санал
+                      Санал
                     </span>
                   )}
                 </button>
               </li>
             ))}
           </ul>
-          <p className="text-xs text-ink/50">Тоо нь ойролцоо байдал, магадлал биш. Дарж сонгоно.</p>
+          <p className="text-xs text-ink/50">Тохирох кодоо дарж шууд сонгоно уу.</p>
           {!editing && others.length > shown.length && (
             <button
               type="button"

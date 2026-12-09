@@ -80,8 +80,7 @@ export function Lookup() {
         {state.status === "idle" && (
           <div className="flex flex-col items-center gap-3 rounded-3xl bg-ink/[0.03] px-8 py-10 text-center">
             <p className="text-[15px] text-ink/75">
-              Нэхэмжлэх дээрх барааны тайлбарыг англи эсвэл монголоор бичнэ. Материал, зориулалт, хийцийг нэмэх тусам
-              үр дүн сайжирна.
+              Барааны нэр, тайлбарыг монгол эсвэл англи хэлээр бичнэ үү. Материал, хийц, зориулалтыг тодорхой бичих тусам код оновчтой гарна.
             </p>
             <div className="flex flex-wrap justify-center gap-2">
               {EXAMPLES.map((ex) => (
@@ -113,7 +112,7 @@ export function Lookup() {
       </div>
 
       <p className="text-center text-[13px] text-ink/70">
-        AI санал болгоно — эцсийн шийдвэрийг зуучлагч гаргана. 8 оронтой код gaali.mn-ээс; татварын хувь хэмжээ харуулахгүй.
+        Санал болгосон 8 оронтой код gaali.mn-ийн БТКУС жагсаалтад тулгуурлана. Мэдүүлэгт оруулахын өмнө заавал нягтална уу.
       </p>
     </div>
   );
@@ -121,13 +120,13 @@ export function Lookup() {
 
 function LoadingCard() {
   const stages = [
-    "1. Хэл таних & гаалийн нэр томьёонд хөрвүүлэх",
-    "2. 5,613 БТКУС кодоос топ 15 шүүх (e5_jinchin_ft_v2)",
-    "3. gaali.mn бүлгийн тайлбар & GIR 1–6 дүрмээр шийдэх",
+    "1. Барааны тайлбарыг боловсруулж байна",
+    "2. БТКУС-ын 5,613 кодоос ойролцоог шүүж байна",
+    "3. gaali.mn-ийн бүлгийн тайлбар, ангиллын дүрмээр нягталж байна",
   ];
   return (
     <div role="status" className="flex flex-col gap-4 rounded-3xl bg-ink/[0.03] p-5 md:p-8">
-      <p className="text-sm font-semibold text-brand">Жинчин AI агент ажиллаж байна…</p>
+      <p className="text-sm font-semibold text-brand">Ангилж байна…</p>
       <ol className="flex flex-col gap-1.5 text-sm text-ink/70">
         {stages.map((s) => (
           <li key={s} className="flex items-center gap-2">
@@ -155,8 +154,7 @@ function ErrorCard({ error, onRetry }: { error: ApiError; onRetry: () => void })
       <p className="text-[15px]">{error.message}</p>
       {error.kind === "offline" && (
         <p className="text-sm text-ink/75">
-          Сервер унтсан байвал асахад хагас минут орчим болно. Дахин оролдоно уу. Local backend ашиглаж байгаа бол repo-ийн үндсэн хавтаснаас{" "}
-          <code className="rounded bg-white px-1.5 py-0.5 text-[13px]">python -m uvicorn backend.app:app --port 8000</code>
+          Сервер түр амралтын горимд байж магадгүй. 15–30 секундийн дараа дахин оролдоно уу.
         </p>
       )}
       {error.kind !== "invalid" && (

@@ -67,7 +67,7 @@ export function History() {
           <Stat label="Нийт" value={all.length} />
           <Stat label={STATUS_LABEL.accepted} value={all.filter((d) => d.status === "accepted").length} />
           <Stat label="Хянах дараалалд" value={all.filter((d) => d.status === "review").length} />
-          <Stat label="AI саналыг зассан" value={`${Math.round((changed / all.length) * 100)}%`} />
+          <Stat label="Гараар зассан" value={`${Math.round((changed / all.length) * 100)}%`} />
         </dl>
       )}
 
@@ -130,7 +130,7 @@ export function History() {
                   <th scope="col" className="px-4 py-3 font-medium">Огноо</th>
                   <th scope="col" className="px-4 py-3 font-medium">Тайлбар</th>
                   <th scope="col" className="px-4 py-3 font-medium">Код</th>
-                  <th scope="col" className="px-4 py-3 font-medium">AI санал</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Санал болгосон</th>
                   <th scope="col" className="px-4 py-3 font-medium">Төлөв</th>
                 </tr>
               </thead>

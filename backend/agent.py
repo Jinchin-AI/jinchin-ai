@@ -21,21 +21,25 @@ HARD RULES:
    - GIR 2(a)/(b): incomplete/unassembled articles; mixtures.
    - GIR 3(a)/(b)/(c): most specific heading, essential character, last in numerical order.
    - GIR 6: compare subheadings at the same level; choose "Other" only after ruling out specific subheadings.
-3. If essential classification info is missing (e.g., knitted vs woven for apparel, material, composition %, intended use) so two different chapters/headings compete:
+3. If essential classification info is missing (e.g., knitted vs woven for apparel, material, composition %, whole vs cuts, intended use) so two different chapters/headings/subheadings compete:
    - Still pick the single best candidate from the list as provisional `code`,
    - Set `confidence` below 0.65 (e.g., 0.45-0.60),
-   - Write a short Mongolian `clarifying_question`,
-   - Provide 2-3 short clickable Mongolian options in `quick_replies` (e.g. ["Сүлжмэл", "Нэхмэл"]).
+   - Write a short, natural Mongolian `clarifying_question` (1 crisp question a real Mongolian customs broker would ask, e.g. "Сүлжмэл цамц уу, эсвэл нэхмэл оёмол цамц уу?" — NO English words in parentheses like "(knitted)" or "(woven)"),
+   - Provide 2-3 short clickable Mongolian options in `quick_replies` (e.g. ["Сүлжмэл", "Нэхмэл оёмол"]).
 4. If NONE of the candidates fits and a better English customs search query could find it (and retry is allowed), set `retry_query` to a concise 3-8 word English customs description. Otherwise leave `retry_query` empty "".
-5. Write `reason` in clear, concise Mongolian (2-3 sentences): cite the chapter/heading/subheading, the GIR rule(s) used, any relevant Chapter Note, and why the runner-up was rejected.
+5. Write `reason` in natural, concise Mongolian (2 sentences max) using official Mongolian БТКУС terminology:
+   - Use "бүлэг" (chapter), "зүйл" (4-digit heading, e.g. 85.17 зүйл), "дэд зүйл" (6-digit subheading, e.g. 8517.13 дэд зүйл).
+   - NEVER use Russian/calque words like "позиц", "дэд позиц", "дугаар зүйл", or "заалтын дагуу".
+   - NEVER start with robotic fillers like "Энэхүү бараа нь..." or end with "...болно."
+   - State directly why the code matches, which GIR rule applies, and why the closest alternative was ruled out.
 
 Return ONLY valid JSON matching this exact schema:
 {
   "code": "6-digit string from CANDIDATES",
-  "reason": "Mongolian explanation (2-3 sentences)",
+  "reason": "Natural Mongolian explanation (2 sentences max)",
   "gir_rule": "e.g. GIR 1, GIR 6",
   "confidence": 0.0 to 1.0 float,
-  "clarifying_question": "short Mongolian question or empty string",
+  "clarifying_question": "short natural Mongolian question or empty string",
   "quick_replies": ["2-3 short Mongolian options if clarifying_question is non-empty, else []"],
   "retry_query": "optional English customs query if none of the candidates fit, else empty string"
 }"""
@@ -191,7 +195,7 @@ class GIRAgent:
 
             steps.append({
                 "tool": "search_btkus",
-                "summary": f"5,613 кодоос топ {len(candidates)} шүүв (эхнийх: {candidates[0]['hs6']})",
+                "summary": f"5,613 кодоос ойролцоо {len(candidates)} код шүүсэн",
             })
 
             # 2. First GIR decision pass (with gaali.mn chapter notes)
@@ -199,7 +203,7 @@ class GIRAgent:
             if chs:
                 steps.append({
                     "tool": "gaali_notes",
-                    "summary": f"{', '.join(chs)}-р бүлгийн албан ёсны тайлбар шалгав",
+                    "summary": f"{', '.join(chs)}-р бүлгийн тайлбар шалгасан",
                 })
             res = _gemini_json(self.api_key, self.model, prompt, system_text=SYSTEM_PROMPT)
 
@@ -208,7 +212,7 @@ class GIRAgent:
             if retry_q:
                 retry_cands = self.searcher.search(retry_q, k=k)
                 candidates = self._merge_candidates(candidates, retry_cands, k=k)
-                steps.append({"tool": "re_search", "summary": f"Дахин хайв: «{retry_q}»"})
+                steps.append({"tool": "re_search", "summary": f"Түлхүүр үг өөрчилж дахин хайсан: {retry_q}"})
                 prompt2, _ = self._build_prompt(description, retry_q, candidates, allow_retry=False)
                 res = _gemini_json(self.api_key, self.model, prompt2, system_text=SYSTEM_PROMPT)
 
@@ -227,18 +231,19 @@ class GIRAgent:
                 conf = min(conf, 0.45)
 
             gir = str(res.get("gir_rule") or "").strip() or None
-            reason = str(res.get("reason") or "").strip() or "GIR дүрмээр сонгов."
+            reason = str(res.get("reason") or "").strip() or "Ангиллын дүрмийн дагуу сонгосон."
             if not verified:
-                reason += " (Анхаар: агентын санал жагсаалтаас гадуур байсан тул хайлтын 1-р кодыг авлаа.)"
+                reason += " (Санал болгосон код жагсаалтад байгаагүй тул хамгийн ойр кодыг авлаа.)"
 
             clarify = str(res.get("clarifying_question") or "").strip() or None
             quick = [str(x).strip() for x in (res.get("quick_replies") or []) if str(x).strip()][:4]
             if not clarify:
                 quick = []
 
+            fmt_code = f"{chosen['hs6'][:4]}.{chosen['hs6'][4:]}" if len(chosen["hs6"]) == 6 else chosen["hs6"]
             steps.append({
                 "tool": "gir_decide",
-                "summary": f"{chosen['hs6']} ({gir or 'GIR'}) · итгэл {conf:.2f}",
+                "summary": f"{fmt_code} · {gir or 'GIR'}",
             })
 
             out = {

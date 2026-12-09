@@ -6,7 +6,7 @@ export default function NotFound() {
       <p className="tabular text-[52px] leading-none font-bold text-ink/20">404</p>
       <h1 className="text-xl font-bold">Хуудас олдсонгүй</h1>
       <Link href="/" className="text-sm font-semibold text-brand underline-offset-4 hover:underline">
-        Код хайх руу буцах
+        Нүүр хуудас руу буцах
       </Link>
     </div>
   );

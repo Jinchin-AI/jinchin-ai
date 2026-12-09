@@ -5,7 +5,7 @@ import { ApiError, classify, classifyChunked, MAX_LINES, type AgentStep, type Cl
 import { saveDecisions } from "@/lib/decisions";
 import { codePath, formatCode, formatNatCode, gaaliUrl, leafText } from "@/lib/hs";
 import { extractColumnLines, parseInvoiceFile, type ParsedSheet } from "@/lib/spreadsheet";
-import { AlertIcon, CheckIcon, ChevronIcon, CopyIcon, UploadIcon } from "./icons";
+import { AlertIcon, ArrowIcon, CheckIcon, ChevronIcon, CopyIcon, UploadIcon } from "./icons";
 
 const SAMPLE = `Men's cotton knit T-shirt, short sleeve
 Эрэгтэй хөвөн цамц
@@ -78,9 +78,10 @@ function newRow(result: ClassifyResult): Row {
 function checkReason(row: Row): string {
   if (row.state !== "check") return "";
   if (row.result.clarifying_question && !row.edited) return row.result.clarifying_question;
-  if (natsFor(row.result, row.code).length > 1 && !row.nat) return "Энэ кодод 8 оронтой хэд хэдэн код бий. Аль нь болохыг сонгоно уу.";
-  if (row.result.decided_by !== "agent") return "AI шийдэж чадсангүй. Кодыг шалгаж, зөв бол «Зөв» дарна уу.";
-  return "AI эргэлзэж байна. Кодыг шалгаж, зөв бол «Зөв» дарна уу, буруу бол өөр код сонгоно уу.";
+  if (natsFor(row.result, row.code).length > 1 && !row.nat)
+    return "Энэ ангилалд 8 оронтой хэд хэдэн дэд код байна. Тохирохыг нь сонгоно уу.";
+  if (row.result.decided_by !== "agent") return "Кодыг нягталж баталгаажуулна уу.";
+  return "Кодыг шалгаад таарч байвал «Зөв» дарна уу, эсвэл доороос өөр код сонгоно уу.";
 }
 
 /** Short code name a clerk can read: national leaf, then its heading ("Хөвөн · … цамц"). */
@@ -90,6 +91,11 @@ function codeName(r: Row): string {
   const heading = (path[1] ?? "").replace(/\.$/, "");
   const leaf = natsFor(r.result, r.code).find((n) => n.code === r.nat)?.mn || path[path.length - 1];
   return heading && leaf.length < 40 ? `${leaf} · ${heading}` : leaf;
+}
+
+/** GIR 1 and 6 apply to nearly every item; only show the rule when it is a less common one. */
+function notableRule(rule: string | null): string | null {
+  return rule && /GIR\s*[2-5]/i.test(rule) ? rule : null;
 }
 
 function declCode(row: Row): string {
@@ -216,12 +222,12 @@ export function Invoice() {
       <div className="flex flex-col gap-1.5 text-center">
         <h1 className="text-[30px] font-bold md:text-[32px]">Нэхэмжлэхийн БТКУС код</h1>
         <p className="mx-auto max-w-[640px] text-[15px] text-ink/70">
-          Нийлүүлэгчийн нэхэмжлэхийг оруулахад бараа бүрт гаалийн мэдүүлэгт бичих 8 оронтой код гарна.
+          Нэхэмжлэхээ оруулахад бараа тус бүрийн 8 оронтой БТКУС кодыг тодорхойлж өгнө.
         </p>
       </div>
 
       <ol aria-label="Алхмууд" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-        {["Нэхэмжлэхээ оруулна", "Шар мөрүүдийг шийднэ", "Excel татаж мэдүүлэгтээ хуулна"].map((label, idx) => {
+        {["Нэхэмжлэхээ оруулна", "Анхаарах мөрүүдийг нягтална", "Excel татаж авна"].map((label, idx) => {
           const n = idx + 1;
           const current = n === step;
           const done = n < step;
@@ -246,20 +252,7 @@ export function Invoice() {
         })}
       </ol>
 
-      {state.status === "done" || state.status === "loading" ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-3xl bg-ink/[0.03] px-5 py-3 text-sm">
-          <UploadIcon className="size-4 text-brand" />
-          <span className="font-semibold">{upload ? upload.sheet.fileName : "Хуулж тавьсан жагсаалт"}</span>
-          <span className="text-ink/65">· {items.length} бараа</span>
-          <button
-            type="button"
-            onClick={clearAll}
-            className="ml-auto rounded-full border border-ink/20 bg-white px-4 py-1.5 font-semibold hover:bg-ink/5"
-          >
-            Шинэ нэхэмжлэх
-          </button>
-        </div>
-      ) : (
+      {state.status === "done" || state.status === "loading" ? null : (
         <div className="flex flex-col gap-3 rounded-3xl bg-ink/[0.03] p-4 md:p-6">
           <div
             onDragOver={(e) => {
@@ -292,9 +285,9 @@ export function Invoice() {
             ) : (
               <>
                 <UploadIcon className="size-6 text-brand" />
-                <p className="text-[16px] font-semibold">Excel эсвэл CSV нэхэмжлэхээ энд чирж оруулна уу</p>
+                <p className="text-[16px] font-semibold">Нэхэмжлэхээ энд чирж оруулна уу (Excel, CSV)</p>
                 <p className="text-sm text-ink/65">
-                  Үнэ, нийлүүлэгчийн нэр таны компьютерт үлдэнэ. Зөвхөн барааны тайлбар илгээгдэнэ.
+                  Үнэ болон нийлүүлэгчийн мэдээлэл гадагш илгээгдэхгүй, зөвхөн барааны нэр, тайлбарыг уншина.
                 </p>
               </>
             )}
@@ -308,7 +301,7 @@ export function Invoice() {
 
           {upload && upload.sheet.columns.length > 1 && (
             <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white px-4 py-2.5 text-sm text-ink/75">
-              <label htmlFor="desc-col">Барааны тайлбар аль баганад байна:</label>
+              <label htmlFor="desc-col">Тайлбарын багана:</label>
               <select
                 id="desc-col"
                 value={upload.column}
@@ -343,7 +336,7 @@ export function Invoice() {
           {!upload && (showPaste || text) && (
             <>
               <label htmlFor="lines" className="text-sm text-ink/70">
-                Барааны тайлбаруудаа хуулж тавина уу, нэг мөрөнд нэг бараа:
+                Барааны нэр, тайлбарыг мөр бүрээр нь оруулна уу:
               </label>
               <textarea
                 id="lines"
@@ -367,7 +360,7 @@ export function Invoice() {
             {!text && !upload && (
               <>
                 <button type="button" onClick={() => setShowPaste(true)} className="text-ink/75 underline-offset-4 hover:underline">
-                  Эсвэл тайлбар хуулж тавих
+                  Бичиж оруулах
                 </button>
                 <button
                   type="button"
@@ -377,7 +370,7 @@ export function Invoice() {
                   }}
                   className="font-semibold text-brand underline-offset-4 hover:underline"
                 >
-                  Жишээгээр турших
+                  Жишээ оруулах
                 </button>
                 <button
                   type="button"
@@ -411,31 +404,6 @@ export function Invoice() {
       )}
 
       <div aria-live="polite" className="contents">
-        {state.status === "loading" && (
-          <>
-            <div role="status" className="flex flex-col gap-3 rounded-3xl bg-ink/[0.03] p-5">
-              <div className="flex flex-wrap items-center gap-3 text-sm font-medium text-ink/75">
-                <span className="inline-flex items-center gap-2">
-                  <span className="size-2 animate-pulse rounded-full bg-brand" aria-hidden />
-                  {state.done} / {state.total} бараа · агент орчуулж, 5,613 кодоос шүүж, GIR дүрмээр шалгаж байна…
-                </span>
-                <button
-                  type="button"
-                  onClick={() => abortRef.current?.abort()}
-                  className="ml-auto rounded-full border border-ink/20 bg-white px-3 py-1 text-xs font-semibold text-ink/75 hover:bg-ink/5"
-                >
-                  Зогсоох
-                </button>
-              </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-ink/10">
-                <div
-                  className="h-full rounded-full bg-brand transition-all duration-300"
-                  style={{ width: `${Math.max(8, Math.round((state.done / Math.max(state.total, 1)) * 100))}%` }}
-                />
-              </div>
-            </div>
-          </>
-        )}
 
         {state.status === "error" && (
           <div role="alert" className="flex items-center gap-2 rounded-3xl bg-warn/[0.06] p-6 text-[15px]">
@@ -446,45 +414,85 @@ export function Invoice() {
 
       </div>
 
-      {(state.status === "loading" || state.status === "done") && state.rows.length > 0 && (
+      {(state.status === "loading" || state.status === "done") && (
         <Results
           rows={state.rows}
-          streaming={state.status === "loading"}
+          pending={state.status === "loading" ? items.slice(state.rows.length) : []}
+          progress={state.status === "loading" ? { done: state.done, total: state.total } : null}
+          source={upload ? upload.sheet.fileName : "Хуулж тавьсан жагсаалт"}
           stopped={state.status === "done" && state.stopped}
           warning={state.status === "done" ? state.warning : undefined}
           setRow={setRow}
           onClarify={clarifyRow}
+          onStop={() => abortRef.current?.abort()}
+          onNew={clearAll}
         />
       )}
     </div>
   );
 }
 
+function StatusChip({ state }: { state: RowState | "pending" }) {
+  if (state === "pending")
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs text-ink/55">
+        <span className="size-1.5 animate-pulse rounded-full bg-brand" aria-hidden />
+        Шалгаж байна…
+      </span>
+    );
+  if (state === "ready")
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2.5 py-1 text-xs font-semibold text-brand">
+        <CheckIcon className="size-3.5" /> Бэлэн
+      </span>
+    );
+  if (state === "check")
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-warn/10 px-2.5 py-1 text-xs font-semibold text-warn">
+        <AlertIcon className="size-3.5" /> Шалгах
+      </span>
+    );
+  return <span className="inline-flex rounded-full bg-ink/[0.06] px-2.5 py-1 text-xs font-semibold text-ink/70">Ахлахад</span>;
+}
+
+const outline =
+  "inline-flex items-center gap-1.5 rounded-full border border-ink/20 bg-white px-3.5 py-1.5 text-sm font-semibold hover:bg-ink/5 disabled:opacity-50";
+const replyChip =
+  "rounded-full border border-brand/40 bg-white px-3.5 py-1.5 text-sm font-semibold text-brand hover:bg-brand hover:text-white disabled:opacity-50";
+
 function Results({
   rows,
+  pending,
+  progress,
+  source,
   stopped,
   warning,
-  streaming,
   setRow,
   onClarify,
+  onStop,
+  onNew,
 }: {
   rows: Row[];
+  pending: string[];
+  progress: { done: number; total: number } | null;
+  source: string;
   stopped?: boolean;
   warning?: string;
-  streaming?: boolean;
   setRow: (i: number, next: (r: Row) => Row) => void;
   onClarify: (i: number, answer: string) => Promise<void>;
+  onStop: () => void;
+  onNew: () => void;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Record<number, boolean>>({});
-  const [editing, setEditing] = useState<Record<number, boolean>>({});
   const [answer, setAnswer] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState<{ index: number; answer: string } | null>(null);
   const [rowError, setRowError] = useState<Record<number, string>>({});
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState<Record<number, string>>({});
   const [saveNote, setSaveNote] = useState<string | null>(null);
+  const [jump, setJump] = useState(-1);
 
   const ready = rows.filter((r) => r.state === "ready").length;
   const check = rows.filter((r) => r.state === "check").length;
@@ -519,6 +527,18 @@ function Results({
       const nats = natsFor(r.result, hs6);
       const nat = nats.length === 1 ? nats[0].code : null;
       return { ...r, code: hs6, nat, edited: true, state: nat || nats.length === 0 ? "ready" : "check" };
+    });
+  }
+
+  function nextCheck() {
+    const idx = rows.map((r, i) => (r.state === "check" ? i : -1)).filter((i) => i >= 0);
+    if (idx.length === 0) return;
+    const target = idx.find((i) => i > jump) ?? idx[0];
+    setJump(target);
+    if (filter === "ready") setFilter("all");
+    requestAnimationFrame(() => {
+      document.getElementById(`row-${target}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+      document.getElementById(`work-${target}`)?.querySelector<HTMLElement>("button, input, select")?.focus({ preventScroll: true });
     });
   }
 
@@ -566,266 +586,375 @@ function Results({
     } catch {}
   }
 
+  const filters = [
+    { id: "all", label: "Бүгд", n: rows.length },
+    { id: "check", label: "Шалгах", n: check + senior },
+    { id: "ready", label: "Бэлэн", n: ready },
+  ] as const;
+
   return (
-    <section aria-label="Үр дүн" className="flex flex-col gap-4 rounded-3xl bg-ink/[0.03] p-4 md:p-6">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        <p className="text-[15px] font-semibold">
-          {check > 0 ? `${check} бараа таны шийдвэрийг хүлээж байна.` : "Бүх бараа бэлэн. Excel татаж мэдүүлэгтээ хуулна уу."}
-        </p>
-        <div className="flex flex-wrap gap-3 text-sm">
-          <span className="inline-flex items-center gap-1.5 text-brand">
-            <CheckIcon className="size-4" /> Бэлэн {ready}
-          </span>
-          <span className="inline-flex items-center gap-1.5 text-warn">
-            <AlertIcon className="size-4" /> Шалгах {check}
-          </span>
-          {senior > 0 && <span className="text-ink/65">Ахлахад {senior}</span>}
+    <section aria-label="Үр дүн" className="flex flex-col gap-3 rounded-3xl bg-ink/[0.03] p-3 md:p-4">
+      <div className="sticky top-2 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-white/95 px-4 py-3 shadow-sm backdrop-blur">
+        <div className="mr-1 min-w-0">
+          <p className="truncate text-sm font-semibold">{source}</p>
+          <p className="text-xs text-ink/60">
+            {progress ? (
+              `${progress.done} / ${progress.total} бараа ангилагдлаа`
+            ) : (
+              <>
+                {rows.length} бараа ·{" "}
+                <button type="button" onClick={onNew} className="font-semibold text-brand underline-offset-2 hover:underline">
+                  Шинэ нэхэмжлэх
+                </button>
+              </>
+            )}
+          </p>
         </div>
+
+        <div role="radiogroup" aria-label="Шүүх" className="flex flex-wrap gap-1">
+          {filters.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              role="radio"
+              aria-checked={filter === f.id}
+              onClick={() => setFilter(f.id)}
+              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                filter === f.id ? "bg-brand/10 text-brand" : "text-ink/65 hover:bg-ink/5"
+              }`}
+            >
+              {f.label} <span className="tabular">{f.n}</span>
+            </button>
+          ))}
+        </div>
+
+        {rows.length > 8 && (
+          <>
+            <label htmlFor="inv-search" className="sr-only">
+              Бараа эсвэл код хайх
+            </label>
+            <input
+              id="inv-search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Бараа эсвэл код хайх…"
+              className="w-44 rounded-full border border-ink/20 bg-white px-3.5 py-1.5 text-xs placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
+            />
+          </>
+        )}
+
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {progress ? (
+            <button type="button" onClick={onStop} className={outline}>
+              Зогсоох
+            </button>
+          ) : (
+            <>
+              {check > 0 && (
+                <button type="button" onClick={nextCheck} className={`${outline} border-warn/40 text-warn hover:bg-warn/10`}>
+                  Дараагийн мөр <ArrowIcon className="size-3.5 rotate-90" />
+                </button>
+              )}
+              <button type="button" onClick={copyCodes} className={outline} title="8 оронтой кодуудыг хуулах">
+                <CopyIcon className="size-3.5" />
+                {copied ? "Хуулсан" : "Кодууд"}
+              </button>
+              <button type="button" onClick={exportExcel} className={`${pill} bg-brand py-2 text-white hover:bg-brand-strong`}>
+                Excel татах
+              </button>
+            </>
+          )}
+        </div>
+
+        {progress && (
+          <div
+            className="h-1.5 w-full overflow-hidden rounded-full bg-ink/10"
+            role="progressbar"
+            aria-label="Шалгалтын явц"
+            aria-valuemin={0}
+            aria-valuemax={progress.total}
+            aria-valuenow={progress.done}
+          >
+            <div
+              className="h-full rounded-full bg-brand transition-all duration-300"
+              style={{ width: `${Math.max(4, Math.round((progress.done / Math.max(progress.total, 1)) * 100))}%` }}
+            />
+          </div>
+        )}
       </div>
 
-      {stopped && (
-        <p className="text-xs text-warn">
-          {warning
-            ? `${rows.length} бараа боловсруулагдсан, үлдсэн хэсэгт алдаа гарлаа: ${warning}`
-            : `Зогсоосон тул зөвхөн ${rows.length} барааг харуулж байна.`}
+      {(stopped || (!progress && (check > 0 || saveNote))) && (
+        <p className={`px-2 text-xs ${stopped ? "text-warn" : "text-ink/65"}`}>
+          {stopped
+            ? warning
+              ? `${rows.length} бараа ангилагдсан, үлдсэн хэсэгт алдаа гарлаа: ${warning}`
+              : `Түр зогсоосон (${rows.length} бараа ангилагдсан).`
+            : check > 0
+              ? `${check} барааг нягтлах шаардлагатай. Баталгаажуулаагүй мөрүүд Excel-д «Шалгах» төлөвтэй гарна.`
+              : saveNote}
         </p>
       )}
 
-      {rows.length > 8 && (
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div role="radiogroup" aria-label="Шүүх" className="flex flex-wrap gap-1">
-            {(
-              [
-                { id: "all", label: `Бүгд (${rows.length})` },
-                { id: "check", label: `Шалгах (${check + senior})` },
-                { id: "ready", label: `Бэлэн (${ready})` },
-              ] as const
-            ).map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                role="radio"
-                aria-checked={filter === f.id}
-                onClick={() => setFilter(f.id)}
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  filter === f.id ? "bg-brand/10 text-brand" : "text-ink/65 hover:bg-ink/5"
-                }`}
-              >
-                {f.label}
-              </button>
+      <div className="overflow-hidden rounded-2xl bg-white">
+        <table className="w-full border-collapse text-left text-sm">
+          <thead className="border-b border-ink/10 text-xs text-ink/60">
+            <tr>
+              <th scope="col" className="w-12 px-4 py-2.5 font-medium">
+                #
+              </th>
+              <th scope="col" className="px-2 py-2.5 font-medium">
+                Барааны тайлбар
+              </th>
+              <th scope="col" className="w-[230px] px-2 py-2.5 font-medium">
+                БТКУС код
+              </th>
+              <th scope="col" className="hidden w-[120px] px-2 py-2.5 font-medium md:table-cell">
+                Төлөв
+              </th>
+              <th scope="col" className="w-12 px-2 py-2.5">
+                <span className="sr-only">Дэлгэрэнгүй</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map(({ row: r, index: i }) => (
+              <GoodsRow
+                key={i}
+                i={i}
+                r={r}
+                open={!!open[i]}
+                onToggle={() => setOpen((prev) => ({ ...prev, [i]: !prev[i] }))}
+                answer={answer[i] ?? ""}
+                onAnswer={(v) => setAnswer((prev) => ({ ...prev, [i]: v }))}
+                onReply={(v) => reply(i, v)}
+                busy={busy}
+                error={rowError[i]}
+                onConfirm={() => setRow(i, (row) => ({ ...row, state: "ready" }))}
+                onNat={(code) => setRow(i, (row) => ({ ...row, nat: code, state: "ready" }))}
+                onCode={(hs6) => changeCode(i, hs6)}
+                onSenior={(to) => setRow(i, (row) => ({ ...row, state: to ? "senior" : "check" }))}
+              />
             ))}
+            {filter === "all" &&
+              !needle &&
+              pending.map((desc, k) => (
+                <tr key={`p${k}`} className="border-b border-ink/10 text-ink/55 last:border-b-0">
+                  <td className="tabular px-4 py-3 align-top">{rows.length + k + 1}</td>
+                  <td className="px-2 py-3">{desc}</td>
+                  <td className="px-2 py-3">
+                    <span className="inline-block h-4 w-28 animate-pulse rounded-full bg-ink/10" aria-hidden />
+                  </td>
+                  <td className="hidden px-2 py-3 md:table-cell">
+                    <StatusChip state="pending" />
+                  </td>
+                  <td />
+                </tr>
+              ))}
+            {shown.length === 0 && pending.length === 0 && (
+              <tr>
+                <td colSpan={5} className="px-4 py-10 text-center text-ink/60">
+                  Энэ шүүлтэд бараа алга. «Бүгд»-ийг сонгоно уу.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function GoodsRow({
+  i,
+  r,
+  open,
+  onToggle,
+  answer,
+  onAnswer,
+  onReply,
+  busy,
+  error,
+  onConfirm,
+  onNat,
+  onCode,
+  onSenior,
+}: {
+  i: number;
+  r: Row;
+  open: boolean;
+  onToggle: () => void;
+  answer: string;
+  onAnswer: (v: string) => void;
+  onReply: (v: string) => void;
+  busy: { index: number; answer: string } | null;
+  error?: string;
+  onConfirm: () => void;
+  onNat: (code: string) => void;
+  onCode: (hs6: string) => void;
+  onSenior: (to: boolean) => void;
+}) {
+  const nats = natsFor(r.result, r.code);
+  const askNat = r.state === "check" && nats.length > 1 && !r.nat;
+  const question = r.state === "check" && !r.edited ? r.result.clarifying_question : null;
+  const retried = !!r.result.steps?.some((s) => stepOf(s).tool === "re_search");
+  const needsWork = r.state === "check";
+  const name = codeName(r);
+  const tint = needsWork ? "bg-warn/[0.05]" : "";
+  const edge = needsWork ? "shadow-[inset_3px_0_0_var(--color-warn)]" : "";
+  const rule = notableRule(r.result.gir_rule);
+
+  return (
+    <>
+      <tr id={`row-${i}`} className={`${tint} ${needsWork || open ? "" : "border-b border-ink/10"} align-top`}>
+        <td className={`tabular px-4 py-3 text-ink/45 ${edge}`}>{i + 1}</td>
+        <td className="px-2 py-3">
+          <p className="text-[15px] leading-snug font-medium">{r.result.description}</p>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink/60">
+            <span className="md:hidden">
+              <StatusChip state={r.state} />
+            </span>
+            {r.state === "ready" && r.edited && <span>Гараар сонгосон</span>}
+            {r.state === "ready" && !r.edited && r.clarified && (
+              <span>
+                «{r.clarified.answer}» гэж тодруулсан
+                {r.clarified.prevCode !== declCode(r) ? ` (${r.clarified.prevCode} → ${declCode(r)})` : ""}
+              </span>
+            )}
+            {!r.edited && rule && <span className="rounded-full bg-ink/[0.05] px-2 py-0.5">{rule}</span>}
+            {!r.edited && retried && <span className="rounded-full bg-ink/[0.05] px-2 py-0.5">Дахин хайж зассан</span>}
           </div>
-          <label htmlFor="inv-search" className="sr-only">
-            Хайх
-          </label>
-          <input
-            id="inv-search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Бараа эсвэл код хайх…"
-            className="w-full rounded-full border border-ink/20 bg-white px-3.5 py-1.5 text-xs placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25 sm:w-52"
-          />
-        </div>
+        </td>
+        <td className="px-2 py-3">
+          <p className="tabular text-[19px] leading-tight font-bold">{declCode(r)}</p>
+          <p className="mt-0.5 line-clamp-2 text-xs text-ink/60" title={name}>
+            {name}
+          </p>
+        </td>
+        <td className="hidden px-2 py-3 md:table-cell">
+          <StatusChip state={r.state} />
+        </td>
+        <td className="px-2 py-2.5 text-right">
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={open}
+            aria-label={`${i + 1}-р барааны дэлгэрэнгүй`}
+            title="Үндэслэл харах, код солих"
+            className="rounded-full p-1.5 text-ink/55 hover:bg-ink/5 hover:text-ink"
+          >
+            <ChevronIcon className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} />
+          </button>
+        </td>
+      </tr>
+
+      {needsWork && (
+        <tr id={`work-${i}`} className={`${tint} ${open ? "" : "border-b border-ink/10"}`}>
+          <td className={edge} />
+          <td colSpan={4} className="px-2 pb-3">
+            <p className="flex items-start gap-1.5 text-warn">
+              <AlertIcon className="mt-0.5 size-3.5 shrink-0" />
+              <span>
+                <span className="font-semibold">Шалгах: </span>
+                {checkReason(r)}
+              </span>
+            </p>
+            {question && (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {(r.result.quick_replies ?? []).map((opt) => (
+                  <button key={opt} type="button" disabled={busy !== null} onClick={() => onReply(opt)} className={replyChip}>
+                    {opt}
+                  </button>
+                ))}
+                <input
+                  value={answer}
+                  onChange={(e) => onAnswer(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && onReply(answer)}
+                  placeholder="эсвэл өөрөө бичих…"
+                  aria-label="Тодруулга бичих"
+                  disabled={busy !== null}
+                  className="min-w-0 flex-1 basis-[180px] rounded-full border border-ink/20 bg-white px-3 py-1.5 text-sm focus:border-brand focus:outline-2 focus:outline-brand/25"
+                />
+              </div>
+            )}
+            {busy?.index === i && (
+              <p role="status" className="mt-2 inline-flex items-center gap-2 text-xs font-medium text-brand">
+                <span className="size-1.5 animate-pulse rounded-full bg-brand" aria-hidden />
+                «{busy.answer}» мэдээллээр дахин ангилж байна…
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="mt-2 text-xs text-warn">
+                {error} Дахин оролдох эсвэл кодоо гараар сонгоно уу.
+              </p>
+            )}
+            {askNat && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {nats.map((n) => (
+                  <button key={n.code} type="button" onClick={() => onNat(n.code)} className={`${replyChip} text-left font-normal`}>
+                    <span className="tabular font-semibold">{formatNatCode(n.code)}</span>
+                    <span className="ml-1.5 text-ink/70">{n.mn}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+              {!askNat && (
+                <button type="button" onClick={onConfirm} className="rounded-full bg-brand px-4 py-1.5 font-semibold text-white hover:bg-brand-strong">
+                  Зөв
+                </button>
+              )}
+              <CodePicker r={r} i={i} onCode={onCode} />
+              <button type="button" onClick={() => onSenior(true)} className="text-ink/65 underline-offset-4 hover:underline">
+                Ахлахад илгээх
+              </button>
+            </div>
+          </td>
+        </tr>
       )}
 
-      <ul className="flex flex-col gap-2">
-        {shown.map(({ row: r, index: i }) => {
-          const nats = natsFor(r.result, r.code);
-          const name = codeName(r);
-          const reason = checkReason(r);
-          const askNat = r.state === "check" && nats.length > 1 && !r.nat;
-          const question = r.state === "check" && !r.edited ? r.result.clarifying_question : null;
-          const isOpen = !!open[i];
-          const showEdit = r.state !== "ready" || !!editing[i];
-          const retried = !!r.result.steps?.some((s) => stepOf(s).tool === "re_search");
-          const tone =
-            r.state === "ready" ? "border-brand/25" : r.state === "check" ? "border-warn/40 bg-warn/[0.03]" : "border-ink/15";
-
-          return (
-            <li key={i} className={`flex flex-col gap-3 rounded-2xl border bg-white p-4 ${tone}`}>
-              <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
-                <span className="tabular w-6 pt-0.5 text-sm text-ink/45">{i + 1}</span>
-                <div className="min-w-0 flex-1 basis-[260px]">
-                  <p className="font-medium">{r.result.description}</p>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
-                    {r.state === "ready" && (
-                      <span className="inline-flex items-center gap-1 font-semibold text-brand">
-                        <CheckIcon className="size-3.5" /> Бэлэн
-                        {r.edited && <span className="font-normal text-ink/60"> · гараар сонгосон</span>}
-                        {!r.edited && r.clarified && (
-                          <span className="font-normal text-ink/65">
-                            {" "}· «{r.clarified.answer}» тодруулгаар
-                            {r.clarified.prevCode !== declCode(r) ? ` (${r.clarified.prevCode} → ${declCode(r)})` : " баталгаажлаа"}
-                          </span>
-                        )}
-                      </span>
-                    )}
-                    {r.state === "senior" && <span className="font-semibold text-ink/65">Ахлах зуучлагчид илгээсэн</span>}
-                    {r.state === "check" && (
-                      <span className="inline-flex items-start gap-1 text-warn">
-                        <AlertIcon className="mt-0.5 size-3.5 shrink-0" />
-                        <span>
-                          <span className="font-semibold">Шалгах: </span>
-                          {reason}
-                        </span>
-                      </span>
-                    )}
-                    {!r.edited && r.result.gir_rule && (
-                      <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[11px] font-medium text-ink/65">
-                        {r.result.gir_rule}
-                      </span>
-                    )}
-                    {!r.edited && retried && (
-                      <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[11px] font-medium text-ink/65">
-                        Дахин хайж зассан
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <div className="flex min-w-[220px] flex-col items-start gap-1 sm:items-end">
-                  <span className="tabular text-[22px] leading-none font-bold">{declCode(r)}</span>
-                  <span className="line-clamp-2 max-w-[300px] text-xs text-ink/65 sm:text-right">{name}</span>
-                </div>
-              </div>
-
-              {question && (
-                <div className="flex flex-col gap-2 pl-10">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {(r.result.quick_replies ?? []).map((opt) => (
-                      <button
-                        key={opt}
-                        type="button"
-                        disabled={busy !== null}
-                        onClick={() => reply(i, opt)}
-                        className="rounded-full border border-brand/40 bg-white px-3.5 py-1.5 text-sm font-semibold text-brand hover:bg-brand hover:text-white disabled:opacity-50"
-                      >
-                        {opt}
-                      </button>
-                    ))}
-                    <input
-                      value={answer[i] ?? ""}
-                      onChange={(e) => setAnswer((prev) => ({ ...prev, [i]: e.target.value }))}
-                      onKeyDown={(e) => e.key === "Enter" && reply(i, answer[i] ?? "")}
-                      placeholder="эсвэл өөрөө бичих…"
-                      disabled={busy !== null}
-                      className="min-w-0 flex-1 basis-[160px] rounded-full border border-ink/20 px-3 py-1.5 text-sm focus:border-brand focus:outline-2 focus:outline-brand/25"
-                    />
-                  </div>
-                  {busy?.index === i && (
-                    <p role="status" className="inline-flex items-center gap-2 text-xs font-medium text-brand">
-                      <span className="size-1.5 animate-pulse rounded-full bg-brand" aria-hidden />
-                      Агент «{busy.answer}» мэдээллээр дахин ангилж байна…
-                    </p>
-                  )}
-                  {rowError[i] && (
-                    <p role="alert" className="text-xs text-warn">
-                      {rowError[i]}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {askNat && (
-                <div className="flex flex-wrap gap-2 pl-10">
-                  {nats.map((n) => (
-                    <button
-                      key={n.code}
-                      type="button"
-                      onClick={() => setRow(i, (row) => ({ ...row, nat: n.code, state: "ready" }))}
-                      className="rounded-full border border-brand/40 bg-white px-3.5 py-1.5 text-left text-sm hover:bg-brand/5"
-                    >
-                      <span className="tabular font-semibold">{formatNatCode(n.code)}</span>
-                      <span className="ml-1.5 text-ink/70">{n.mn}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pl-10 text-sm">
-                {r.state === "check" && !askNat && (
-                  <button
-                    type="button"
-                    onClick={() => setRow(i, (row) => ({ ...row, state: "ready" }))}
-                    className="rounded-full bg-brand px-4 py-1.5 font-semibold text-white hover:bg-brand-strong"
-                  >
-                    Зөв
-                  </button>
-                )}
-                {!showEdit && (
-                  <button
-                    type="button"
-                    onClick={() => setEditing((prev) => ({ ...prev, [i]: true }))}
-                    className="text-ink/65 underline-offset-4 hover:underline"
-                  >
-                    Засах
-                  </button>
-                )}
-                {showEdit && (
-                  <label className="inline-flex items-center gap-1.5 text-ink/70">
-                    <span>Өөр код:</span>
-                    <select
-                      value={r.code}
-                      onChange={(e) => changeCode(i, e.target.value)}
-                      className="tabular max-w-[260px] truncate rounded-lg border border-ink/20 bg-white px-2 py-1 text-sm focus:border-brand focus:outline-2 focus:outline-brand/25"
-                    >
-                      {r.result.candidates.map((c) => (
-                        <option key={c.hs6} value={c.hs6}>
-                          {formatCode(c.hs6)} — {leafText(c.text_mn || c.text).slice(0, 50)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                {!showEdit ? null : r.state === "senior" ? (
-                  <button
-                    type="button"
-                    onClick={() => setRow(i, (row) => ({ ...row, state: "check" }))}
-                    className="text-ink/65 underline-offset-4 hover:underline"
-                  >
-                    Буцаах
+      {open && (
+        <tr className="border-b border-ink/10 bg-ink/[0.02]">
+          <td />
+          <td colSpan={4} className="px-2 pt-1 pb-4">
+            <Why row={r} />
+            {!needsWork && (
+              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                <CodePicker r={r} i={i} onCode={onCode} />
+                {r.state === "senior" ? (
+                  <button type="button" onClick={() => onSenior(false)} className="text-ink/65 underline-offset-4 hover:underline">
+                    Ахлахаас буцаах
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => setRow(i, (row) => ({ ...row, state: "senior" }))}
-                    className="text-ink/65 underline-offset-4 hover:underline"
-                  >
+                  <button type="button" onClick={() => onSenior(true)} className="text-ink/65 underline-offset-4 hover:underline">
                     Ахлахад илгээх
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => setOpen((prev) => ({ ...prev, [i]: !prev[i] }))}
-                  aria-expanded={isOpen}
-                  className="ml-auto inline-flex items-center gap-0.5 font-semibold text-brand hover:underline"
-                >
-                  Яагаад?
-                  <ChevronIcon className={`size-3.5 transition-transform ${isOpen ? "rotate-180" : ""}`} />
-                </button>
               </div>
-
-              {isOpen && <Why row={r} />}
-            </li>
-          );
-        })}
-        {shown.length === 0 && <li className="px-4 py-8 text-center text-ink/60">Тохирох бараа алга.</li>}
-      </ul>
-
-      {!streaming && (
-        <div className="flex flex-wrap items-center gap-3 border-t border-ink/10 pt-4">
-          <p className="text-sm text-ink/65">
-            {check > 0 ? `${check} бараа шийдээгүй байна. Татсан файлд «Шалгах» гэж тэмдэглэгдэнэ.` : saveNote ?? "Файлыг Excel-ээр нээгээд кодуудыг мэдүүлэгтээ хуулна."}
-          </p>
-          <button type="button" onClick={copyCodes} className="ml-auto inline-flex items-center gap-1.5 text-sm text-ink/70 hover:text-ink">
-            <CopyIcon className="size-3.5" />
-            {copied ? "Хуулсан ✓" : "Кодуудыг хуулах"}
-          </button>
-          <button type="button" onClick={exportExcel} className={`${pill} bg-brand text-white hover:bg-brand-strong`}>
-            Excel татах
-          </button>
-        </div>
+            )}
+          </td>
+        </tr>
       )}
-    </section>
+    </>
+  );
+}
+
+function CodePicker({ r, i, onCode }: { r: Row; i: number; onCode: (hs6: string) => void }) {
+  return (
+    <label className="inline-flex items-center gap-1.5 text-ink/70">
+      <span>Өөр код:</span>
+      <select
+        aria-label={`${i + 1}-р барааны код солих`}
+        value={r.code}
+        onChange={(e) => onCode(e.target.value)}
+        className="tabular max-w-[280px] truncate rounded-lg border border-ink/20 bg-white px-2 py-1 text-sm focus:border-brand focus:outline-2 focus:outline-brand/25"
+      >
+        {r.result.candidates.map((c) => (
+          <option key={c.hs6} value={c.hs6}>
+            {formatCode(c.hs6)} — {leafText(c.text_mn || c.text).slice(0, 50)}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -835,12 +964,12 @@ function Why({ row }: { row: Row }) {
   const path = codePath(row.code, cand?.text_mn || cand?.text || r.code_text);
   const nats = natsFor(r, row.code);
   return (
-    <div className="ml-10 flex flex-col gap-2 rounded-xl bg-ink/[0.03] p-3 text-sm text-ink/80">
-      <p>{row.edited ? `Та AI-ийн санал болгосон ${formatCode(r.code)} кодыг сольсон.` : r.reason}</p>
+    <div className="flex flex-col gap-2 text-sm text-ink/80">
+      <p>{row.edited ? `Санал болгосон ${formatCode(r.code)} кодыг гараар өөрчилсөн.` : r.reason}</p>
       <p className="text-xs text-ink/60">{path.map((s) => `${s.level} ${s.code}: ${s.text}`).join(" › ")}</p>
       <p className="text-xs text-ink/60">
         {r.gir_rule && `Ангиллын дүрэм: ${r.gir_rule}`}
-        {r.confidence != null && ` · AI-ийн итгэл ${Math.round(r.confidence * 100)}%`}
+        {r.confidence != null && ` · Тохирох магадлал ${Math.round(r.confidence * 100)}%`}
         {nats[0] && (
           <>
             {" · "}

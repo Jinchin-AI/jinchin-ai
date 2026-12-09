@@ -24,7 +24,7 @@ export function ServerStatus() {
   }
 
   const ready = state !== "checking" && state?.status === "ok";
-  const label = state === "checking" ? "AI холбогдож байна…" : ready ? "AI бэлэн" : "AI холбогдоогүй";
+  const label = state === "checking" ? "Холбогдож байна…" : ready ? "Систем бэлэн" : "Холболт тасарсан";
 
   return (
     <button

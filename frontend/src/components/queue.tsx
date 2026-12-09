@@ -17,8 +17,8 @@ export function Queue() {
   return (
     <div className="flex w-full max-w-[880px] flex-col gap-5">
       <div className="flex flex-col gap-1 text-center">
-        <h1 className="text-[32px] font-bold">Хянах дараалал</h1>
-        <p className="text-[15px] text-ink/70">“Хянуулах” гэж илгээсэн бараа. Ахлах зуучлагч кодыг шалгаж шийднэ.</p>
+        <h1 className="text-[32px] font-bold">Ахлахад илгээсэн</h1>
+        <p className="text-[15px] text-ink/70">Хянуулахаар шилжүүлсэн бараанууд. Ахлах зуучлагч кодыг нягталж баталгаажуулна.</p>
       </div>
 
       <div className="flex items-center gap-3 text-sm">
