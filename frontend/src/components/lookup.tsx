@@ -102,7 +102,14 @@ export function Lookup() {
 
         {state.status === "error" && <ErrorCard error={state.error} onRetry={() => run(query)} />}
 
-        {state.status === "done" && <ResultCard key={state.key} result={state.result} onNewSearch={reset} />}
+        {state.status === "done" && (
+          <ResultCard
+            key={state.key}
+            result={state.result}
+            onNewSearch={reset}
+            onClarify={(answer) => run(`${state.result.description} (${answer})`)}
+          />
+        )}
       </div>
 
       <p className="text-center text-[13px] text-ink/70">

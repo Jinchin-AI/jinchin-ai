@@ -8,6 +8,8 @@ export type Candidate = {
   similarity: number;
 };
 
+export type AgentStep = string | { tool: string; summary: string };
+
 export type ClassifyResult = {
   description: string;
   code: string;
@@ -18,6 +20,8 @@ export type ClassifyResult = {
   needs_review: boolean;
   decided_by: string;
   candidates: Candidate[];
+  clarifying_question?: string | null;
+  steps?: AgentStep[];
 };
 
 export type Health = {
@@ -63,10 +67,34 @@ export async function classify(text: string, k = 15): Promise<ClassifyResult> {
   return result;
 }
 
-/** One request for a whole invoice; the backend accepts up to MAX_LINES lines. */
-export async function classifyMany(items: string[], k = 10): Promise<ClassifyResult[]> {
+/** One request for a batch of lines; the backend accepts up to MAX_LINES lines. */
+export async function classifyMany(items: string[], k = 15): Promise<ClassifyResult[]> {
   const data = await post<{ results: ClassifyResult[] }>("/classify", { items, k });
   return data.results;
+}
+
+/**
+ * Send a whole invoice in chunks so large batches show live progress and avoid
+ * proxy timeouts once an LLM agent runs per line.
+ */
+export async function classifyChunked(
+  items: string[],
+  options: { k?: number; chunkSize?: number; onProgress?: (done: number, total: number) => void } = {},
+): Promise<ClassifyResult[]> {
+  const { k = 15, chunkSize = 25, onProgress } = options;
+  if (items.length <= chunkSize) {
+    const res = await classifyMany(items, k);
+    onProgress?.(res.length, items.length);
+    return res;
+  }
+  const out: ClassifyResult[] = [];
+  for (let i = 0; i < items.length; i += chunkSize) {
+    const slice = items.slice(i, i + chunkSize);
+    const part = await classifyMany(slice, k);
+    out.push(...part);
+    onProgress?.(out.length, items.length);
+  }
+  return out;
 }
 
 export const MAX_LINES = 200;
