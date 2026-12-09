@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { ApiError, classify, type ClassifyResult } from "@/lib/api";
+import { AgentStages } from "./agent-stages";
 import { ResultCard } from "./result-card";
 import { AlertIcon } from "./icons";
 
@@ -97,7 +98,7 @@ export function Lookup() {
           </div>
         )}
 
-        {state.status === "loading" && <LoadingCard />}
+        {state.status === "loading" && <LoadingCard text={query} />}
 
         {state.status === "error" && <ErrorCard error={state.error} onRetry={() => run(query)} />}
 
@@ -118,23 +119,11 @@ export function Lookup() {
   );
 }
 
-function LoadingCard() {
-  const stages = [
-    "1. Барааны тайлбарыг боловсруулж байна",
-    "2. БТКУС-ын 5,613 кодоос ойролцоог шүүж байна",
-    "3. gaali.mn-ийн бүлгийн тайлбар, ангиллын дүрмээр нягталж байна",
-  ];
+function LoadingCard({ text }: { text: string }) {
   return (
     <div role="status" className="flex flex-col gap-4 rounded-3xl bg-ink/[0.03] p-5 md:p-8">
       <p className="text-sm font-semibold text-brand">Ангилж байна…</p>
-      <ol className="flex flex-col gap-1.5 text-sm text-ink/70">
-        {stages.map((s) => (
-          <li key={s} className="flex items-center gap-2">
-            <span className="size-1.5 animate-pulse rounded-full bg-brand" aria-hidden />
-            {s}
-          </li>
-        ))}
-      </ol>
+      <AgentStages text={text} layout="list" stepMs={700} />
       <div className="h-[52px] w-56 max-w-full animate-pulse rounded-xl bg-ink/[0.07]" />
       <div className="grid gap-4 md:grid-cols-2">
         <div className="h-28 animate-pulse rounded-2xl bg-white" />

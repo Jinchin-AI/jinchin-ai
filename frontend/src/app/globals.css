@@ -20,3 +20,64 @@ body {
 .tabular {
   font-variant-numeric: tabular-nums;
 }
+
+/* Motion: rows land as the agent finishes them; codes appear digit by digit. */
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes land-ok {
+  from {
+    background-color: rgb(21 128 61 / 0.14);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+@keyframes digit-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.anim-row-in {
+  animation: row-in 320ms ease-out both;
+}
+.anim-land-ok {
+  animation: land-ok 1400ms ease-out both;
+}
+.anim-digit {
+  display: inline-block;
+  animation: digit-in 260ms ease-out both;
+}
+.anim-fade-in {
+  animation: fade-in 300ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

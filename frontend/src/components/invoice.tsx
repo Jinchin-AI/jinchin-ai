@@ -5,6 +5,7 @@ import { ApiError, classify, classifyChunked, MAX_LINES, type AgentStep, type Cl
 import { saveDecisions } from "@/lib/decisions";
 import { codePath, formatCode, formatNatCode, gaaliUrl, leafText } from "@/lib/hs";
 import { extractColumnLines, parseInvoiceFile, type ParsedSheet } from "@/lib/spreadsheet";
+import { AgentStages } from "./agent-stages";
 import { AlertIcon, ArrowIcon, CheckIcon, ChevronIcon, CopyIcon, UploadIcon } from "./icons";
 
 const SAMPLE = `Men's cotton knit T-shirt, short sleeve
@@ -26,6 +27,8 @@ const SAMPLE_CSV = [
 ].join("\n");
 
 type RowState = "ready" | "check" | "senior";
+
+const CHUNK = 6; // backend/agent.py runs 6 rows in parallel per request
 type Filter = "all" | "check" | "ready";
 type Row = {
   result: ClassifyResult;
@@ -168,7 +171,7 @@ export function Invoice() {
     try {
       const results = await classifyChunked(items, {
         k: 15,
-        chunkSize: 6, // backend/agent.py runs 6 rows in parallel per request
+        chunkSize: CHUNK,
         signal: controller.signal,
         onProgress: (done, total, soFar) => {
           setState((prev) => ({ status: "loading", done, total, rows: merge(prev, soFar) }));
@@ -719,7 +722,7 @@ function Results({
           <tbody>
             {shown.map(({ row: r, index: i }) => (
               <GoodsRow
-                key={i}
+                key={`${i}:${r.state}:${r.code}:${r.nat}`}
                 i={i}
                 r={r}
                 open={!!open[i]}
@@ -737,19 +740,26 @@ function Results({
             ))}
             {filter === "all" &&
               !needle &&
-              pending.map((desc, k) => (
-                <tr key={`p${k}`} className="border-b border-ink/10 text-ink/55 last:border-b-0">
-                  <td className="tabular px-4 py-3 align-top">{rows.length + k + 1}</td>
-                  <td className="px-2 py-3">{desc}</td>
-                  <td className="px-2 py-3">
-                    <span className="inline-block h-4 w-28 animate-pulse rounded-full bg-ink/10" aria-hidden />
-                  </td>
-                  <td className="hidden px-2 py-3 md:table-cell">
-                    <StatusChip state="pending" />
-                  </td>
-                  <td />
-                </tr>
-              ))}
+              pending.map((desc, k) => {
+                // The backend works on one chunk of rows at a time; the rest wait their turn.
+                const active = k < CHUNK;
+                return (
+                  <tr key={`p${rows.length + k}`} className="border-b border-ink/10 align-top last:border-b-0">
+                    <td className="tabular px-4 py-3 text-ink/45">{rows.length + k + 1}</td>
+                    <td className="px-2 py-3">
+                      <p className={`text-[15px] leading-snug ${active ? "font-medium text-ink/85" : "text-ink/45"}`}>{desc}</p>
+                      <div className="mt-1.5">
+                        {active ? <AgentStages text={desc} /> : <span className="text-xs text-ink/40">Дараалалд</span>}
+                      </div>
+                    </td>
+                    <td className="px-2 py-3">
+                      {active && <span className="inline-block h-5 w-28 animate-pulse rounded-full bg-ink/10" aria-hidden />}
+                    </td>
+                    <td className="hidden px-2 py-3 md:table-cell">{active && <StatusChip state="pending" />}</td>
+                    <td />
+                  </tr>
+                );
+              })}
             {shown.length === 0 && pending.length === 0 && (
               <tr>
                 <td colSpan={5} className="px-4 py-10 text-center text-ink/60">
@@ -805,7 +815,10 @@ function GoodsRow({
 
   return (
     <>
-      <tr id={`row-${i}`} className={`${tint} ${needsWork || open ? "" : "border-b border-ink/10"} align-top`}>
+      <tr
+        id={`row-${i}`}
+        className={`anim-row-in ${r.state === "ready" ? "anim-land-ok" : tint} ${needsWork || open ? "" : "border-b border-ink/10"} align-top`}
+      >
         <td className={`tabular px-4 py-3 text-ink/45 ${edge}`}>{i + 1}</td>
         <td className="px-2 py-3">
           <p className="text-[15px] leading-snug font-medium">{r.result.description}</p>
@@ -825,7 +838,13 @@ function GoodsRow({
           </div>
         </td>
         <td className="px-2 py-3">
-          <p className="tabular text-[19px] leading-tight font-bold">{declCode(r)}</p>
+          <p className="tabular text-[19px] leading-tight font-bold" aria-label={declCode(r)}>
+            {[...declCode(r)].map((ch, k) => (
+              <span key={k} className="anim-digit" style={{ animationDelay: `${120 + k * 35}ms` }} aria-hidden>
+                {ch}
+              </span>
+            ))}
+          </p>
           <p className="mt-0.5 line-clamp-2 text-xs text-ink/60" title={name}>
             {name}
           </p>
