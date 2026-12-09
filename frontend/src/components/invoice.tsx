@@ -112,9 +112,9 @@ export function Invoice() {
 
   const items = lines(text);
   const tooMany = items.length > MAX_LINES;
-  const rows = state.status === "done" ? state.rows : [];
+  const rows = state.status === "done" || state.status === "loading" ? state.rows : [];
   const pending = rows.filter((r) => r.state === "check").length;
-  const step = state.status !== "done" ? 1 : pending > 0 ? 2 : 3;
+  const step = rows.length === 0 ? 1 : pending > 0 ? 2 : state.status === "done" ? 3 : 1;
 
   async function handleFile(file: File | undefined) {
     if (!file) return;
@@ -147,21 +147,26 @@ export function Invoice() {
     const controller = new AbortController();
     abortRef.current = controller;
     setState({ status: "loading", done: 0, total: items.length, rows: [] });
-    let partial: ClassifyResult[] = [];
+    // Append new rows only, so edits made while the rest is still streaming are kept.
+    const merge = (prev: State, results: ClassifyResult[]): Row[] => {
+      const kept = prev.status === "loading" || prev.status === "done" ? prev.rows : [];
+      return [...kept, ...results.slice(kept.length).map(newRow)];
+    };
     try {
       const results = await classifyChunked(items, {
         k: 15,
-        chunkSize: 5,
+        chunkSize: 6, // backend/agent.py runs 6 rows in parallel per request
         signal: controller.signal,
         onProgress: (done, total, soFar) => {
-          partial = soFar;
-          setState({ status: "loading", done, total, rows: soFar.map(newRow) });
+          setState((prev) => ({ status: "loading", done, total, rows: merge(prev, soFar) }));
         },
       });
-      setState({ status: "done", rows: results.map(newRow), stopped: controller.signal.aborted });
+      setState((prev) => ({ status: "done", rows: merge(prev, results), stopped: controller.signal.aborted }));
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") {
-        setState(partial.length > 0 ? { status: "done", rows: partial.map(newRow), stopped: true } : { status: "idle" });
+        setState((prev) =>
+          prev.status === "loading" && prev.rows.length > 0 ? { status: "done", rows: prev.rows, stopped: true } : { status: "idle" },
+        );
         return;
       }
       setState({ status: "error", message: e instanceof ApiError || e instanceof Error ? e.message : String(e) });
@@ -171,11 +176,13 @@ export function Invoice() {
   }
 
   function setRow(i: number, next: (r: Row) => Row) {
-    setState((prev) => (prev.status === "done" ? { ...prev, rows: prev.rows.map((r, j) => (j === i ? next(r) : r)) } : prev));
+    setState((prev) =>
+      prev.status === "done" || prev.status === "loading" ? { ...prev, rows: prev.rows.map((r, j) => (j === i ? next(r) : r)) } : prev,
+    );
   }
 
   async function clarifyRow(i: number, answer: string) {
-    if (state.status !== "done") return;
+    if (state.status !== "done" && state.status !== "loading") return;
     const next = await classify(`${state.rows[i].result.description} (${answer})`, 15);
     setRow(i, () => newRow(next));
   }
@@ -413,9 +420,6 @@ export function Invoice() {
                 />
               </div>
             </div>
-            {state.rows.length > 0 && (
-              <Results rows={state.rows} streaming setRow={setRow} onClarify={clarifyRow} />
-            )}
           </>
         )}
 
@@ -426,10 +430,17 @@ export function Invoice() {
           </div>
         )}
 
-        {state.status === "done" && (
-          <Results rows={state.rows} stopped={state.stopped} setRow={setRow} onClarify={clarifyRow} />
-        )}
       </div>
+
+      {(state.status === "loading" || state.status === "done") && state.rows.length > 0 && (
+        <Results
+          rows={state.rows}
+          streaming={state.status === "loading"}
+          stopped={state.status === "done" && state.stopped}
+          setRow={setRow}
+          onClarify={clarifyRow}
+        />
+      )}
     </div>
   );
 }
@@ -631,7 +642,7 @@ function Results({
                       </span>
                     )}
                     {!r.edited && retried && (
-                      <span className="rounded-full bg-warn/10 px-2 py-0.5 text-[11px] font-semibold text-warn">
+                      <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[11px] font-medium text-ink/65">
                         Дахин хайж зассан
                       </span>
                     )}
@@ -643,7 +654,7 @@ function Results({
                 </div>
               </div>
 
-              {question && !streaming && (
+              {question && (
                 <div className="flex flex-col gap-2 pl-10">
                   <div className="flex flex-wrap items-center gap-2">
                     {(r.result.quick_replies ?? []).map((opt) => (
