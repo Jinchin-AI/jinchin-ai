@@ -15,17 +15,6 @@ Laptop computer 15.6", 1.8 kg
 Portland cement, grey, 50 kg bags
 LED light bulbs, E27, 9W`;
 
-const SAMPLE_CSV = [
-  ["No", "Supplier", "Product Description", "Qty", "Unit Price USD", "Total USD"].join(","),
-  ["1", "Demo Textile Co.", '"Men\'s 100% cotton knitted T-shirt, short sleeve"', "500", "4.50", "2250"].join(","),
-  ["2", "Demo Textile Co.", '"Эрэгтэй хөвөн цамц"', "300", "6.00", "1800"].join(","),
-  ["3", "Demo Tech Ltd.", '"Laptop computer 15.6 inch, 1.8 kg"', "20", "620.00", "12400"].join(","),
-  ["4", "Demo Foods", '"Тахианы хөлдөөсөн мах"', "2000", "2.10", "4200"].join(","),
-  ["5", "Demo Materials", '"Портланд цемент, саарал, 50 кг уут"', "400", "7.20", "2880"].join(","),
-  ["6", "Demo Lighting", '"LED light bulbs, E27 base, 9W warm white"', "1000", "1.10", "1100"].join(","),
-  ["7", "Demo Electronics", '"Ухаалаг гар утас, 5G, 256GB"', "40", "310.00", "12400"].join(","),
-].join("\n");
-
 type RowState = "ready" | "check" | "senior";
 
 const CHUNK = 6; // backend/agent.py runs 6 rows in parallel per request
@@ -399,13 +388,6 @@ export function Invoice() {
                   className="font-semibold text-brand underline-offset-4 hover:underline"
                 >
                   Жишээ оруулах
-                </button>
-                <button
-                  type="button"
-                  onClick={() => download("jinchin-jishee-nekhemjlekh.csv", SAMPLE_CSV)}
-                  className="text-ink/75 underline-offset-4 hover:underline"
-                >
-                  Жишээ нэхэмжлэх татах
                 </button>
               </>
             )}
