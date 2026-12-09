@@ -96,6 +96,13 @@ export async function classifyMany(items: string[], k = 15, signal?: AbortSignal
   return data.results;
 }
 
+/** Text and 8-digit codes for given 6-digit codes, e.g. the supplier's own. */
+export async function codeInfo(codes: string[]): Promise<Candidate[]> {
+  if (codes.length === 0) return [];
+  const data = await post<{ results: Candidate[] }>("/codes", { codes });
+  return data.results;
+}
+
 /**
  * Send a whole invoice/inventory in chunks so large batches show live progress,
  * support cancellation, and stay well under the backend's 200-line per-request limit.

@@ -8,12 +8,30 @@ export type ParsedSheet = {
   columns: { index: number; label: string; sample: string }[];
   defaultColumn: number;
   defaultSkipHeader: boolean;
+  /** Supplier's own HS code column, if the invoice has one. */
+  hsColumn: number | null;
+  /** Product columns that may be sent with the description (material, composition...). */
+  attributeColumns: number[];
+  /** Attribute columns ticked by default. */
+  detailColumns: number[];
 };
+
+export type InvoiceItem = { line: string; hs: string | null };
 
 const DESC_HEADER_RE =
   /(тайлбар|бараа|бүтээгдэхүүн|нэр|description|desc|product|item|goods|commodity|merchandise|article|name|title)/i;
 const SKIP_HEADER_RE =
   /(үнэ|дүн|тоо|ширхэг|жин|огноо|дугаар|код|price|amount|total|qty|quantity|weight|date|invoice|no\.?|#|id|sku|hs|tariff|unit|currency|supplier|buyer|company)/i;
+
+const HS_HEADER_RE = /(hs|h\.s\.|hs ?code|tariff|commodity code|customs code|тн ?вэд|бткус|гаалийн код|海关|编码)/i;
+const DETAIL_HEADER_RE = /(material|composition|fabric|spec|specification|model|материал|найрлага|үзүүлэлт|загвар|состав)/i;
+// Never offered as extra columns: money, quantities, parties, document numbers.
+const PRIVATE_HEADER_RE =
+  /(үнэ|дүн|тоо|ширхэг|жин|огноо|дугаар|price|amount|total|qty|quantity|weight|date|invoice|no\.?$|#|id|sku|unit|currency|supplier|buyer|seller|company|vendor|consignee|shipper|address|phone|email|нийлүүлэгч|худалдан|компани|хаяг|утас)/i;
+
+function looksLikeHs(v: string): boolean {
+  return /^\d{6,10}$/.test(v.replace(/[\s.]/g, ""));
+}
 
 function cellToString(v: unknown): string {
   if (v == null) return "";
@@ -159,13 +177,60 @@ export async function parseInvoiceFile(file: File): Promise<ParsedSheet> {
     }
   }
 
+  const data = (hasHeader ? padded.slice(1) : padded).slice(0, 50);
+  const valuesOf = (i: number) => data.map((r) => r[i]).filter(Boolean);
+  const headerOf = (i: number) => (hasHeader ? padded[0][i] : "");
+
+  let hsColumn: number | null = null;
+  for (let i = 0; i < colCount; i++) {
+    if (i === defaultColumn) continue;
+    const vals = valuesOf(i);
+    const ratio = vals.length ? vals.filter(looksLikeHs).length / vals.length : 0;
+    if (ratio >= 0.6 && (HS_HEADER_RE.test(headerOf(i)) || ratio >= 0.9)) {
+      hsColumn = i;
+      break;
+    }
+  }
+
+  const attributeColumns: number[] = [];
+  const detailColumns: number[] = [];
+  for (let i = 0; i < colCount; i++) {
+    if (i === defaultColumn || i === hsColumn) continue;
+    const header = headerOf(i);
+    const vals = valuesOf(i);
+    const texty = vals.length > 0 && vals.filter((v) => /[a-zA-ZЀ-ӿ]/.test(v) && !looksLikeNumber(v)).length / vals.length >= 0.6;
+    if (!texty || PRIVATE_HEADER_RE.test(header)) continue;
+    attributeColumns.push(i);
+    if (DETAIL_HEADER_RE.test(header)) detailColumns.push(i);
+  }
+
   return {
     fileName: name,
     rows: padded,
     columns,
     defaultColumn,
     defaultSkipHeader: hasHeader,
+    hsColumn,
+    attributeColumns,
+    detailColumns,
   };
+}
+
+/** One entry per invoice line: description plus ticked attributes, and the supplier's 6-digit code if given. */
+export function extractItems(
+  sheet: ParsedSheet,
+  column: number,
+  skipHeader: boolean,
+  details: number[],
+  hsColumn: number | null,
+): InvoiceItem[] {
+  return sheet.rows.slice(skipHeader ? 1 : 0).flatMap((r) => {
+    const desc = (r[column] ?? "").trim();
+    if (!desc) return [];
+    const extra = details.map((i) => (r[i] ?? "").trim()).filter(Boolean);
+    const digits = hsColumn == null ? "" : (r[hsColumn] ?? "").replace(/\D/g, "");
+    return [{ line: extra.length ? `${desc} (${extra.join(", ")})` : desc, hs: digits.length >= 6 ? digits.slice(0, 6) : null }];
+  });
 }
 
 export function extractColumnLines(sheet: ParsedSheet, columnIndex: number, skipHeader: boolean): string[] {

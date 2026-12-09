@@ -42,6 +42,8 @@ def main():
     p.add_argument("--limit", type=int, help="багц бүрээс хэдэн бараа (туршилт)")
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--cache", default="agent_eval", help="runs/ доторх кэш хавтас")
+    p.add_argument("--out", default="agent_results.csv")
     a = p.parse_args()
 
     from backend import app as backend_app
@@ -54,7 +56,7 @@ def main():
     valid = set(searcher.codes)
     print("model:", backend_app.state["info"]["model"], "| LLM:", agent.model)
 
-    cache_dir = ROOT / "runs" / "agent_eval"
+    cache_dir = ROOT / "runs" / a.cache
     cache_dir.mkdir(parents=True, exist_ok=True)
     lock = threading.Lock()
 
@@ -100,7 +102,8 @@ def main():
                  "agent": out["code"], "decided_by": out.get("decided_by"),
                  "confidence": out.get("confidence"), "needs_review": out.get("needs_review"),
                  "clarify": bool(out.get("clarifying_question")),
-                 "tools": [s["tool"] for s in out.get("steps", [])], "agent_seconds": round(agent_s, 2)}
+                 "tools": [s["tool"] for s in out.get("steps", [])], "agent_seconds": round(agent_s, 2),
+                 "search_top": out.get("search_top")}
             with lock:
                 with open(cache, "a", encoding="utf-8") as f:
                     f.write(json.dumps(r, ensure_ascii=False) + "\n")
@@ -135,7 +138,7 @@ def main():
                 row["Сек/бараа"] = round(float(g["agent_seconds"].mean()), 1)
             out.append(row)
     res = pd.DataFrame(out)
-    path = ROOT / "outputs" / ("agent_results.csv" if not a.limit else "agent_results_sample.csv")
+    path = ROOT / "outputs" / (a.out if not a.limit else "agent_results_sample.csv")
     res.to_csv(path, index=False, encoding="utf-8-sig")
     pd.set_option("display.width", 220)
     print("\n" + res.to_string(index=False))

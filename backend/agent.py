@@ -1,4 +1,5 @@
 """GIR 1-6 агентын модуль: e5_jinchin_ft_v2 + gaali.mn бүлгийн тайлбар + Gemini."""
+import http.client
 import json
 import os
 import re
@@ -78,7 +79,7 @@ def _gemini_json(api_key, model, user_text, system_text=None, json_mode=True, ti
             if e.code not in RETRY_CODES or attempt == 2:
                 raise
             time.sleep(1.5 * (attempt + 1))
-        except (urllib.error.URLError, TimeoutError) as e:
+        except (OSError, http.client.HTTPException) as e:  # URLError, timeouts, dropped connections
             last_err = e
             if attempt == 2:
                 raise
@@ -267,7 +268,7 @@ class GIRAgent:
                 if quick:
                     out["quick_replies"] = quick
             return out
-        except (urllib.error.URLError, urllib.error.HTTPError, KeyError, ValueError, TimeoutError):
+        except (OSError, http.client.HTTPException, KeyError, ValueError):
             return self._fallback(candidates, steps=steps)
 
     def classify_batch(self, descriptions, initial_batches, k=15, max_workers=6):

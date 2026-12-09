@@ -1,36 +1,25 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ApiError, classify, classifyChunked, MAX_LINES, type AgentStep, type ClassifyResult, type NatCode } from "@/lib/api";
-import { loadMemory, memoryKey, saveDecisions } from "@/lib/decisions";
+import { ApiError, classify, classifyChunked, codeInfo, MAX_LINES, type AgentStep, type ClassifyResult } from "@/lib/api";
+import { loadMemory, saveDecisions } from "@/lib/decisions";
+import { findMemory } from "@/lib/memory";
+import { checkReason, choices, natsFor, newRow, READY_LABEL, withCandidate, type Row, type RowState } from "@/lib/rows";
 import { codePath, formatCode, formatNatCode, gaaliUrl, leafText } from "@/lib/hs";
 import { sampleLines } from "@/lib/samples";
-import { extractColumnLines, parseInvoiceFile, type ParsedSheet } from "@/lib/spreadsheet";
+import { extractItems, parseInvoiceFile, type ParsedSheet } from "@/lib/spreadsheet";
 import { AgentStages } from "./agent-stages";
 import { AlertIcon, ArrowIcon, CheckIcon, ChevronIcon, CopyIcon, UploadIcon } from "./icons";
 
-type RowState = "ready" | "check" | "senior";
-
 const CHUNK = 6; // backend/agent.py runs 6 rows in parallel per request
 type Filter = "all" | "check" | "ready";
-type Row = {
-  result: ClassifyResult;
-  source: string;
-  fromMemory?: boolean;
-  code: string;
-  nat: string | null;
-  state: RowState;
-  edited: boolean;
-  clarified?: { answer: string; prevCode: string };
-};
-
 type State =
   | { status: "idle" }
   | { status: "loading"; done: number; total: number; rows: Row[] }
   | { status: "done"; rows: Row[]; stopped?: boolean; warning?: string }
   | { status: "error"; message: string };
 
-type UploadInfo = { sheet: ParsedSheet; column: number; skipHeader: boolean };
+type UploadInfo = { sheet: ParsedSheet; column: number; skipHeader: boolean; details: number[]; hsColumn: number | null };
 
 const pill =
   "rounded-full px-[22px] py-[11px] text-sm font-semibold transition-colors outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50";
@@ -48,49 +37,6 @@ function lines(text: string): string[] {
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean);
-}
-
-function natsFor(result: ClassifyResult, hs6: string): NatCode[] {
-  const cand = result.candidates.find((c) => c.hs6 === hs6);
-  return cand?.nat_codes ?? (hs6 === result.code ? result.nat_codes ?? [] : []);
-}
-
-function searchTop(result: ClassifyResult): string | undefined {
-  return result.search_top ?? result.candidates[0]?.hs6;
-}
-
-function newRow(result: ClassifyResult, source = result.description, memory?: Map<string, string>, clarified = false): Row {
-  const remembered = memory?.get(memoryKey(source));
-  if (remembered && result.candidates.some((c) => c.hs6 === remembered)) {
-    const nats = natsFor(result, remembered);
-    const nat = nats.length === 1 ? nats[0].code : null;
-    return { result, source, fromMemory: true, code: remembered, nat, state: nat || nats.length === 0 ? "ready" : "check", edited: false };
-  }
-  const nats = natsFor(result, result.code);
-  const nat = nats.length === 1 ? nats[0].code : null;
-  // Green only when the agent is very sure and agrees with the search's own first pick (86-98% correct in
-  // outputs/agent_results tests). After the clerk answers a question, the agent's normal rule is enough.
-  const agent = result.decided_by === "agent" && !result.needs_review;
-  const sure = clarified || ((result.confidence ?? 0) >= 0.9 && result.code === searchTop(result));
-  return { result, source, code: result.code, nat, state: agent && sure && (nat || nats.length === 0) ? "ready" : "check", edited: false };
-}
-
-/** Why a row needs the clerk, in plain words. */
-function checkReason(row: Row): string {
-  if (row.state !== "check") return "";
-  if (row.result.clarifying_question && !row.edited) return row.result.clarifying_question;
-  if (natsFor(row.result, row.code).length > 1 && !row.nat)
-    return "Энэ ангилалд 8 оронтой хэд хэдэн дэд код байна. Тохирохыг нь сонгоно уу.";
-  if (row.result.decided_by !== "agent") return "Кодыг нягталж баталгаажуулна уу.";
-  if (disagreement(row)) return "AI болон хайлт өөр код санал болгосон. Аль нь зөвийг сонгоно уу.";
-  return "Кодыг шалгаад таарч байвал «Зөв» дарна уу, эсвэл доороос өөр код сонгоно уу.";
-}
-
-/** The agent picked a different code than the search's own first pick. */
-function disagreement(row: Row): string | null {
-  const top = searchTop(row.result);
-  if (row.edited || row.fromMemory || row.state !== "check" || !top || top === row.code) return null;
-  return row.result.candidates.some((c) => c.hs6 === top) ? top : null;
 }
 
 /** Short code name a clerk can read: national leaf, then its heading ("Хөвөн · … цамц"). */
@@ -128,6 +74,7 @@ export function Invoice() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [showPaste, setShowPaste] = useState(false);
+  const [hints, setHints] = useState<(string | null)[]>([]);
   const [state, setState] = useState<State>({ status: "idle" });
   const fileRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -143,24 +90,30 @@ export function Invoice() {
     setUploadError(null);
     try {
       const sheet = await parseInvoiceFile(file);
-      const extracted = extractColumnLines(sheet, sheet.defaultColumn, sheet.defaultSkipHeader);
-      if (extracted.length === 0) {
+      const info = { sheet, column: sheet.defaultColumn, skipHeader: sheet.defaultSkipHeader, details: sheet.detailColumns, hsColumn: sheet.hsColumn };
+      if (extractItems(sheet, info.column, info.skipHeader, info.details, info.hsColumn).length === 0) {
         setUploadError("Файлаас барааны тайлбар олдсонгүй.");
         return;
       }
-      setUpload({ sheet, column: sheet.defaultColumn, skipHeader: sheet.defaultSkipHeader });
-      setText(extracted.join("\n"));
-      setState({ status: "idle" });
+      applyUpload(info);
     } catch (e) {
       setUploadError(e instanceof Error ? e.message : "Файлыг уншиж чадсангүй.");
     }
   }
 
-  function changeColumn(column: number, skipHeader: boolean) {
-    if (!upload) return;
-    setUpload({ ...upload, column, skipHeader });
-    setText(extractColumnLines(upload.sheet, column, skipHeader).join("\n"));
+  function applyUpload(info: UploadInfo) {
+    const extracted = extractItems(info.sheet, info.column, info.skipHeader, info.details, info.hsColumn);
+    setUpload(info);
+    setText(extracted.map((x) => x.line).join("\n"));
+    setHints(extracted.map((x) => x.hs));
     setState({ status: "idle" });
+  }
+
+  function changeUpload(patch: Partial<UploadInfo>) {
+    if (!upload) return;
+    const next = { ...upload, ...patch };
+    next.details = next.details.filter((d) => d !== next.column && d !== next.hsColumn);
+    applyUpload(next);
   }
 
   async function run() {
@@ -169,12 +122,26 @@ export function Invoice() {
     const controller = new AbortController();
     abortRef.current = controller;
     setState({ status: "loading", done: 0, total: items.length, rows: [] });
-    // Codes the clerk approved before; without Supabase the memory is simply empty.
-    const memory = await loadMemory().catch(() => new Map<string, string>());
+    const supplier = upload ? hints : [];
+    // Codes the clerk approved before (empty without Supabase), and the supplier's codes so they can be picked.
+    const [memory, extras] = await Promise.all([
+      loadMemory().catch(() => new Map()),
+      codeInfo([...new Set(supplier.filter((s): s is string => !!s))])
+        .then((list) => new Map(list.map((c) => [c.hs6, c])))
+        .catch(() => new Map()),
+    ]);
     // Append new rows only, so edits made while the rest is still streaming are kept.
     const merge = (prev: State, results: ClassifyResult[]): Row[] => {
       const kept = prev.status === "loading" || prev.status === "done" ? prev.rows : [];
-      return [...kept, ...results.slice(kept.length).map((r, j) => newRow(r, items[kept.length + j] ?? r.description, memory))];
+      return [
+        ...kept,
+        ...results.slice(kept.length).map((r, j) => {
+          const source = items[kept.length + j] ?? r.description;
+          const supplierHs = supplier[kept.length + j] ?? null;
+          const result = withCandidate(r, supplierHs ? extras.get(supplierHs) : undefined);
+          return newRow(result, { source, memory: findMemory(source, memory), supplierHs });
+        }),
+      ];
     };
     try {
       const results = await classifyChunked(items, {
@@ -215,7 +182,14 @@ export function Invoice() {
     const prevRow = state.rows[i];
     const prevCode = declCode(prevRow);
     const next = await classify(`${prevRow.source} (${answer})`, 15);
-    setRow(i, () => ({ ...newRow(next, prevRow.source, undefined, true), clarified: { answer, prevCode } }));
+    setRow(i, () => ({
+      ...newRow(withCandidate(next, prevRow.result.candidates.find((c) => c.hs6 === prevRow.supplierHs)), {
+        source: prevRow.source,
+        supplierHs: prevRow.supplierHs,
+        clarified: true,
+      }),
+      clarified: { answer, prevCode },
+    }));
   }
 
   function clearAll() {
@@ -223,6 +197,7 @@ export function Invoice() {
     setText("");
     setUpload(null);
     setUploadError(null);
+    setHints([]);
     setShowPaste(false);
     setState({ status: "idle" });
     if (fileRef.current) fileRef.current.value = "";
@@ -316,7 +291,7 @@ export function Invoice() {
               <select
                 id="desc-col"
                 value={upload.column}
-                onChange={(e) => changeColumn(Number(e.target.value), upload.skipHeader)}
+                onChange={(e) => changeUpload({ column: Number(e.target.value) })}
                 className="max-w-[280px] truncate rounded-lg border border-ink/20 bg-paper px-2.5 py-1 text-sm font-semibold text-ink focus:border-brand focus:outline-2 focus:outline-brand/25"
               >
                 {upload.sheet.columns.map((c) => (
@@ -330,11 +305,52 @@ export function Invoice() {
                 <input
                   type="checkbox"
                   checked={upload.skipHeader}
-                  onChange={(e) => changeColumn(upload.column, e.target.checked)}
+                  onChange={(e) => changeUpload({ skipHeader: e.target.checked })}
                   className="accent-brand"
                 />
                 Эхний мөр гарчиг
               </label>
+              {upload.sheet.attributeColumns.filter((c) => c !== upload.column && c !== upload.hsColumn).length > 0 && (
+                <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5">
+                  <span>Хамт илгээх мэдээлэл:</span>
+                  {upload.sheet.attributeColumns
+                    .filter((c) => c !== upload.column && c !== upload.hsColumn)
+                    .map((c) => (
+                      <label key={c} className="inline-flex cursor-pointer items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={upload.details.includes(c)}
+                          onChange={(e) =>
+                            changeUpload({ details: e.target.checked ? [...upload.details, c] : upload.details.filter((d) => d !== c) })
+                          }
+                          className="accent-brand"
+                        />
+                        {upload.sheet.columns[c].label}
+                      </label>
+                    ))}
+                  <span className="text-xs text-ink/55">материал, найрлага зэрэг. Үнэ, нийлүүлэгч хэзээ ч илгээгдэхгүй.</span>
+                </div>
+              )}
+              <div className="flex w-full flex-wrap items-center gap-3">
+                <label htmlFor="hs-col">Нийлүүлэгчийн бичсэн код:</label>
+                <select
+                  id="hs-col"
+                  value={upload.hsColumn ?? -1}
+                  onChange={(e) => changeUpload({ hsColumn: Number(e.target.value) < 0 ? null : Number(e.target.value) })}
+                  className="max-w-[280px] truncate rounded-lg border border-ink/20 bg-paper px-2.5 py-1 text-sm font-semibold text-ink focus:border-brand focus:outline-2 focus:outline-brand/25"
+                >
+                  <option value={-1}>Байхгүй</option>
+                  {upload.sheet.columns
+                    .filter((c) => c.index !== upload.column)
+                    .map((c) => (
+                      <option key={c.index} value={c.index}>
+                        {c.label}
+                        {c.sample ? ` (${c.sample.slice(0, 20)})` : ""}
+                      </option>
+                    ))}
+                </select>
+                <span className="text-xs text-ink/55">Таарвал «Бэлэн», зөрвөл сонголтод гарна.</span>
+              </div>
             </div>
           )}
 
@@ -587,9 +603,7 @@ function Results({
             ? checkReason(r)
             : r.edited
               ? `Гараар зассан (AI: ${formatCode(r.result.code)})`
-              : r.fromMemory
-                ? "Өмнө баталсан"
-                : "";
+              : (r.readyBy && READY_LABEL[r.readyBy]) || "";
         return [i + 1, esc(r.source), esc(code), esc(name), label[r.state], esc(note)].join(",");
       }),
     ].join("\n");
@@ -848,7 +862,7 @@ function GoodsRow({
   const question = r.state === "check" && !r.edited ? r.result.clarifying_question : null;
   const retried = !!r.result.steps?.some((s) => stepOf(s).tool === "re_search");
   const needsWork = r.state === "check";
-  const alt = disagreement(r);
+  const options = choices(r);
   const name = codeName(r);
   const tint = needsWork ? "bg-warn/[0.05]" : "";
   const edge = needsWork ? "shadow-[inset_3px_0_0_var(--color-warn)]" : "";
@@ -868,9 +882,10 @@ function GoodsRow({
               <StatusChip state={r.state} />
             </span>
             {r.state === "ready" && r.edited && <span>Гараар сонгосон</span>}
-            {!r.edited && r.fromMemory && (
+            {!r.edited && r.readyBy && READY_LABEL[r.readyBy] && (
               <span className="rounded-full bg-brand/10 px-2 py-0.5 font-semibold text-brand">
-                Өмнө баталсан{r.result.code !== r.code ? ` · AI: ${formatCode(r.result.code)}` : ""}
+                {READY_LABEL[r.readyBy]}
+                {r.fromMemory && r.result.code !== r.code ? ` · AI: ${formatCode(r.result.code)}` : ""}
               </span>
             )}
             {r.state === "ready" && !r.edited && r.clarified && (
@@ -888,6 +903,11 @@ function GoodsRow({
           <p className="mt-0.5 line-clamp-2 text-xs text-ink/60" title={name}>
             {name}
           </p>
+          {r.supplierHs && (
+            <p className={`mt-0.5 text-xs ${r.supplierHs === r.code ? "text-brand" : "text-ink/50"}`}>
+              Нийлүүлэгч: <span className="tabular">{formatCode(r.supplierHs)}</span>
+            </p>
+          )}
         </td>
         <td className="hidden px-2 py-3 md:table-cell">
           <StatusChip state={r.state} stamp />
@@ -956,12 +976,20 @@ function GoodsRow({
                 ))}
               </div>
             )}
-            {alt && (
+            {r.memory?.similar && r.memory.code === r.code && !r.edited && (
+              <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink/75">
+                <span>
+                  Төстэй барааг өмнө <span className="tabular font-semibold">{formatCode(r.memory.code)}</span> гэж баталсан: «
+                  {r.memory.description}»
+                </span>
+                <button type="button" onClick={onConfirm} className={replyChip}>
+                  Үүнийг авах
+                </button>
+              </p>
+            )}
+            {options.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-2">
-                {[
-                  { code: r.code, who: "AI" },
-                  { code: alt, who: "Хайлт" },
-                ].map(({ code, who }) => {
+                {options.map(({ code, who }) => {
                   const c = r.result.candidates.find((x) => x.hs6 === code);
                   const path = (c?.text_mn || c?.text || "").split(" > ");
                   const nats = c?.nat_codes ?? [];
@@ -987,7 +1015,7 @@ function GoodsRow({
               </div>
             )}
             <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-              {!askNat && !alt && (
+              {!askNat && options.length === 0 && (
                 <button type="button" onClick={onConfirm} className="rounded-full bg-brand px-4 py-1.5 font-semibold text-on-brand hover:bg-brand-strong">
                   Зөв
                 </button>

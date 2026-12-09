@@ -1,0 +1,117 @@
+// When an invoice row is "Бэлэн" (ready) and which codes the clerk can pick when it is not.
+import type { Candidate, ClassifyResult, NatCode } from "./api";
+import type { MemoryHit } from "./memory";
+
+export type RowState = "ready" | "check" | "senior";
+export type ReadyBy = "memory" | "similar" | "supplier" | "sure" | "clarified";
+
+export type Row = {
+  result: ClassifyResult;
+  source: string;
+  supplierHs?: string | null;
+  memory?: MemoryHit | null;
+  fromMemory?: boolean;
+  readyBy?: ReadyBy | null;
+  code: string;
+  nat: string | null;
+  state: RowState;
+  edited: boolean;
+  clarified?: { answer: string; prevCode: string };
+};
+
+export type Choice = { code: string; who: string };
+
+const CYRILLIC = /[Ѐ-ӿ]/;
+
+// Measured on the agent eval (README "Нарийвчлал"): MN holds ~96-98% at 0.8, EN drops below 0.9.
+export const SURE_EN = 0.9;
+export const SURE_MN = 0.8;
+
+const fmt = (hs6: string) => (hs6.length === 6 ? `${hs6.slice(0, 4)}.${hs6.slice(4)}` : hs6);
+
+export function natsFor(result: ClassifyResult, hs6: string): NatCode[] {
+  const cand = result.candidates.find((c) => c.hs6 === hs6);
+  return cand?.nat_codes ?? (hs6 === result.code ? result.nat_codes ?? [] : []);
+}
+
+export function searchTop(result: ClassifyResult): string | undefined {
+  return result.search_top ?? result.candidates[0]?.hs6;
+}
+
+/** Add a code the search did not return (e.g. the supplier's) so the clerk can pick it. */
+export function withCandidate(result: ClassifyResult, extra: Candidate | undefined): ClassifyResult {
+  if (!extra || result.candidates.some((c) => c.hs6 === extra.hs6)) return result;
+  return { ...result, candidates: [...result.candidates, { ...extra, rank: result.candidates.length + 1 }] };
+}
+
+function inCandidates(result: ClassifyResult, hs6: string | null | undefined): hs6 is string {
+  return !!hs6 && result.candidates.some((c) => c.hs6 === hs6);
+}
+
+/** Why the agent's own code can be trusted without the clerk, or null if it cannot. */
+function readyReason(result: ClassifyResult, source: string, memory: MemoryHit | null, supplierHs: string | null, clarified: boolean): ReadyBy | null {
+  if (result.decided_by !== "agent" || result.needs_review) return null;
+  const code = result.code;
+  if (clarified) return "clarified";
+  if (memory?.similar && memory.code === code) return "similar";
+  if (supplierHs && supplierHs === code) return "supplier";
+  const sure = CYRILLIC.test(source) ? SURE_MN : SURE_EN;
+  if ((result.confidence ?? 0) >= sure && code === searchTop(result)) return "sure";
+  return null;
+}
+
+export function newRow(
+  result: ClassifyResult,
+  { source = result.description, memory = null, supplierHs = null, clarified = false }: {
+    source?: string;
+    memory?: MemoryHit | null;
+    supplierHs?: string | null;
+    clarified?: boolean;
+  } = {},
+): Row {
+  const base = { result, source, memory, supplierHs, edited: false };
+  if (memory && !memory.similar && inCandidates(result, memory.code)) {
+    const nats = natsFor(result, memory.code);
+    const nat = nats.length === 1 ? nats[0].code : null;
+    const resolved = nat || nats.length === 0;
+    return { ...base, fromMemory: true, readyBy: resolved ? "memory" : null, code: memory.code, nat, state: resolved ? "ready" : "check" };
+  }
+  const nats = natsFor(result, result.code);
+  const nat = nats.length === 1 ? nats[0].code : null;
+  const readyBy = nat || nats.length === 0 ? readyReason(result, source, memory, supplierHs, clarified) : null;
+  return { ...base, readyBy, code: result.code, nat, state: readyBy ? "ready" : "check" };
+}
+
+/** Codes worth offering side by side on a yellow row: the agent's and any other source that disagrees. */
+export function choices(row: Row): Choice[] {
+  if (row.state !== "check" || row.edited || row.fromMemory) return [];
+  const r = row.result;
+  const list: Choice[] = [{ code: row.code, who: "AI" }];
+  const add = (code: string | null | undefined, who: string) => {
+    if (inCandidates(r, code) && !list.some((c) => c.code === code)) list.push({ code, who });
+  };
+  add(row.memory?.similar ? row.memory.code : null, "Өмнө баталсан");
+  add(row.supplierHs, "Нийлүүлэгч");
+  add(searchTop(r), "Хайлт");
+  return list.length > 1 ? list : [];
+}
+
+/** Why a row needs the clerk, in plain words. */
+export function checkReason(row: Row): string {
+  if (row.state !== "check") return "";
+  if (row.result.clarifying_question && !row.edited) return row.result.clarifying_question;
+  if (natsFor(row.result, row.code).length > 1 && !row.nat) return "Энэ ангилалд 8 оронтой хэд хэдэн дэд код байна. Тохирохыг нь сонгоно уу.";
+  if (row.result.decided_by !== "agent") return "Кодыг нягталж баталгаажуулна уу.";
+  if (choices(row).length > 1) return "Өөр өөр санал байна. Аль нь зөвийг сонгоно уу.";
+  if (row.supplierHs && !inCandidates(row.result, row.supplierHs))
+    return `Нийлүүлэгчийн код (${fmt(row.supplierHs)}) AI-ийн саналтай таарахгүй байна. Кодыг шалгана уу.`;
+  return "Кодыг шалгаад таарч байвал «Зөв» дарна уу, эсвэл доороос өөр код сонгоно уу.";
+}
+
+export const READY_LABEL: Record<ReadyBy, string | null> = {
+  memory: "Өмнө баталсан",
+  similar: "Төстэй барааг өмнө баталсан",
+  supplier: "Нийлүүлэгчийн кодтой таарсан",
+  sure: null,
+  clarified: null,
+};

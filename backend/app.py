@@ -1,6 +1,7 @@
 """Жинчин AI FastAPI backend."""
 import json
 import os
+import re
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -132,6 +133,17 @@ def search(req: Items):
     res = state["searcher"].search_batch(texts, k=req.k)
     return {"ms": round((time.perf_counter() - t) * 1000),
             "results": [{"description": d, "candidates": c} for d, c in zip(texts, res)]}
+
+
+class Codes(BaseModel):
+    codes: list[str] = Field(..., min_length=1, max_length=MAX_ITEMS)
+
+
+@app.post("/codes")
+def codes(req: Codes):
+    """Text and 8-digit codes for given 6-digit codes (e.g. the supplier's own)."""
+    found = (state["searcher"].info(re.sub(r"\D", "", c)[:6]) for c in req.codes)
+    return {"results": [f for f in found if f]}
 
 
 @app.post("/classify")

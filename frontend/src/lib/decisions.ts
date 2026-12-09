@@ -3,6 +3,7 @@
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Candidate } from "./api";
+import { memoryKey, type MemoryEntry } from "./memory";
 
 export type DecisionStatus = "accepted" | "review" | "resolved";
 
@@ -78,13 +79,8 @@ export async function listDecisions(status?: DecisionStatus, limit = 200): Promi
   return data as Decision[];
 }
 
-/** Same item, same key: case, spacing and punctuation do not matter. */
-export function memoryKey(description: string): string {
-  return description.toLowerCase().replace(/[\s.,;:()"'«»\-]+/g, " ").trim();
-}
-
 /** The clerk's memory: the latest approved code for every description approved before. */
-export async function loadMemory(limit = 5000): Promise<Map<string, string>> {
+export async function loadMemory(limit = 5000): Promise<Map<string, MemoryEntry>> {
   const { data, error } = await db()
     .from("decisions")
     .select("description, chosen_code")
@@ -92,10 +88,10 @@ export async function loadMemory(limit = 5000): Promise<Map<string, string>> {
     .order("created_at", { ascending: false })
     .limit(limit);
   if (error) fail(error);
-  const memory = new Map<string, string>();
+  const memory = new Map<string, MemoryEntry>();
   for (const d of (data ?? []) as Pick<Decision, "description" | "chosen_code">[]) {
     const key = memoryKey(d.description);
-    if (!memory.has(key)) memory.set(key, d.chosen_code.trim());
+    if (!memory.has(key)) memory.set(key, { code: d.chosen_code.trim(), description: d.description });
   }
   return memory;
 }

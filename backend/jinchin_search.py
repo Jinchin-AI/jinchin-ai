@@ -20,6 +20,7 @@ class Searcher:
                  emb_mn_npy=None, gaali_meta_json=None):
         df = pd.read_csv(passages_csv, dtype=str)
         self.codes, self.texts = df["hs6"].tolist(), df["text"].tolist()
+        self.pos = {c: i for i, c in enumerate(self.codes)}
         self.meta = {}
         if gaali_meta_json and Path(gaali_meta_json).exists():
             self.meta = json.loads(Path(gaali_meta_json).read_text(encoding="utf-8"))
@@ -85,6 +86,18 @@ class Searcher:
                 row.append(item)
             out.append(row)
         return out
+
+    def info(self, hs6):
+        """Candidate-shaped entry for one 6-digit code, or None."""
+        i = self.pos.get(hs6)
+        if i is None:
+            return None
+        item = {"rank": 0, "hs6": hs6, "text": self.texts[i], "similarity": 0.0}
+        m = self.meta.get(hs6)
+        if m:
+            item["text_mn"] = m.get("mn", "")
+            item["nat_codes"] = m.get("nat", [])
+        return item
 
     def search(self, text, k=15, **kw):
         return self.search_batch([text], k=k, **kw)[0]
