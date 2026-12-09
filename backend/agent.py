@@ -46,12 +46,12 @@ Return ONLY valid JSON matching this exact schema:
 }"""
 
 
-def _gemini_json(api_key, model, user_text, system_text=None, json_mode=True, timeout=25):
+def _gemini_json(api_key, model, user_text, system_text=None, json_mode=True, timeout=25, thinking=0):
     body = {
         "contents": [{"role": "user", "parts": [{"text": user_text}]}],
         "generationConfig": {
             "temperature": 0.0,
-            "thinkingConfig": {"thinkingBudget": 0},
+            "thinkingConfig": {"thinkingBudget": thinking},
         },
     }
     if json_mode:
@@ -92,7 +92,8 @@ class GIRAgent:
         self.searcher = searcher
         self.notes = chapter_notes or {}
         self.api_key = api_key or os.getenv("JINCHIN_LLM_API_KEY") or os.getenv("GEMINI_API_KEY")
-        self.model = model or os.getenv("JINCHIN_LLM_MODEL", "gemini-2.5-flash")
+        self.model = model or os.getenv("JINCHIN_LLM_MODEL", "gemini-3.8-flash")
+        self.thinking = int(os.getenv("JINCHIN_LLM_THINKING", "1024"))  # token budget for the decision call
         self.by_heading = {}
         for c, t in zip(searcher.codes, searcher.texts):
             self.by_heading.setdefault(c[:4], []).append((c, t))
@@ -157,6 +158,11 @@ class GIRAgent:
         sections.append(f"Retry allowed: {'yes' if allow_retry else 'no'}")
         return "\n\n".join(sections), top_chapters
 
+    def _decide(self, prompt):
+        timeout = 60 if self.thinking else 25
+        return _gemini_json(self.api_key, self.model, prompt, system_text=SYSTEM_PROMPT,
+                            timeout=timeout, thinking=self.thinking)
+
     def _fallback(self, candidates, steps=None, note=None):
         top = candidates[0]
         out = {
@@ -206,7 +212,7 @@ class GIRAgent:
                     "tool": "gaali_notes",
                     "summary": f"{', '.join(chs)}-р бүлгийн тайлбар шалгасан",
                 })
-            res = _gemini_json(self.api_key, self.model, prompt, system_text=SYSTEM_PROMPT)
+            res = self._decide(prompt)
 
             # 3. Self-correction re-search if agent requested retry_query
             retry_q = str(res.get("retry_query") or "").strip()
@@ -215,7 +221,7 @@ class GIRAgent:
                 candidates = self._merge_candidates(candidates, retry_cands, k=k)
                 steps.append({"tool": "re_search", "summary": f"Түлхүүр үг өөрчилж дахин хайсан: {retry_q}"})
                 prompt2, _ = self._build_prompt(description, retry_q, candidates, allow_retry=False)
-                res = _gemini_json(self.api_key, self.model, prompt2, system_text=SYSTEM_PROMPT)
+                res = self._decide(prompt2)
 
             # 4. Ground & verify chosen code strictly against retrieved candidates
             cand_by_code = {c["hs6"]: c for c in candidates}
