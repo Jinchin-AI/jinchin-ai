@@ -4,16 +4,10 @@ import { useRef, useState } from "react";
 import { ApiError, classify, classifyChunked, MAX_LINES, type AgentStep, type ClassifyResult, type NatCode } from "@/lib/api";
 import { loadMemory, memoryKey, saveDecisions } from "@/lib/decisions";
 import { codePath, formatCode, formatNatCode, gaaliUrl, leafText } from "@/lib/hs";
+import { sampleLines } from "@/lib/samples";
 import { extractColumnLines, parseInvoiceFile, type ParsedSheet } from "@/lib/spreadsheet";
 import { AgentStages } from "./agent-stages";
 import { AlertIcon, ArrowIcon, CheckIcon, ChevronIcon, CopyIcon, UploadIcon } from "./icons";
-
-const SAMPLE = `Men's cotton knit T-shirt, short sleeve
-Эрэгтэй хөвөн цамц
-Laptop computer 15.6", 1.8 kg
-Тахианы хөлдөөсөн мах
-Portland cement, grey, 50 kg bags
-LED light bulbs, E27, 9W`;
 
 type RowState = "ready" | "check" | "senior";
 
@@ -383,7 +377,7 @@ export function Invoice() {
                   type="button"
                   onClick={() => {
                     setShowPaste(true);
-                    setText(SAMPLE);
+                    setText(sampleLines());
                   }}
                   className="font-semibold text-brand underline-offset-4 hover:underline"
                 >
