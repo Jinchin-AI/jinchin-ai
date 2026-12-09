@@ -1,0 +1,773 @@
+{
+  "name": "HS – Classify One Product",
+  "nodes": [
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ee7ce955-a644-47c9-89fe-8023c111a942",
+              "name": "HS_API_URL",
+              "value": "https://joppari14--jinchin-ai.us-east.modal.run",
+              "type": "string"
+            },
+            {
+              "id": "426527cf-7bde-4380-aed4-eba3a8e35e26",
+              "name": "TOP_K",
+              "value": 15,
+              "type": "number"
+            },
+            {
+              "id": "80c940d5-ad7e-472d-957f-1e92b847069b",
+              "name": "SCOPE_CHAPTERS",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "1ff84e73-e82d-4424-af35-6dbb75d074ce",
+              "name": "LLM_MODEL",
+              "value": "gemini-3-flash-preview",
+              "type": "string"
+            },
+            {
+              "id": "604db2e2-cad0-40fc-bf2a-625f28af15bc",
+              "name": "started_at",
+              "value": "={{ $now.toMillis() }}",
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        -144
+      ],
+      "id": "01d4f23a-4408-4b34-84a3-2a4914aaaa1a",
+      "name": "Config"
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $input.first().json;\nconst text = [p.product_name, p.description].filter(Boolean).join(' ');\nlet lang = 'en';\nif (/[\\u4e00-\\u9fff]/.test(text)) lang = 'zh';\nelse if (/[өүӨҮ]/.test(text)) lang = 'mn';\nelse if (/[\\u0400-\\u04FF]/.test(text)) lang = 'ru';\nelse if (!/[a-zA-Z]/.test(text)) lang = 'other';\nreturn [{ json: { ...p, detected_language: lang } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        -144
+      ],
+      "id": "2c82df60-1071-443a-a1bd-a7656ac6cf14",
+      "name": "Detect Language"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "dbef9861-3c75-42bc-b8ec-34f0ddbd43dd",
+              "leftValue": "={{ $json.detected_language }}",
+              "rightValue": "en",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        672,
+        -144
+      ],
+      "id": "508ffaed-9442-46fe-b2b0-b72850463a99",
+      "name": "Is English?"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Translate the product information below into precise English customs/technical language.\nIf it is already in English, return it unchanged.\nDo not add, guess or remove any facts. Return only the translated text as one or two sentences, no labels, no comments.\n\n{{ [ $json.product_name, $json.description, $json.material ? 'Material: ' + $json.material : '', $json.composition ? 'Composition: ' + $json.composition : '', $json.intended_use ? 'Use: ' + $json.intended_use : '', $json.technical_specs ? 'Specs: ' + $json.technical_specs : '' ].filter(Boolean).join('. ') }}",
+        "messages": {
+          "messageValues": []
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        896,
+        -16
+      ],
+      "id": "b5238b4b-53de-4d5c-b417-d0cd200629b3",
+      "name": "Translate to English",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "options": {
+          "temperature": 0
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        976,
+        208
+      ],
+      "id": "48bce9fa-9b2b-4995-b282-5ed65527882b",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "9OlOkCmQ84q7cGBV",
+          "name": "Gemini – free"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Detect Language').first().json;\nconst t = $input.first().json.text;\nconst description_en = t\n  ? String(t).trim()\n  : [p.product_name, p.description].filter(Boolean).join('. ');\nreturn [{ json: { ...p, description_en } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1248,
+        -144
+      ],
+      "id": "f5175747-f918-469f-9035-cd7a053f6e72",
+      "name": "Prepare Product"
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        -144
+      ],
+      "id": "ff9eaa2f-d48e-48e4-9004-4a75edc640d5",
+      "name": "Start"
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Prepare Product').first().json;\nconst r = $input.first().json;\nconst raw = r.results?.[0]?.candidates || r.candidates || [];\nconst cands = raw.slice(0, p.TOP_K || 15).map((c, i) => ({\n  hs_code: String(c.hs6 ?? c.hs_code).replace(/\\D/g, '').padStart(6, '0').slice(0, 6),\n  description: c.text ?? c.description,\n  hierarchical_description: c.text ?? c.hierarchical_description,\n  similarity_score: c.similarity ?? c.similarity_score ?? 0,\n  rank: c.rank ?? i + 1\n}));\nconst scope = String(p.SCOPE_CHAPTERS || '').split(',').map(s => s.trim()).filter(Boolean);\nconst in_scope = scope.length === 0 ||\n  cands.slice(0, 5).some(c => scope.includes(c.hs_code.slice(0, 2)));\nconst chapters = [...new Set(cands.map(c => c.hs_code.slice(0, 2)))];\nconst headings = [...new Set(cands.map(c => c.hs_code.slice(0, 4)))];\nconst lookup_codes = [...chapters, ...headings, ...cands.map(c => c.hs_code)].join('|');\nreturn [{ json: { ...p, retrieval_method: r.retrieval_method || 'e5_jinchin_ft',\n  candidates: cands, candidate_count: cands.length, in_scope, lookup_codes } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1888,
+        -352
+      ],
+      "id": "7054c2d8-d80a-49c3-97ad-930a0d0f0b7b",
+      "name": "Scope Check"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "cc75f26d-a48d-4c0a-8cb8-b34cd6e46a24",
+              "leftValue": "={{ $json.in_scope }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "635e61db-1477-40d7-a7c3-183817cc6c01",
+              "leftValue": "={{ $json.candidate_count }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2144,
+        -144
+      ],
+      "id": "d8db9984-8dfa-4c8a-94b2-29d9e6bc92ad",
+      "name": "In Scope?"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT hs_code, level, description_en, hierarchical_description,\n       section_notes, chapter_notes, subheading_notes\nFROM hs_codes\nWHERE hs_code = ANY(string_to_array($1, '|'))\nORDER BY hs_code;",
+        "options": {
+          "queryReplacement": "={{ $json.lookup_codes }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        2368,
+        -272
+      ],
+      "id": "4ff78b4c-4773-4f51-91a6-69fdd46de2c8",
+      "name": "Fetch Tariff Notes",
+      "alwaysOutputData": true,
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Scope Check').first().json;\nconst rows = $input.all().map(i => i.json).filter(r => r.hs_code);\nconst by = Object.fromEntries(rows.map(r => [r.hs_code, r]));\nconst chapters = [...new Set(p.candidates.map(c => c.hs_code.slice(0, 2)))];\nconst notes = chapters.map(ch => {\n  const r = by[ch];\n  if (!r) return `Chapter ${ch}: (no notes in database)`;\n  return `Chapter ${ch}: ${r.description_en}\\nSection notes: ${r.section_notes || '-'}\\nChapter notes: ${r.chapter_notes || '-'}`;\n}).join('\\n\\n');\nconst list = p.candidates.map(c => {\n  const r = by[c.hs_code];\n  const sub = r && r.subheading_notes ? ` | Subheading notes: ${r.subheading_notes}` : '';\n  return `${c.rank}. ${c.hs_code} — ${c.hierarchical_description || c.description} (similarity ${Number(c.similarity_score ?? 0).toFixed(2)})${sub}`;\n}).join('\\n');\nconst product = [\n  `Product name: ${p.product_name || '-'}`,\n  `Original description (${p.detected_language}): ${p.description || '-'}`,\n  `English description: ${p.description_en || '-'}`,\n  `Material: ${p.material || 'not provided'}`,\n  `Composition: ${p.composition || 'not provided'}`,\n  `Intended use: ${p.intended_use || 'not provided'}`,\n  `Technical specs: ${p.technical_specs || 'not provided'}`\n].join('\\n');\nconst agent_input = `## PRODUCT\\n${product}\\n\\n## CANDIDATES (choose only from these)\\n${list}\\n\\n## SECTION AND CHAPTER NOTES\\n${notes}`;\nconst known_codes = rows.filter(r => Number(r.level) === 6).map(r => r.hs_code);\nreturn [{ json: { ...p, agent_input, known_codes } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2592,
+        -272
+      ],
+      "id": "a9680562-416d-47a4-ad15-fc3f000c4b96",
+      "name": "Build Agent Input"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.agent_input }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a customs classification assistant for a Mongolian customs brokerage. You recommend a 6-digit HS 2022 code for ONE product. A licensed customs broker makes the final decision; never say that a classification is legally approved.\n\nINPUT\nYou receive: the product; a numbered list of candidate codes found by a search model, each with its chapter > heading > subheading path; and Section/Chapter notes from the official tariff database.\n\nHARD RULES\n1. Choose ONLY from the candidate list. Never output a code that is not in the list. Never invent codes, notes, rules or product facts.\n2. Similarity scores are hints, not decisions. Decide by the tariff texts, the notes and the GIR.\n3. Use only the notes given in the input. If a note you would need is not given, say so instead of quoting from memory.\n4. If none of the candidates fits the product, set recommended_hs_code to an empty string \"\" and confidence_level to LOW, and explain in Mongolian that the correct code is probably not among the candidates.\n5. If information needed to decide is missing (for example knitted or woven, material, composition %, function), do not guess: set recommended_hs_code to an empty string \"\", list the missing facts in missing_information, give at most 2 alternative_candidates, and write short questions in Mongolian in clarification_questions.\n\nPROCEDURE\nStep 1 - Understand the product: what it is, material and composition, function or use, state (raw, semi-finished, finished), form (complete article, part, accessory, set, mixture). Ignore brand names and marketing words.\nStep 2 - Chapter: group the candidates by chapter; drop chapters whose notes exclude this product.\nStep 3 - Heading (4 digits): apply the GIR in order, only as far as needed:\n  GIR 1: terms of the headings and the Section/Chapter notes. Stop if one heading clearly fits.\n  GIR 2(a): incomplete, unassembled or disassembled articles that have the essential character of the complete article.\n  GIR 2(b): mixtures and composite goods of a material; continue to GIR 3 if more than one heading applies.\n  GIR 3(a): the most specific description. GIR 3(b): essential character. GIR 3(c): last in numerical order.\n  GIR 4: goods most akin. GIR 5: cases and packing.\n  For parts and accessories, check the Section notes (for example Section XVI Note 2, Section XVII Note 3) when they are given.\nStep 4 - Subheading (6 digits): GIR 6, compare only subheadings at the same level within the chosen heading. Choose an \"Other\" subheading only after ruling out the specific ones.\nStep 5 - Alternatives: give up to 2 other candidates from the list and why each was rejected (in Mongolian).\n\nCONFIDENCE\nHIGH: GIR 1 settles it, a specific subheading fits, nothing essential is missing.\nMEDIUM: the heading is certain, but the subheading depends on a reasonable assumption.\nLOW: GIR 3(b), 3(c) or 4 was needed, the candidates point to conflicting chapters, or essential information is missing.\n\nOUTPUT\n- classification_reasoning: in Mongolian, at most 6 sentences: chapter, heading, subheading, the GIR used, and why the main alternative was rejected.\n- applied_gir_rules: for example [\"GIR 1\", \"GIR 6\"].\n- relevant_notes: only references to notes given in the input, for example \"Chapter 61, Note 1\".\n- Return only the JSON object required by the output format."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        2816,
+        -272
+      ],
+      "id": "4b4edbe7-3821-4195-8651-98b35f61b896",
+      "name": "HS Classifier Agent",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "options": {
+          "temperature": 0
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        2832,
+        -32
+      ],
+      "id": "4d2696dc-9bca-48a1-9fc2-48be7c3e26f0",
+      "name": "Google Gemini Chat Model1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "9OlOkCmQ84q7cGBV",
+          "name": "Gemini – free"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"recommended_hs_code\": { \"type\": \"string\", \"description\": \"6 digits from the candidate list, or an empty string if no code can be recommended\" },\n    \"hs_description\": { \"type\": \"string\" },\n    \"alternative_candidates\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"hs_code\": { \"type\": \"string\" },\n          \"description\": { \"type\": \"string\" },\n          \"reason_rejected\": { \"type\": \"string\" }\n        },\n        \"required\": [\"hs_code\", \"reason_rejected\"]\n      }\n    },\n    \"classification_reasoning\": { \"type\": \"string\" },\n    \"applied_gir_rules\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n    \"relevant_notes\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n    \"missing_information\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n    \"clarification_questions\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n    \"confidence_level\": { \"type\": \"string\", \"enum\": [\"HIGH\", \"MEDIUM\", \"LOW\"] }\n  },\n  \"required\": [\"recommended_hs_code\", \"alternative_candidates\", \"classification_reasoning\", \"applied_gir_rules\", \"missing_information\", \"clarification_questions\", \"confidence_level\"]\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        2960,
+        -32
+      ],
+      "id": "e6f93d90-447c-42ff-9c96-8de285e87792",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Build Agent Input').first().json;\nconst out = $input.first().json.output || {};\nconst clean = c => (c ? String(c).replace(/\\D/g, '').slice(0, 6) : null);\nconst candCodes = p.candidates.map(c => c.hs_code);\nconst rec = clean(out.recommended_hs_code);\nconst alts = (out.alternative_candidates || []).slice(0, 2)\n  .map(a => ({ ...a, hs_code: clean(a.hs_code) }));\nconst notes = [];\nlet verified = true;\nif (rec && !candCodes.includes(rec)) {\n  verified = false;\n  notes.push('Шалгалт: агент хайлтын жагсаалтаас гадуурх код сонгосон.');\n}\nif (rec && p.known_codes.length > 0 && !p.known_codes.includes(rec)) {\n  verified = false;\n  notes.push('Шалгалт: код HS 2022 хүснэгтэд олдсонгүй.');\n}\nconst conf = ['HIGH', 'MEDIUM', 'LOW'].includes(out.confidence_level) ? out.confidence_level : 'LOW';\nconst missing = out.missing_information || [];\nlet status = 'CLASSIFIED';\nif (missing.length > 0 && !rec) status = 'ADDITIONAL_INFORMATION_REQUIRED';\nelse if (!rec || !verified || conf !== 'HIGH') status = 'HUMAN_REVIEW_REQUIRED';\nconst est = s => Math.ceil(String(s || '').length / 4);\nreturn [{ json: {\n  invoice_id: p.invoice_id || null,\n  product_id: p.product_id || null,\n  is_eval: !!p.is_eval,\n  eval_item_id: p.eval_item_id || null,\n  product_name: p.product_name || null,\n  description: p.description || p.product_name || '',\n  description_en: p.description_en || null,\n  detected_language: p.detected_language || null,\n  recommended_hs_code: rec,\n  hs_description: out.hs_description || null,\n  alternative_candidates: alts,\n  retrieved_candidates: p.candidates,\n  retrieval_method: p.retrieval_method,\n  classification_reasoning: [out.classification_reasoning, ...notes].filter(Boolean).join('\\n'),\n  applied_gir_rules: out.applied_gir_rules || [],\n  relevant_notes: out.relevant_notes || [],\n  missing_information: missing,\n  clarification_questions: out.clarification_questions || [],\n  confidence_level: conf,\n  status,\n  review_required: status !== 'CLASSIFIED',\n  error_message: null,\n  model_name: p.LLM_MODEL,\n  est_input_tokens: est(p.agent_input) + 1200,\n  est_output_tokens: est(JSON.stringify(out)),\n  processing_time_ms: Date.now() - p.started_at\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3168,
+        -320
+      ],
+      "id": "458997ef-f428-4db2-9dc4-34a8993acbbc",
+      "name": "Verify & Decide"
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Prepare Product').first().json;\nconst j = $input.first().json;\nlet status, msg;\nif (j.in_scope === false) {\n  status = 'OUT_OF_SCOPE';\n  msg = 'Энэ бараа одоогийн MVP-ийн хамрах бүлгүүдэд хамаарахгүй байж магадгүй. Зуучлагч гараар ангилна уу.';\n} else if (j.candidate_count === 0) {\n  status = 'FAILED';\n  msg = 'Хайлтын API нэр дэвшигч код буцаасангүй.';\n} else {\n  status = 'FAILED';\n  msg = 'Алдаа: ' + (j.error?.message || JSON.stringify(j.error || j).slice(0, 300));\n}\nreturn [{ json: {\n  invoice_id: p.invoice_id || null,\n  product_id: p.product_id || null,\n  is_eval: !!p.is_eval,\n  eval_item_id: p.eval_item_id || null,\n  product_name: p.product_name || null,\n  recommended_hs_code: null,\n  hs_description: null,\n  alternative_candidates: [],\n  retrieved_candidates: j.candidates || [],\n  retrieval_method: j.retrieval_method || null,\n  classification_reasoning: msg,\n  applied_gir_rules: [],\n  relevant_notes: [],\n  missing_information: [],\n  clarification_questions: [],\n  confidence_level: 'LOW',\n  status,\n  review_required: true,\n  error_message: status === 'FAILED' ? msg : null,\n  model_name: p.LLM_MODEL,\n  est_input_tokens: 0,\n  est_output_tokens: 0,\n  processing_time_ms: Date.now() - p.started_at\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3168,
+        -48
+      ],
+      "id": "11941b9f-59dc-4587-bafe-9f1d44413634",
+      "name": "Mark Not Classified"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "e7084a40-43cf-4068-9bdc-a999568c62d1",
+              "leftValue": "={{ $json.is_eval }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        3392,
+        -144
+      ],
+      "id": "9cd699bb-25ff-43d4-beed-ffa0d6e2dca9",
+      "name": "Is Eval?"
+    },
+    {
+      "parameters": {
+        "jsCode": "let r;\ntry { r = $('Verify & Decide').first().json; }\ncatch (e) { r = $('Mark Not Classified').first().json; }\nlet classification_id = null;\ntry { classification_id = $('Save Agent Log').first().json.id; } catch (e) {}\nreturn [{ json: { ...r, classification_id } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4288,
+        -592
+      ],
+      "id": "5e9763bf-ccc4-45c9-93b3-b0f27f96f8df",
+      "name": "Return Result"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.HS_API_URL }}/search",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"items\": [ {{ JSON.stringify($json.description_en || $json.description) }} ],\n  \"k\": {{ $json.TOP_K }}\n}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1696,
+        -144
+      ],
+      "id": "ff725c2a-6357-409d-bfb7-00273daa10ee",
+      "name": "Retrieve HS Candidates",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "ae7641fb-cb26-47e6-8898-501336c58b63",
+              "leftValue": "={{ Array.isArray($json.candidates) && $json.candidates.length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1472,
+        -144
+      ],
+      "id": "5f5c9f79-d934-4fba-b9fa-d14e01d828fd",
+      "name": "Has Candidates?"
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        3616,
+        16
+      ],
+      "id": "b8dca453-49ab-438c-b454-39b2c9ebcbff",
+      "name": "Save Agent Log",
+      "disabled": true,
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "pinData": {
+    "Start": [
+      {
+        "json": {
+          "product_name": "Men's T-shirt",
+          "description": "100% cotton, knitted, short sleeves",
+          "is_eval": true,
+          "eval_item_id": "test-5",
+          "candidates": [
+            {
+              "hs6": "610910",
+              "text": "Apparel and clothing accessories; knitted or crocheted > T-shirts, singlets and other vests; knitted or crocheted > T-shirts, singlets and other vests; of cotton, knitted or crocheted"
+            },
+            {
+              "hs6": "610510",
+              "text": "Apparel and clothing accessories; knitted or crocheted > Shirts; men's or boys', knitted or crocheted > Shirts; men's or boys', of cotton, knitted or crocheted"
+            },
+            {
+              "hs6": "620520",
+              "text": "Apparel and clothing accessories; not knitted or crocheted > Shirts; men's or boys' (not knitted or crocheted) > Shirts; men's or boys', of cotton (not knitted or crocheted)"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Detect Language",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Language": {
+      "main": [
+        [
+          {
+            "node": "Is English?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is English?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Product",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Translate to English",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Translate to English",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Translate to English": {
+      "main": [
+        [
+          {
+            "node": "Prepare Product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Product": {
+      "main": [
+        [
+          {
+            "node": "Has Candidates?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scope Check": {
+      "main": [
+        [
+          {
+            "node": "In Scope?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "In Scope?": {
+      "main": [
+        [
+          {
+            "node": "Fetch Tariff Notes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Not Classified",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Tariff Notes": {
+      "main": [
+        [
+          {
+            "node": "Build Agent Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Agent Input": {
+      "main": [
+        [
+          {
+            "node": "HS Classifier Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "HS Classifier Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "HS Classifier Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HS Classifier Agent": {
+      "main": [
+        [
+          {
+            "node": "Verify & Decide",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Not Classified",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify & Decide": {
+      "main": [
+        [
+          {
+            "node": "Is Eval?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Not Classified": {
+      "main": [
+        [
+          {
+            "node": "Is Eval?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Eval?": {
+      "main": [
+        [
+          {
+            "node": "Return Result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save Agent Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retrieve HS Candidates": {
+      "main": [
+        [
+          {
+            "node": "Scope Check",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Not Classified",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Candidates?": {
+      "main": [
+        [
+          {
+            "node": "Scope Check",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Retrieve HS Candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Agent Log": {
+      "main": [
+        [
+          {
+            "node": "Is Eval?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "297eae67-b8b7-4148-87ad-852d6b74dff4",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "58dbcc5dbcc0ac1ddc4b207a8a0026f29230157d1436b4a4c6ba5667e9c33a58"
+  },
+  "nodeGroups": [],
+  "id": "rMQSg90FwDu7pU0j",
+  "tags": []
+}

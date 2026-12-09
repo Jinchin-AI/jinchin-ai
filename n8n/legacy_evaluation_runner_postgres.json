@@ -1,0 +1,315 @@
+{
+  "name": "HS – Evaluation Runner",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "f2376834-4110-4fea-9e1f-b53138e113cc",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3000eee1-2d17-452f-b9a0-9b4b1764d1b0",
+              "name": "test_set",
+              "value": "hscodecomp",
+              "type": "string"
+            },
+            {
+              "id": "c8d9615d-3cbc-4db5-b5b4-9b9ab39435ba",
+              "name": "limit",
+              "value": "10",
+              "type": "number"
+            },
+            {
+              "id": "46ba458d-cc38-4f8a-a9a0-ed559deb1b61",
+              "name": "run_id",
+              "value": "={{ $now.toFormat('yyyyMMdd-HHmm') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        0
+      ],
+      "id": "683d3b07-cb3b-4eb2-bc30-e56c1d0b3d74",
+      "name": "Eval Config"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM eval_items WHERE test_set = $1 ORDER BY item_id LIMIT $2;",
+        "options": {
+          "queryReplacement": "={{ $json.test_set }},{{ $json.limit }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        448,
+        0
+      ],
+      "id": "b43a4eaa-a6bf-44ed-8917-c28d383f6c78",
+      "name": "Load Eval Items"
+    },
+    {
+      "parameters": {
+        "batchSize": 5,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        672,
+        0
+      ],
+      "id": "b8501518-819c-4edb-aad7-d0d75c278657",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(({ json: it }) => ({ json: {\n  product_name: null,\n  description: it.description,\n  is_eval: true,\n  eval_item_id: it.item_id,\n  invoice_id: null,\n  product_id: null\n} }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        96
+      ],
+      "id": "876f9005-753e-48b3-bc94-441d7464b1a1",
+      "name": "To Product"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "rMQSg90FwDu7pU0j",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/rMQSg90FwDu7pU0j",
+          "cachedResultName": "HS – Classify One Product"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1120,
+        96
+      ],
+      "id": "e971a0f9-91fb-429a-bb27-304fde82483b",
+      "name": "Classify (WF1)"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = Object.fromEntries($('Load Eval Items').all().map(i => [i.json.item_id, i.json]));\nconst run_id = $('Eval Config').first().json.run_id;\nreturn $input.all().map(({ json: r }) => {\n  const it = items[r.eval_item_id] || {};\n  const truth = String(it.true_hs_code || '').replace(/\\D/g, '').slice(0, 6);\n  const retrieval = (r.retrieved_candidates || []).map(c => c.hs_code);\n  const agent = [r.recommended_hs_code, ...(r.alternative_candidates || []).map(a => a.hs_code)].filter(Boolean);\n  const idx = retrieval.indexOf(truth);\n  return { json: {\n    run_id,\n    item_id: r.eval_item_id,\n    test_set: it.test_set,\n    true_hs_code: truth,\n    retrieval_top3: JSON.stringify(retrieval.slice(0, 3)),\n    agent_top3: JSON.stringify(agent.slice(0, 3)),\n    correct_code_rank: idx >= 0 ? idx + 1 : null,\n    status: r.status,\n    processing_time_ms: r.processing_time_ms,\n    est_tokens: (r.est_input_tokens || 0) + (r.est_output_tokens || 0)\n  } };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        96
+      ],
+      "id": "cd49e1c1-f480-4284-9f8c-c22298941e26",
+      "name": "Score"
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1568,
+        96
+      ],
+      "id": "9d61eb9c-1097-4e17-b80d-99ff7eaca375",
+      "name": "Save Eval Result"
+    },
+    {
+      "parameters": {
+        "amount": 30
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.2,
+      "position": [
+        1792,
+        96
+      ],
+      "id": "e24a3067-1a50-4440-add1-b0a624b30cab",
+      "name": "Wait",
+      "webhookId": "22dd0602-2198-41f2-86b9-0afac7943539"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH r AS (\n  SELECT *, agent_top3->>0 AS a1, retrieval_top3->>0 AS r1\n  FROM eval_results WHERE run_id = $1\n)\nSELECT\n  COUNT(*) AS items,\n  ROUND(AVG((LEFT(r1, 2) = LEFT(true_hs_code, 2))::int) * 100, 1) AS retrieval_top1_2d,\n  ROUND(AVG((LEFT(r1, 4) = LEFT(true_hs_code, 4))::int) * 100, 1) AS retrieval_top1_4d,\n  ROUND(AVG((r1 = true_hs_code)::int) * 100, 1) AS retrieval_top1_6d,\n  ROUND(AVG(jsonb_exists(retrieval_top3, true_hs_code)::int) * 100, 1) AS retrieval_top3_6d,\n  ROUND(AVG((COALESCE(LEFT(a1, 2), '') = LEFT(true_hs_code, 2))::int) * 100, 1) AS agent_top1_2d,\n  ROUND(AVG((COALESCE(LEFT(a1, 4), '') = LEFT(true_hs_code, 4))::int) * 100, 1) AS agent_top1_4d,\n  ROUND(AVG((COALESCE(a1, '') = true_hs_code)::int) * 100, 1) AS agent_top1_6d,\n  ROUND(AVG(jsonb_exists(agent_top3, true_hs_code)::int) * 100, 1) AS agent_top3_6d,\n  ROUND(AVG((correct_code_rank IS NOT NULL)::int) * 100, 1) AS recall_at_15,\n  ROUND(AVG((status <> 'CLASSIFIED')::int) * 100, 1) AS pct_to_human,\n  ROUND(AVG(CASE WHEN status = 'CLASSIFIED' THEN (a1 = true_hs_code)::int END) * 100, 1) AS acc_when_auto,\n  ROUND(AVG(processing_time_ms) / 1000.0, 1) AS avg_seconds,\n  ROUND(3600000.0 / NULLIF(AVG(processing_time_ms), 0)) AS items_per_hour,\n  ROUND(AVG(est_tokens)) AS avg_est_tokens\nFROM r;",
+        "options": {
+          "queryReplacement": "={{ $('Eval Config').first().json.run_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        896,
+        -96
+      ],
+      "id": "2a45a605-6f7b-4e61-a62b-90358113e9d1",
+      "name": "Summary",
+      "executeOnce": true
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Eval Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eval Config": {
+      "main": [
+        [
+          {
+            "node": "Load Eval Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Eval Items": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "To Product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "To Product": {
+      "main": [
+        [
+          {
+            "node": "Classify (WF1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify (WF1)": {
+      "main": [
+        [
+          {
+            "node": "Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score": {
+      "main": [
+        [
+          {
+            "node": "Save Eval Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Eval Result": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "f0836be9-1c96-4526-92cb-5e9b89963f57",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "58dbcc5dbcc0ac1ddc4b207a8a0026f29230157d1436b4a4c6ba5667e9c33a58"
+  },
+  "nodeGroups": [],
+  "id": "YXejkyHwVZRuq1cG",
+  "tags": []
+}

@@ -1,0 +1,571 @@
+{
+  "name": "HS – Classify API",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "hs/classify",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "d6d1ab07-bd4c-492e-b366-ecc4368c94af",
+      "name": "Webhook",
+      "webhookId": "31944aa5-1dc7-4eb5-8cf4-c406ddccc1a9",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SnkTWB8IV3P537Bh",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || {};\nconst err = m => [{ json: { valid: false, mode: 'invalid', error: m } }];\nif (!['classify', 'resubmit'].includes(body.mode)) {\n  return err('mode нь \"classify\" эсвэл \"resubmit\" байх ёстой.');\n}\nif (body.mode === 'classify') {\n  const ps = Array.isArray(body.products) ? body.products : [];\n  if (ps.length === 0) return err('products жагсаалт хоосон байна.');\n  if (ps.length > 10) return err('Нэг удаад 10 хүртэл бараа илгээнэ үү.');\n  const bad = ps.findIndex(p => !String(p.product_name || '').trim() && !String(p.description || '').trim());\n  if (bad >= 0) return err(`${bad + 1}-р бараанд нэр эсвэл тайлбар алга байна.`);\n  return [{ json: { valid: true, mode: 'classify', invoice_ref: body.invoice_ref || null, products: ps } }];\n}\nif (!body.invoice_id || !body.product_id || typeof body.additional_info !== 'object') {\n  return err('resubmit-д invoice_id, product_id, additional_info шаардлагатай.');\n}\nreturn [{ json: { valid: true, mode: 'resubmit', invoice_id: body.invoice_id,\n  product_id: body.product_id, additional_info: body.additional_info } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "4e947883-2d38-4e8a-a21d-f5017e79238a",
+      "name": "Validate Request"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.mode }}",
+                    "rightValue": "classify",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "f5a975b3-1d8b-40eb-8100-4d330bb155ef"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "classify"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "00a5ad11-9678-49fb-ae91-0d9a3ed2eeab",
+                    "leftValue": "={{ $json.mode }}",
+                    "rightValue": "resubmit",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "resubmit"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        448,
+        0
+      ],
+      "id": "7f3ba0fa-e503-4c6a-a8c5-54dc6e45195e",
+      "name": "Switch Mode"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"success\": false,\n  \"error\": \"{{ $json.error }}\"\n}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        688,
+        480
+      ],
+      "id": "1fa1ee13-42bf-4a2f-8205-357f3314aca4",
+      "name": "Respond Bad Request"
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        704,
+        -432
+      ],
+      "id": "28f7a7b2-81a9-4b39-b786-606f6545c8e9",
+      "name": "Create Invoice"
+    },
+    {
+      "parameters": {
+        "jsCode": "const invoice_id = $input.first().json.invoice_id;\nconst ps = $('Validate Request').first().json.products;\nreturn ps.map((p, i) => ({ json: {\n  invoice_id,\n  line_number: i + 1,\n  product_name: p.product_name || null,\n  description: p.description || null,\n  material: p.material || null,\n  composition: p.composition || null,\n  intended_use: p.intended_use || null,\n  technical_specs: p.technical_specs || null,\n  country_of_origin: p.country_of_origin || null,\n  quantity: p.quantity ?? null,\n  unit: p.unit || null,\n  unit_price: p.unit_price ?? null,\n  currency: p.currency || null,\n  source_document: 'manual_entry',\n  source_reference: `line ${i + 1}`\n} }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        944,
+        -432
+      ],
+      "id": "aa42383c-99c4-42ca-a08a-61da7bc002e6",
+      "name": "Split Products"
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1152,
+        -432
+      ],
+      "id": "23dce6b0-2fbb-4fae-b9e3-91a1667d1e5f",
+      "name": "Save Products"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "rMQSg90FwDu7pU0j",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/rMQSg90FwDu7pU0j",
+          "cachedResultName": "HS – Classify One Product"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1376,
+        -432
+      ],
+      "id": "ff56c6f8-4146-4ddd-ae32-9e3b0826d17e",
+      "name": "Classify Each Product"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE invoices SET status = 'DONE' WHERE invoice_id::text = $1;",
+        "options": {
+          "queryReplacement": "={{ $json.invoice_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1792,
+        -432
+      ],
+      "id": "082c028a-6de4-4474-bd17-5d6c487cfdf0",
+      "name": "Mark Invoice Done"
+    },
+    {
+      "parameters": {
+        "jsCode": "const rs = $input.all().map(i => i.json);\nconst n = s => rs.filter(r => r.status === s).length;\nreturn [{ json: {\n  success: true,\n  invoice_id: rs[0]?.invoice_id || null,\n  total_products: rs.length,\n  classified_products: n('CLASSIFIED'),\n  products_requiring_information: n('ADDITIONAL_INFORMATION_REQUIRED'),\n  products_requiring_review: n('HUMAN_REVIEW_REQUIRED') + n('OUT_OF_SCOPE'),\n  failed_products: n('FAILED'),\n  results: rs.map(r => ({\n    product_id: r.product_id,\n    product_name: r.product_name,\n    recommended_hs_code: r.recommended_hs_code,\n    hs_description: r.hs_description,\n    alternative_candidates: r.alternative_candidates,\n    classification_reasoning: r.classification_reasoning,\n    confidence_level: r.confidence_level,\n    status: r.status,\n    missing_information: r.missing_information,\n    clarification_questions: r.clarification_questions\n  })),\n  disclaimer: 'AI-ийн саналыг тусгай зөвшөөрөлтэй гаалийн зуучлагч баталгаажуулна.'\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1584,
+        -432
+      ],
+      "id": "803e8e0d-a521-4819-b6c1-7255208a3309",
+      "name": "Build Response"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($('Build Response').first().json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2000,
+        -432
+      ],
+      "id": "e151e1a2-d997-4c0c-bd37-7af22e604823",
+      "name": "Respond Success"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM products\nWHERE product_id::text = $1 AND invoice_id::text = $2;\n",
+        "options": {
+          "queryReplacement": "={{ $json.product_id }},{{ $json.invoice_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        672,
+        16
+      ],
+      "id": "a7f4e3e5-7b3d-4e0c-855d-140436b5c89a",
+      "name": "Load Product",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "f47e2aff-c770-4a31-93b1-6fc813977cc6",
+              "leftValue": "={{ $json.product_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        896,
+        16
+      ],
+      "id": "5843e2aa-35df-4761-925d-7eeb3eec24c7",
+      "name": "Product Found?"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: false, error: 'Бараа олдсонгүй. invoice_id, product_id-г шалгана уу.' }) }}",
+        "options": {
+          "responseCode": 404
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1152,
+        224
+      ],
+      "id": "36f0f240-1c3a-44a0-87dd-a6e8d48b8988",
+      "name": "Respond Not Found"
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $input.first().json;\nconst add = $('Validate Request').first().json.additional_info || {};\nconst upd = { ...p };\nfor (const k of ['material', 'composition', 'intended_use', 'country_of_origin']) {\n  if (add[k]) upd[k] = String(add[k]);\n}\nif (add.note) {\n  upd.technical_specs = [p.technical_specs, `Нэмэлт: ${add.note}`].filter(Boolean).join('; ');\n}\nreturn [{ json: upd }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1152,
+        -160
+      ],
+      "id": "a72e97af-2a6c-4a50-ba0b-c1efc5b42c85",
+      "name": "Merge Additional Info"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1312,
+        -160
+      ],
+      "id": "30d8931f-685a-4528-b084-df4f78ba8122",
+      "name": "Update Product"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: $('Merge Additional Info').first().json }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1488,
+        -160
+      ],
+      "id": "9a583133-3f4b-4929-b7b5-1294cc0d6e3a",
+      "name": "Use Merged Product"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Request": {
+      "main": [
+        [
+          {
+            "node": "Switch Mode",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch Mode": {
+      "main": [
+        [
+          {
+            "node": "Create Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Load Product",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Bad Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Invoice": {
+      "main": [
+        [
+          {
+            "node": "Split Products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Products": {
+      "main": [
+        [
+          {
+            "node": "Save Products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Products": {
+      "main": [
+        [
+          {
+            "node": "Classify Each Product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Each Product": {
+      "main": [
+        [
+          {
+            "node": "Build Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Response": {
+      "main": [
+        [
+          {
+            "node": "Mark Invoice Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Invoice Done": {
+      "main": [
+        [
+          {
+            "node": "Respond Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Product": {
+      "main": [
+        [
+          {
+            "node": "Product Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Product Found?": {
+      "main": [
+        [
+          {
+            "node": "Merge Additional Info",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Not Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Additional Info": {
+      "main": [
+        [
+          {
+            "node": "Update Product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Product": {
+      "main": [
+        [
+          {
+            "node": "Use Merged Product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use Merged Product": {
+      "main": [
+        [
+          {
+            "node": "Classify Each Product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "38515de7-e12f-477d-92c4-12781181006d",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "58dbcc5dbcc0ac1ddc4b207a8a0026f29230157d1436b4a4c6ba5667e9c33a58"
+  },
+  "nodeGroups": [],
+  "id": "USbppSwlxZAu6wVw",
+  "tags": []
+}
