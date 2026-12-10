@@ -1,14 +1,16 @@
 {
-  "method": "e5 fine-tuned v2 (dual EN+MN)",
+  "method": "e5 fine-tuned v3 (LLM MN + dual EN+MN)",
   "hybrid": false,
   "dual_index": true,
   "k": 15,
   "base_model": "intfloat/multilingual-e5-base",
-  "epochs": 3,
+  "mn_translator_train": "gemini-3.8-flash",
+  "mn_translator_test": "gemini-3.1-pro-preview",
+  "epochs": 2,
   "batch": 64,
   "lr": 2e-05,
   "max_per_code": 40,
-  "n_train_rows": 23404,
+  "n_train_rows": 23904,
   "gaali_codes": 5612,
   "gaali_chapter_notes": 94
 }

@@ -24,12 +24,12 @@ BARE_PROMPT = ("You are a customs classification expert. Give the 6-digit Harmon
 def load_sets(limit, seed):
     cross = data.load_cross()
     test = cross[cross["split"] == "test"]
-    mt = pd.read_csv(ROOT / "outputs" / "mn_test_200_mt_draft.csv", dtype=str)
+    mt = pd.read_csv(ROOT / "outputs" / "mn_test_200_llm_draft.csv", dtype=str)
     gaali = pd.read_csv(ROOT / "outputs" / "gaali_mn_test.csv", dtype=str)
     hscc = data.load_hscodecomp().sample(200, random_state=seed)
     sets = {
         "CROSS test (EN)": list(zip(test["description"], test["hs6"])),
-        "CROSS test (MN, машин орчуулга)": list(zip(mt["description_mn"], mt["hs6"])),
+        "CROSS test (MN, LLM орчуулга)": list(zip(mt["description_mn"], mt["hs6"])),
         "gaali.mn (MN, бодит)": list(zip(gaali["description"], gaali["hs6"])),
         "HSCodeComp (EN, 200)": list(zip(hscc["query"], hscc["hs6"])),
     }
@@ -43,6 +43,7 @@ def main():
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--cache", default="agent_eval", help="runs/ доторх кэш хавтас")
+    p.add_argument("--bare-cache", help="өмнөх runs/ кэшээс bare LLM үр дүнг дахин ашиглах")
     p.add_argument("--out", default="agent_results.csv")
     a = p.parse_args()
 
@@ -58,6 +59,15 @@ def main():
 
     cache_dir = ROOT / "runs" / a.cache
     cache_dir.mkdir(parents=True, exist_ok=True)
+    bare_map = {}
+    if a.bare_cache:
+        for pth in (ROOT / "runs" / a.bare_cache).glob("*.jsonl"):
+            for line in pth.read_text(encoding="utf-8").splitlines():
+                if not line.strip():
+                    continue
+                r = json.loads(line)
+                if r.get("bare"):
+                    bare_map[(r["description"], r["gold"])] = r["bare"]
     lock = threading.Lock()
 
     def bare_llm(desc):
@@ -98,7 +108,7 @@ def main():
             agent_s = time.time() - t
             r = {"description": desc, "gold": gold,
                  "retrieval": c[0]["hs6"], "in_top15": gold in {x["hs6"] for x in c},
-                 "bare": bare_llm(desc),
+                 "bare": bare_map.get((desc, gold)) or bare_llm(desc),
                  "agent": out["code"], "decided_by": out.get("decided_by"),
                  "confidence": out.get("confidence"), "needs_review": out.get("needs_review"),
                  "clarify": bool(out.get("clarifying_question")),
@@ -121,8 +131,10 @@ def main():
     df = pd.DataFrame(rows)
     acc = lambda pred, gold, n: float((pred.str[:n] == gold.str[:n]).mean() * 100)
     out = []
+    m_tag = backend_app.state["info"]["model"]
+    ret_label = "Хайлт (e5 v3)" if "v3" in m_tag else ("Хайлт (e5 v2)" if "v2" in m_tag else "Хайлт (e5)")
     for name, g in df.groupby("set", sort=False):
-        for method, col in [("Хайлт (e5 v2)", "retrieval"), ("Шууд LLM (хайлтгүй)", "bare"), ("Жинчин AI агент", "agent")]:
+        for method, col in [(ret_label, "retrieval"), ("Шууд LLM (хайлтгүй)", "bare"), ("Жинчин AI агент", "agent")]:
             row = {"Test set": name, "Method": method, "n": len(g),
                    "6 орон": round(acc(g[col], g["gold"], 6), 1),
                    "4 орон": round(acc(g[col], g["gold"], 4), 1),

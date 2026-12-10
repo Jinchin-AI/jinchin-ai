@@ -25,13 +25,22 @@ try:
 except ImportError:
     pass
 
-DEFAULT_MODEL = str(ROOT / ("e5_jinchin_ft_v2" if (ROOT / "e5_jinchin_ft_v2").exists() else "e5_jinchin_ft"))
+DEFAULT_MODEL = str(
+    next(
+        (ROOT / d for d in ("e5_jinchin_ft_v3", "e5_jinchin_ft_v2", "e5_jinchin_ft") if (ROOT / d).exists()),
+        ROOT / "e5_jinchin_ft_v3",
+    )
+)
 MODEL = os.getenv("JINCHIN_MODEL", DEFAULT_MODEL)
+_mname = Path(MODEL).name
+_emb_tag = "v3" if "v3" in _mname else ("v2" if "v2" in _mname else "")
 PASSAGES = os.getenv("JINCHIN_PASSAGES", str(ROOT / "outputs" / "hs6_passages.csv"))
 EMB = os.getenv("JINCHIN_EMB", str(ROOT / "outputs" / (
-    "e5_ft_v2_passages_en.npy" if "v2" in Path(MODEL).name else "e5_ft_passages.npy"
+    f"e5_ft_{_emb_tag}_passages_en.npy" if _emb_tag else "e5_ft_passages.npy"
 )))
-EMB_MN = os.getenv("JINCHIN_EMB_MN", str(ROOT / "outputs" / "e5_ft_v2_passages_mn.npy"))
+EMB_MN = os.getenv("JINCHIN_EMB_MN", str(ROOT / "outputs" / (
+    f"e5_ft_{_emb_tag}_passages_mn.npy" if _emb_tag else "e5_ft_v2_passages_mn.npy"
+)))
 GAALI_META = os.getenv("JINCHIN_GAALI_META", str(ROOT / "outputs" / "gaali_btkus_meta.json"))
 CHAPTER_NOTES = os.getenv("JINCHIN_CHAPTER_NOTES", str(ROOT / "outputs" / "gaali_chapter_notes.json"))
 CONFIG = ROOT / "outputs" / "search_config.json"

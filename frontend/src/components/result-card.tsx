@@ -18,6 +18,7 @@ const TOOL_LABEL: Record<string, string> = {
   translate: "Орчуулга",
   search_btkus: "БТКУС хайлт",
   gaali_notes: "gaali.mn тайлбар",
+  lookup_heading: "Зүйл шүүлт",
   re_search: "Дахин хайлт",
   gir_decide: "GIR шийдвэр",
 };
@@ -262,7 +263,7 @@ export function ResultCard({
               <ol className="flex flex-col gap-1.5 text-ink/80">
                 {result.steps.map((raw, idx) => {
                   const s = formatStep(raw);
-                  const isRetry = s.tool === "re_search";
+                  const isRetry = s.tool === "re_search" || s.tool === "lookup_heading";
                   return (
                     <li key={idx} className="flex items-start gap-2">
                       <span className="tabular mt-0.5 shrink-0 text-xs text-ink/45">{idx + 1}.</span>

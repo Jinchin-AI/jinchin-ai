@@ -57,7 +57,7 @@ class Searcher:
         out = []
         for idx, text in enumerate(texts):
             if S_mn is not None:
-                w_en = 0.65 if CYRILLIC_RE.search(text) else 0.90
+                w_en = 0.35 if CYRILLIC_RE.search(text) else 0.90
                 sims = w_en * S_en[idx] + (1.0 - w_en) * S_mn[idx]
             else:
                 sims = S_en[idx]

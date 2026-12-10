@@ -28,6 +28,7 @@ const TOOL_LABEL: Record<string, string> = {
   translate: "Орчуулга",
   search_btkus: "Хайлт",
   gaali_notes: "gaali.mn тайлбар",
+  lookup_heading: "Зүйл шүүлт",
   re_search: "Дахин хайлт",
   gir_decide: "Шийдвэр",
 };
@@ -860,7 +861,10 @@ function GoodsRow({
   const nats = natsFor(r.result, r.code);
   const askNat = r.state === "check" && nats.length > 1 && !r.nat;
   const question = r.state === "check" && !r.edited ? r.result.clarifying_question : null;
-  const retried = !!r.result.steps?.some((s) => stepOf(s).tool === "re_search");
+  const retried = !!r.result.steps?.some((s) => {
+    const t = stepOf(s).tool;
+    return t === "re_search" || t === "lookup_heading";
+  });
   const needsWork = r.state === "check";
   const options = choices(r);
   const name = codeName(r);

@@ -1,4 +1,4 @@
-"""GIR 1-6 агентын модуль: e5_jinchin_ft_v2 + gaali.mn бүлгийн тайлбар + Gemini."""
+"""GIR 1-6 агентын модуль: e5_jinchin_ft_v3 + gaali.mn бүлгийн тайлбар + Gemini."""
 import http.client
 import json
 import os
@@ -27,7 +27,10 @@ HARD RULES:
    - Set `confidence` below 0.65 (e.g., 0.45-0.60),
    - Write a short, natural Mongolian `clarifying_question` (1 crisp question a real Mongolian customs broker would ask, e.g. "Сүлжмэл цамц уу, эсвэл нэхмэл оёмол цамц уу?" — NO English words in parentheses like "(knitted)" or "(woven)"),
    - Provide 2-3 short clickable Mongolian options in `quick_replies` (e.g. ["Сүлжмэл", "Нэхмэл оёмол"]).
-4. If NONE of the candidates fits and a better English customs search query could find it (and retry is allowed), set `retry_query` to a concise 3-8 word English customs description. Otherwise leave `retry_query` empty "".
+4. If NONE of the candidates accurately matches the product (or a more specific 6-digit subheading under a heading is missing) and Retry is allowed, look up the official catalog instead of settling for a poor fit:
+   - `lookup_headings`: list of 1-2 official 4-digit HS headings (e.g. ["0814"] or ["3924", "8516"]) to fetch ALL verified 6-digit subheadings and their official gaali.mn Chapter Notes.
+   - `retry_query`: optional concise 3-8 word English customs query to search the vector index again.
+   You may set `lookup_headings`, `retry_query`, or both. If a candidate already fits accurately, leave `lookup_headings` as [] and `retry_query` as "".
 5. Write `reason` in natural, concise Mongolian (2 sentences max) using official Mongolian БТКУС terminology:
    - Use "бүлэг" (chapter), "зүйл" (4-digit heading, e.g. 85.17 зүйл), "дэд зүйл" (6-digit subheading, e.g. 8517.13 дэд зүйл).
    - NEVER use Russian/calque words like "позиц", "дэд позиц", "дугаар зүйл", or "заалтын дагуу".
@@ -42,6 +45,7 @@ Return ONLY valid JSON matching this exact schema:
   "confidence": 0.0 to 1.0 float,
   "clarifying_question": "short natural Mongolian question or empty string",
   "quick_replies": ["2-3 short Mongolian options if clarifying_question is non-empty, else []"],
+  "lookup_headings": ["optional 1-2 four-digit headings if the right code is missing, else []"],
   "retry_query": "optional English customs query if none of the candidates fit, else empty string"
 }"""
 
@@ -110,22 +114,56 @@ class GIRAgent:
         return _gemini_json(self.api_key, self.model, prompt, json_mode=False, timeout=15)
 
     def _merge_candidates(self, base_cands, extra_cands, k):
-        seen = {}
-        for c in base_cands:
-            seen[c["hs6"]] = c
-        for c in extra_cands:
-            hs6 = c["hs6"]
-            if hs6 not in seen or c["similarity"] > seen[hs6]["similarity"]:
-                seen[hs6] = c
-        merged = sorted(seen.values(), key=lambda x: x["similarity"], reverse=True)[:k]
-        for i, c in enumerate(merged, start=1):
-            c = dict(c)
-            c["rank"] = i
-            merged[i - 1] = c
-        return merged
+        # Fuse by rank (RRF) so cross-lingual cosine scale differences cannot evict native-script hits.
+        score, best = {}, {}
+        for lst in (base_cands, extra_cands):
+            for r, c in enumerate(lst, start=1):
+                hs6 = c["hs6"]
+                score[hs6] = score.get(hs6, 0.0) + 1.0 / (12 + r)
+                if hs6 not in best or c["similarity"] > best[hs6]["similarity"]:
+                    best[hs6] = c
+        order = sorted(best, key=lambda h: (score[h], best[h]["similarity"]), reverse=True)[:k]
+        return [dict(best[h], rank=i) for i, h in enumerate(order, start=1)]
 
-    def _build_prompt(self, description, query_en, candidates, allow_retry):
-        top_chapters = list(dict.fromkeys(c["hs6"][:2] for c in candidates[:6]))[:3]
+    def _lookup_headings(self, raw_headings):
+        headings, found, seen = [], [], set()
+        for raw in (raw_headings or [])[:3]:
+            h4 = re.sub(r"\D", "", str(raw or ""))[:4]
+            if len(h4) != 4 or h4 in headings or h4 not in self.by_heading:
+                continue
+            headings.append(h4)
+            for hs6, _ in self.by_heading[h4]:
+                if hs6 in seen:
+                    continue
+                info = self.searcher.info(hs6)
+                if info:
+                    seen.add(hs6)
+                    found.append(info)
+            if len(headings) >= 2:
+                break
+        return headings, found
+
+    def _combine_retry_pool(self, base_cands, heading_cands, retry_cands, max_total=45):
+        # Always keep every original base candidate + full looked-up heading(s); fill remaining slots with retry_cands.
+        merged, seen = [], set()
+        for lst in (base_cands, heading_cands):
+            for c in lst:
+                hs6 = c["hs6"]
+                if hs6 not in seen:
+                    seen.add(hs6)
+                    merged.append(c)
+        for c in retry_cands:
+            if len(merged) >= max_total:
+                break
+            hs6 = c["hs6"]
+            if hs6 not in seen:
+                seen.add(hs6)
+                merged.append(c)
+        return [dict(c, rank=i) for i, c in enumerate(merged, start=1)]
+
+    def _build_prompt(self, description, query_en, candidates, allow_retry, priority_chapters=None):
+        ch_order = list(priority_chapters or []) + [c["hs6"][:2] for c in candidates[:6]]
+        top_chapters = list(dict.fromkeys(ch for ch in ch_order if ch))[:3]
         notes_blocks = []
         for ch in top_chapters:
             note = self.notes.get(ch)
@@ -144,7 +182,8 @@ class GIRAgent:
         for c in candidates:
             mn = c.get("text_mn") or ""
             mn_part = f" | MN: {mn}" if mn else ""
-            cand_lines.append(f"{c['rank']}. {c['hs6']} (sim {c['similarity']:.2f}) — EN: {c['text']}{mn_part}")
+            sim_part = f"sim {c['similarity']:.2f}" if c.get("similarity", 0) > 0 else "catalog lookup"
+            cand_lines.append(f"{c['rank']}. {c['hs6']} ({sim_part}) — EN: {c['text']}{mn_part}")
 
         sections = [
             f"## PRODUCT\nOriginal: {description}"
@@ -214,13 +253,28 @@ class GIRAgent:
                 })
             res = self._decide(prompt)
 
-            # 3. Self-correction re-search if agent requested retry_query
+            # 3. Self-correction: verified catalog heading lookup and/or vector re-search
+            raw_headings = res.get("lookup_headings")
+            if isinstance(raw_headings, str):
+                raw_headings = [raw_headings]
+            valid_headings, heading_cands = self._lookup_headings(raw_headings)
             retry_q = str(res.get("retry_query") or "").strip()
-            if retry_q:
-                retry_cands = self.searcher.search(retry_q, k=k)
-                candidates = self._merge_candidates(candidates, retry_cands, k=k)
-                steps.append({"tool": "re_search", "summary": f"Түлхүүр үг өөрчилж дахин хайсан: {retry_q}"})
-                prompt2, _ = self._build_prompt(description, retry_q, candidates, allow_retry=False)
+            retry_cands = self.searcher.search(retry_q, k=k) if retry_q else []
+
+            if heading_cands or retry_cands:
+                if valid_headings:
+                    h_fmt = ", ".join(f"{h[:2]}.{h[2:]}" for h in valid_headings)
+                    steps.append({
+                        "tool": "lookup_heading",
+                        "summary": f"{h_fmt} зүйлийн {len(heading_cands)} албан ёсны дэд код татсан",
+                    })
+                if retry_cands:
+                    steps.append({"tool": "re_search", "summary": f"Түлхүүр үг өөрчилж дахин хайсан: {retry_q}"})
+                candidates = self._combine_retry_pool(candidates, heading_cands, retry_cands)
+                priority_chs = [h[:2] for h in valid_headings] + [c["hs6"][:2] for c in retry_cands[:3]]
+                prompt2, _ = self._build_prompt(
+                    description, retry_q or query_en, candidates, allow_retry=False, priority_chapters=priority_chs
+                )
                 res = self._decide(prompt2)
 
             # 4. Ground & verify chosen code strictly against retrieved candidates
