@@ -38,7 +38,7 @@
 
 ## Системийн архитектур
 
-![Системийн архитектур](docs/diagrams/overview.png)
+<p align="center"><img src="docs/diagrams/overview.png" alt="Системийн архитектур" width="560"></p>
 
 Нэхэмжлэх боловсруулах урсгал, агентын алхам, «Бэлэн» төлөвийн нөхцөл болон байршуулалтын дэлгэрэнгүй: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
