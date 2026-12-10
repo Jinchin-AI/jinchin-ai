@@ -14,9 +14,16 @@ export type ParsedSheet = {
   attributeColumns: number[];
   /** Attribute columns ticked by default. */
   detailColumns: number[];
+  /** Quantity, unit and country-of-origin columns, kept in the browser for the declaration sheet. */
+  qtyColumn: number | null;
+  unitColumn: number | null;
+  originColumn: number | null;
 };
 
-export type InvoiceItem = { line: string; hs: string | null };
+/** What the declaration needs from an invoice row besides the description. */
+export type LineInfo = { cell: string; qty: string | null; unit: string | null; origin: string | null };
+
+export type InvoiceItem = { line: string; hs: string | null; info: LineInfo };
 
 const DESC_HEADER_RE =
   /(тайлбар|бараа|бүтээгдэхүүн|нэр|description|desc|product|item|goods|commodity|merchandise|article|name|title)/i;
@@ -25,6 +32,9 @@ const SKIP_HEADER_RE =
 
 const HS_HEADER_RE = /(hs|h\.s\.|hs ?code|tariff|commodity code|customs code|тн ?вэд|бткус|гаалийн код|海关|编码)/i;
 const DETAIL_HEADER_RE = /(material|composition|fabric|spec|specification|model|материал|найрлага|үзүүлэлт|загвар|состав)/i;
+const QTY_HEADER_RE = /(qty|q'ty|quantity|тоо хэмжээ|^тоо$|тоо ширхэг|количество|数量)/i;
+const UNIT_HEADER_RE = /^(unit|units|uom|u\/m|нэгж|хэмжих нэгж|ед\.? ?изм\.?|单位)$/i;
+const ORIGIN_HEADER_RE = /(origin|country|гарал|улс|产地|原产)/i;
 // Never offered as extra columns: money, quantities, parties, document numbers.
 const PRIVATE_HEADER_RE =
   /(үнэ|дүн|тоо|ширхэг|жин|огноо|дугаар|price|amount|total|qty|quantity|weight|date|invoice|no\.?$|#|id|sku|unit|currency|supplier|buyer|seller|company|vendor|consignee|shipper|address|phone|email|нийлүүлэгч|худалдан|компани|хаяг|утас)/i;
@@ -204,6 +214,19 @@ export async function parseInvoiceFile(file: File): Promise<ParsedSheet> {
     if (DETAIL_HEADER_RE.test(header)) detailColumns.push(i);
   }
 
+  const findColumn = (re: RegExp, ok: (vals: string[]) => boolean) => {
+    if (!hasHeader) return null;
+    for (let i = 0; i < colCount; i++) {
+      if (i === defaultColumn || i === hsColumn) continue;
+      const vals = valuesOf(i);
+      if (re.test(headerOf(i).trim()) && vals.length > 0 && ok(vals)) return i;
+    }
+    return null;
+  };
+  const qtyColumn = findColumn(QTY_HEADER_RE, (vals) => vals.filter((v) => /\d/.test(v)).length / vals.length >= 0.6);
+  const unitColumn = findColumn(UNIT_HEADER_RE, (vals) => vals.every((v) => v.length <= 12));
+  const originColumn = findColumn(ORIGIN_HEADER_RE, (vals) => vals.every((v) => v.length <= 24));
+
   return {
     fileName: name,
     rows: padded,
@@ -211,9 +234,18 @@ export async function parseInvoiceFile(file: File): Promise<ParsedSheet> {
     defaultColumn,
     defaultSkipHeader: hasHeader,
     hsColumn,
-    attributeColumns,
+    attributeColumns: attributeColumns.filter((c) => c !== originColumn && c !== unitColumn),
     detailColumns,
+    qtyColumn,
+    unitColumn,
+    originColumn,
   };
+}
+
+/** "500 pcs" -> ["500", "pcs"] when the invoice keeps the unit inside the quantity cell. */
+function splitQty(cell: string): [string, string | null] {
+  const m = cell.match(/^([\d][\d\s.,]*)\s*([^\d\s][^\d]{0,10})$/);
+  return m ? [m[1].trim(), m[2].trim()] : [cell, null];
 }
 
 /** One entry per invoice line: description plus ticked attributes, and the supplier's 6-digit code if given. */
@@ -229,7 +261,17 @@ export function extractItems(
     if (!desc) return [];
     const extra = details.map((i) => (r[i] ?? "").trim()).filter(Boolean);
     const digits = hsColumn == null ? "" : (r[hsColumn] ?? "").replace(/\D/g, "");
-    return [{ line: extra.length ? `${desc} (${extra.join(", ")})` : desc, hs: digits.length >= 6 ? digits.slice(0, 6) : null }];
+    const cell = (i: number | null) => (i == null ? null : (r[i] ?? "").trim() || null);
+    let qty = cell(sheet.qtyColumn);
+    let unit = cell(sheet.unitColumn);
+    if (qty && !unit) [qty, unit] = splitQty(qty);
+    return [
+      {
+        line: extra.length ? `${desc} (${extra.join(", ")})` : desc,
+        hs: digits.length >= 6 ? digits.slice(0, 6) : null,
+        info: { cell: desc, qty, unit, origin: cell(sheet.originColumn) },
+      },
+    ];
   });
 }
 
