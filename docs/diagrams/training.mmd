@@ -1,0 +1,7 @@
+flowchart LR
+    C["CROSS шийдвэр<br/>12,286 + 3,000 монгол орчуулга"] --> T
+    G["gaali.mn<br/>5,612 кодын монгол текст,<br/>бодит ангиллын жишээ"] --> T
+    T["training/train_v2_gaali.py<br/>~20 мин, RTX 3090 Ti"] --> M["e5_jinchin_ft_v2"]
+    M --> E["Кодын EN ба MN embedding<br/>outputs/*.npy"]
+    M --> V[("Modal volume")]
+    E --> V

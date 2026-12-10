@@ -4,30 +4,7 @@
 
 ## Ерөнхий бүтэц
 
-```mermaid
-flowchart LR
-    U(["Зуучлагч"]) --> FE
-
-    subgraph Vercel
-        FE["Frontend<br/>Next.js 16"]
-    end
-
-    subgraph Modal ["Modal (CPU)"]
-        API["FastAPI<br/>backend/app.py"]
-        S["Хайлт<br/>e5_jinchin_ft_v2"]
-        A["GIR агент<br/>backend/agent.py"]
-        D[("gaali.mn өгөгдөл<br/>монгол текст, 8 оронтой код,<br/>бүлгийн тайлбар")]
-        API --> S
-        API --> A
-        A --> S
-        S --> D
-        A --> D
-    end
-
-    FE -- "/api/* proxy" --> API
-    FE <--> DB[("Supabase<br/>decisions хүснэгт")]
-    A -- "зөвхөн барааны тайлбар" --> LLM["Gemini 3.8 Flash<br/>Google API"]
-```
+![Ерөнхий бүтэц](diagrams/overview.png)
 
 | Хэсэг | Технологи | Хаана | Үүрэг |
 |---|---|---|---|
@@ -40,53 +17,13 @@ flowchart LR
 
 ## Нэг нэхэмжлэхийн урсгал
 
-```mermaid
-sequenceDiagram
-    actor Z as Зуучлагч
-    participant F as Хөтөч (Next.js)
-    participant DB as Supabase
-    participant B as Backend (Modal)
-    participant G as Gemini
-
-    Z->>F: Excel / CSV оруулна
-    Note over F: Файлыг хөтөч дотор уншиж тайлбар, материал,<br/>нийлүүлэгчийн кодын баганыг олно.<br/>Үнэ, нийлүүлэгчийн нэр хөтөчөөс гарахгүй.
-    par
-        F->>DB: Өмнө баталсан шийдвэрүүд
-    and
-        F->>B: POST /codes (нийлүүлэгчийн кодууд)
-    end
-    loop 6 мөр тутамд
-        F->>B: POST /classify
-        B->>B: Хайлт, топ 15 код
-        B->>G: Орчуулга (кирилл бол), GIR шийдвэр
-        G-->>B: Код, итгэл, шалтгаан, асуулт
-        B-->>F: Код, 8 оронтой код, нэр дэвшигчид
-    end
-    Note over F: Мөр бүрийг «Бэлэн» эсвэл «Шалгах» болгоно (rows.ts)
-    Z->>F: Шар мөрийг шийднэ (асуултад хариулах, код сонгох)
-    F->>DB: Шийдвэр хадгална
-    F-->>Z: Кодтой CSV
-```
+![Нэхэмжлэхийн урсгал](diagrams/invoice-flow.png)
 
 Асуултад хариулахад хөтөч тайлбар ба хариултыг нийлүүлээд `POST /classify` дахин дуудна.
 
 ## Агентын алхмууд
 
-```mermaid
-flowchart TD
-    IN["Барааны тайлбар"] --> CY{"Кирилл үү?"}
-    CY -- тийм --> TR["Gemini: англи руу орчуулж<br/>дахин хайгаад нэгтгэнэ"]
-    CY -- үгүй --> TOP
-    TR --> TOP["Хайлтын топ 15 код"]
-    TOP --> NOTES["gaali.mn бүлгийн тайлбар нэмнэ"]
-    NOTES --> DEC["Gemini: GIR 1–6 шийдвэр<br/>код, итгэл, шалтгаан, асуулт"]
-    DEC --> RQ{"Дахин хайх уу?"}
-    RQ -- тийм --> RS["Шинэ түлхүүр үгээр хайж<br/>дахин шийднэ"]
-    RQ -- үгүй --> CHK
-    RS --> CHK{"Код жагсаалтад<br/>байгаа юу?"}
-    CHK -- тийм --> OUT["Код, шалтгаан, итгэл,<br/>8 оронтой кодууд"]
-    CHK -- үгүй --> FB["Хайлтын 1-р код,<br/>итгэл 0.45 хүртэл"]
-```
+![Агентын алхмууд](diagrams/agent.png)
 
 - Агент зөвхөн хайлтын жагсаалтаас сонгоно, тиймээс байхгүй код зохиохгүй.
 - Gemini алдаа өгвөл эсвэл түлхүүр байхгүй бол хайлтын 1-р кодыг буцаана (`decided_by: "retrieval"`), мөр «Шалгах» болно.
@@ -126,17 +63,11 @@ Backend-ийг өөрийн компьютер дээр ажиллуулах: [R
 
 ## Сургалт (офлайн)
 
-```mermaid
-flowchart LR
-    C["CROSS шийдвэр<br/>12,286 + 3,000 монгол орчуулга"] --> T
-    G["gaali.mn<br/>5,612 кодын монгол текст,<br/>бодит ангиллын жишээ"] --> T
-    T["training/train_v2_gaali.py<br/>~20 мин, RTX 3090 Ti"] --> M["e5_jinchin_ft_v2"]
-    M --> E["Кодын EN ба MN embedding<br/>outputs/*.npy"]
-    M --> V[("Modal volume")]
-    E --> V
-```
+![Сургалт](diagrams/training.png)
 
 Тест ба нарийвчлал: [README](../README.md#нарийвчлал).
+
+Диаграмын эх код (Mermaid): [`diagrams/`](diagrams/).
 
 ## Кодын байршил
 

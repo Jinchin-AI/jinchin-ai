@@ -1,0 +1,22 @@
+flowchart LR
+    U(["Зуучлагч"]) --> FE
+
+    subgraph Vercel
+        FE["Frontend<br/>Next.js 16"]
+    end
+
+    subgraph Modal ["Modal (CPU)"]
+        API["FastAPI<br/>backend/app.py"]
+        S["Хайлт<br/>e5_jinchin_ft_v2"]
+        A["GIR агент<br/>backend/agent.py"]
+        D[("gaali.mn өгөгдөл<br/>монгол текст, 8 оронтой код,<br/>бүлгийн тайлбар")]
+        API --> S
+        API --> A
+        A --> S
+        S --> D
+        A --> D
+    end
+
+    FE -- "/api/* proxy" --> API
+    FE <--> DB[("Supabase<br/>decisions хүснэгт")]
+    A -- "зөвхөн барааны тайлбар" --> LLM["Gemini 3.8 Flash<br/>Google API"]

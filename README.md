@@ -38,18 +38,7 @@
 
 ## Системийн архитектур
 
-```mermaid
-flowchart LR
-    U(["Зуучлагч"]) --> FE["Frontend<br/>Next.js · Vercel"]
-    FE -- "/api/* proxy" --> API["FastAPI<br/>Modal (CPU)"]
-    FE <--> DB[("Supabase<br/>шийдвэрийн түүх")]
-    API --> S["Хайлт<br/>e5_jinchin_ft_v2"]
-    API --> A["GIR агент"]
-    A --> S
-    A -- "зөвхөн тайлбар" --> LLM["Gemini 3.8 Flash"]
-    S --> D[("gaali.mn өгөгдөл")]
-    A --> D
-```
+![Системийн архитектур](docs/diagrams/overview.png)
 
 Нэхэмжлэх боловсруулах урсгал, агентын алхам, «Бэлэн» төлөвийн нөхцөл болон байршуулалтын дэлгэрэнгүй: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

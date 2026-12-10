@@ -1,0 +1,25 @@
+sequenceDiagram
+    actor Z as Зуучлагч
+    participant F as Хөтөч (Next.js)
+    participant DB as Supabase
+    participant B as Backend (Modal)
+    participant G as Gemini
+
+    Z->>F: Excel / CSV оруулна
+    Note over F: Файлыг хөтөч дотор уншиж тайлбар, материал,<br/>нийлүүлэгчийн кодын баганыг олно.<br/>Үнэ, нийлүүлэгчийн нэр хөтөчөөс гарахгүй.
+    par
+        F->>DB: Өмнө баталсан шийдвэрүүд
+    and
+        F->>B: POST /codes (нийлүүлэгчийн кодууд)
+    end
+    loop 6 мөр тутамд
+        F->>B: POST /classify
+        B->>B: Хайлт, топ 15 код
+        B->>G: Орчуулга (кирилл бол), GIR шийдвэр
+        G-->>B: Код, итгэл, шалтгаан, асуулт
+        B-->>F: Код, 8 оронтой код, нэр дэвшигчид
+    end
+    Note over F: Мөр бүрийг «Бэлэн» эсвэл «Шалгах» болгоно (rows.ts)
+    Z->>F: Шар мөрийг шийднэ (асуултад хариулах, код сонгох)
+    F->>DB: Шийдвэр хадгална
+    F-->>Z: Кодтой CSV
