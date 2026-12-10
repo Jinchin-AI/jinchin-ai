@@ -254,9 +254,9 @@ python -m training.eval_agent        # агентын үнэлгээ (Gemini т�
 
 | Өгөгдөл, загвар | Зориулалт | Лиценз |
 |---|---|---|
-| [CROSS шийдвэрүүд](https://huggingface.co/datasets/Dayanand314Krishna/cross_rulings_hts_dataset_for_tariffs) | Сургалт, тест | Apache-2.0 |
+| [CROSS шийдвэрүүд](https://huggingface.co/datasets/Dayanand314Krishna/cross_rulings_hts_dataset_for_tariffs) | Сургалт, тест (АНУ-ын гаалийн ангиллын шийдвэр) | Apache-2.0 |
 | [HSCodeComp](https://huggingface.co/datasets/ATH-MaaS/HSCodeComp) | Тест (онлайн дэлгүүрийн бараа) | Apache-2.0 |
-| [Harmonized System 2022 жагсаалт](https://github.com/datasets/harmonized-system) | Кодын англи тайлбар | ODC-PDDL-1.0 |
-| [gaali.mn](https://www.gaali.mn/hscode/mn) | Монгол БТКУС, 8 оронтой код, бүлгийн тайлбар, бодит ангиллын өгөгдөл | Нийтэд нээлттэй (тусгай лиценз заагаагүй) |
-| [multilingual-e5-base](https://huggingface.co/intfloat/multilingual-e5-base) | Суурь embedding загвар | MIT |
-| Gemini 3.8 Flash / 3.1 Pro (Google API) | Агентын шийдвэр болон сургалт/тестийн монгол орчуулга | Google API-ийн нөхцөл |
+| [Harmonized System 2022 жагсаалт](https://github.com/datasets/harmonized-system) | Сургалт, хайлтын сан (5,613 кодын англи тайлбар) | ODC-PDDL-1.0 |
+| [gaali.mn](https://www.gaali.mn/hscode/mn) | Сургалт, тест, хайлтын сан ба агент (монгол БТКУС, 6,484 найман оронтой код, 94 бүлгийн тайлбар, бодит ангиллын жишээ) | Нийтэд нээлттэй (тусгай лиценз заагаагүй) |
+| [multilingual-e5-base](https://huggingface.co/intfloat/multilingual-e5-base) | Суурь embedding загвар (`e5_jinchin_ft_v3`) | MIT |
+| Gemini 3.8 Flash / 3.1 Pro (Google API) | Агентын шийдвэр, сургалтын (3.8 Flash) ба тестийн (3.1 Pro) монгол орчуулга | Google API-ийн нөхцөл |
