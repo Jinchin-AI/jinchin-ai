@@ -13,9 +13,11 @@ from pydantic import BaseModel, Field
 
 try:
     from .agent import GIRAgent
+    from .extract import MAX_TEXT, extract_rows
     from .jinchin_search import Searcher
 except ImportError:
     from agent import GIRAgent
+    from extract import MAX_TEXT, extract_rows
     from jinchin_search import Searcher
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -167,6 +169,24 @@ def classify(req: Items):
     else:
         rows = [{"description": d, **choose(d, c), "candidates": c} for d, c in zip(texts, res)]
     return {"ms": round((time.perf_counter() - t) * 1000), "results": rows}
+
+
+class ExtractReq(BaseModel):
+    text: str = Field(..., min_length=1, max_length=MAX_TEXT)
+
+
+@app.post("/extract")
+def extract(req: ExtractReq):
+    """Invoice line items from masked PDF/OCR text. The browser masks prices and parties first."""
+    agent = state.get("agent")
+    if not (agent and agent.enabled):
+        raise HTTPException(503, "LLM тохируулаагүй тул PDF-ээс мөр ялгах боломжгүй.")
+    t = time.perf_counter()
+    try:
+        rows = extract_rows(req.text, agent.api_key, agent.model)
+    except Exception as e:  # Gemini quota, timeout, bad JSON
+        raise HTTPException(502, f"Мөр ялгаж чадсангүй: {type(e).__name__}")
+    return {"ms": round((time.perf_counter() - t) * 1000), "rows": rows}
 
 
 @app.get("/", include_in_schema=False)

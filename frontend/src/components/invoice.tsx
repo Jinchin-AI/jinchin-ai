@@ -76,6 +76,7 @@ export function Invoice() {
   const [upload, setUpload] = useState<UploadInfo | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [reading, setReading] = useState<string | null>(null);
   const [showPaste, setShowPaste] = useState(false);
   const [hints, setHints] = useState<(string | null)[]>([]);
   const [infos, setInfos] = useState<LineInfo[]>([]);
@@ -92,8 +93,9 @@ export function Invoice() {
   async function handleFile(file: File | undefined) {
     if (!file) return;
     setUploadError(null);
+    setReading("Файлыг уншиж байна…");
     try {
-      const sheet = await parseInvoiceFile(file);
+      const sheet = await parseInvoiceFile(file, setReading);
       const info = { sheet, file, column: sheet.defaultColumn, skipHeader: sheet.defaultSkipHeader, details: sheet.detailColumns, hsColumn: sheet.hsColumn };
       if (extractItems(sheet, info.column, info.skipHeader, info.details, info.hsColumn).length === 0) {
         setUploadError("Файлаас барааны тайлбар олдсонгүй.");
@@ -102,6 +104,8 @@ export function Invoice() {
       applyUpload(info);
     } catch (e) {
       setUploadError(e instanceof Error ? e.message : "Файлыг уншиж чадсангүй.");
+    } finally {
+      setReading(null);
     }
   }
 
@@ -267,7 +271,7 @@ export function Invoice() {
             <input
               ref={fileRef}
               type="file"
-              accept=".xlsx,.csv,.tsv,.txt"
+              accept=".xlsx,.csv,.tsv,.txt,.pdf,.png,.jpg,.jpeg,.webp"
               className="sr-only"
               id="invoice-file"
               onChange={(e) => handleFile(e.target.files?.[0])}
@@ -280,7 +284,7 @@ export function Invoice() {
             ) : (
               <>
                 <UploadIcon className="size-6 text-brand" />
-                <p className="text-[16px] font-semibold">Нэхэмжлэхээ энд чирж оруулна уу (Excel, CSV)</p>
+                <p className="text-[16px] font-semibold">Нэхэмжлэхээ энд чирж оруулна уу (Excel, CSV, PDF, зураг)</p>
                 <p className="text-sm text-ink/65">
                   Үнэ болон нийлүүлэгчийн мэдээлэл гадагш илгээгдэхгүй, зөвхөн барааны нэр, тайлбарыг уншина.
                 </p>
@@ -363,6 +367,7 @@ export function Invoice() {
             </div>
           )}
 
+          {reading && <p className="text-sm text-ink/65" aria-live="polite">{reading}</p>}
           {uploadError && (
             <p role="alert" className="flex items-center gap-2 text-sm text-warn">
               <AlertIcon className="size-4" /> {uploadError}

@@ -20,6 +20,10 @@ export type ParsedSheet = {
   originColumn: number | null;
 };
 
+import { extractRows } from "./api";
+import { maskText } from "./mask";
+import { isPdfOrImage, readDocumentText, type ReadProgress } from "./pdf";
+
 /** What the declaration needs from an invoice row besides the description. */
 export type LineInfo = { cell: string; qty: string | null; unit: string | null; origin: string | null };
 
@@ -133,7 +137,7 @@ function scoreColumn(rows: string[][], colIdx: number, hasHeader: boolean): numb
   return score;
 }
 
-export async function parseInvoiceFile(file: File): Promise<ParsedSheet> {
+export async function parseInvoiceFile(file: File, onProgress?: ReadProgress): Promise<ParsedSheet> {
   const name = file.name;
   const lower = name.toLowerCase();
   let rows: string[][];
@@ -155,8 +159,18 @@ export async function parseInvoiceFile(file: File): Promise<ParsedSheet> {
       const delimiter = lower.endsWith(".tsv") ? "\t" : detectDelimiter(text);
       rows = parseDelimited(text, delimiter);
     }
+  } else if (isPdfOrImage(lower)) {
+    // PDF / scan: read and mask in the browser, then only the masked text goes to /extract.
+    const raw = await readDocumentText(file, onProgress);
+    const { text } = maskText(raw);
+    onProgress?.("Барааны мөрүүдийг ялгаж байна…");
+    const items = await extractRows(text);
+    rows = [
+      ["Барааны тайлбар", "Материал, найрлага", "HS код"],
+      ...items.map((r) => [r.description, r.material, r.hs_code]),
+    ];
   } else {
-    throw new Error("Зөвхөн .xlsx, .csv, .tsv, .txt файл дэмжинэ.");
+    throw new Error("Зөвхөн .xlsx, .csv, .tsv, .txt, .pdf, .png, .jpg файл дэмжинэ.");
   }
 
   if (rows.length === 0) {

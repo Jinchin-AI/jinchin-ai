@@ -133,6 +133,14 @@ export async function classifyChunked(
   return out;
 }
 
+export type ExtractedRow = { description: string; material: string; hs_code: string };
+
+/** Invoice line items from masked invoice text (backend /extract, Gemini). Only masked text is sent. */
+export async function extractRows(text: string): Promise<ExtractedRow[]> {
+  const data = await post<{ rows: ExtractedRow[] }>("/extract", { text });
+  return data.rows;
+}
+
 export const MAX_LINES = 1000;
 
 export async function health(): Promise<Health | null> {
