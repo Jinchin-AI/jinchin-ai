@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { codeInfo } from "@/lib/api";
 import { resolveDecision, type Decision } from "@/lib/decisions";
 import { formatCode, leafText } from "@/lib/hs";
 import { AlertIcon, CheckIcon } from "./icons";
@@ -13,6 +14,37 @@ const pill =
 export function Queue() {
   const { state, reload, setRows } = useDecisions("review");
   const [resolved, setResolved] = useState(0);
+  const [mnByCode, setMnByCode] = useState<Record<string, string>>({});
+
+  // Backfill official Mongolian names for older saved rows whose candidates lacked text_mn.
+  useEffect(() => {
+    if (state.status !== "done") return;
+    const missing = new Set<string>();
+    for (const d of state.rows) {
+      if (!d.candidates.some((c) => c.hs6 === d.chosen_code && c.text_mn)) missing.add(d.chosen_code);
+      for (const c of d.candidates) {
+        if (!c.text_mn) missing.add(c.hs6);
+      }
+    }
+    const list = [...missing];
+    if (list.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      const next: Record<string, string> = {};
+      for (let i = 0; i < list.length; i += 200) {
+        const res = await codeInfo(list.slice(i, i + 200)).catch(() => []);
+        for (const c of res) {
+          if (c.text_mn) next[c.hs6] = c.text_mn;
+        }
+      }
+      if (!cancelled && Object.keys(next).length > 0) {
+        setMnByCode((prev) => ({ ...prev, ...next }));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [state]);
 
   return (
     <div className="flex w-full max-w-[880px] flex-col gap-5">
@@ -67,6 +99,7 @@ export function Queue() {
             <ReviewItem
               key={d.id}
               decision={d}
+              mnByCode={mnByCode}
               onResolved={() => {
                 setRows((rows) => rows.filter((r) => r.id !== d.id));
                 setResolved((n) => n + 1);
@@ -78,7 +111,15 @@ export function Queue() {
   );
 }
 
-function ReviewItem({ decision: d, onResolved }: { decision: Decision; onResolved: () => void }) {
+function ReviewItem({
+  decision: d,
+  mnByCode,
+  onResolved,
+}: {
+  decision: Decision;
+  mnByCode: Record<string, string>;
+  onResolved: () => void;
+}) {
   const [code, setCode] = useState(d.chosen_code);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -87,7 +128,10 @@ function ReviewItem({ decision: d, onResolved }: { decision: Decision; onResolve
   const candidates = d.candidates.some((c) => c.hs6 === code)
     ? d.candidates
     : [{ rank: 0, hs6: code, text: "", similarity: 0 }, ...d.candidates];
-  const text = candidates.find((c) => c.hs6 === code)?.text ?? "";
+  const labelOf = (c: { hs6: string; text: string; text_mn?: string }) =>
+    c.text_mn || mnByCode[c.hs6] || c.text;
+  const selected = candidates.find((c) => c.hs6 === code);
+  const text = selected ? labelOf(selected) : "";
 
   async function resolve() {
     setBusy(true);
@@ -130,13 +174,16 @@ function ReviewItem({ decision: d, onResolved }: { decision: Decision; onResolve
             onChange={(e) => setCode(e.target.value)}
             className="tabular w-full min-w-0 truncate rounded-xl border border-ink/20 bg-paper px-3 py-2.5 text-[15px] font-semibold focus:border-brand focus:outline-2 focus:outline-brand/25"
           >
-            {candidates.map((c) => (
-              <option key={c.hs6} value={c.hs6}>
-                {formatCode(c.hs6)}
-                {c.text && ` — ${leafText(c.text).slice(0, 60)}`}
-                {c.hs6 === d.suggested_code ? " (AI)" : ""}
-              </option>
-            ))}
+            {candidates.map((c) => {
+              const label = labelOf(c);
+              return (
+                <option key={c.hs6} value={c.hs6}>
+                  {formatCode(c.hs6)}
+                  {label && ` — ${leafText(label).slice(0, 60)}`}
+                  {c.hs6 === d.suggested_code ? " (AI)" : ""}
+                </option>
+              );
+            })}
           </select>
           {text && <p className="line-clamp-3 text-xs text-ink/60">{text.replaceAll(" > ", " › ")}</p>}
         </div>

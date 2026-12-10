@@ -48,10 +48,11 @@ function fail(error: { message: string; code?: string } | null): never {
 
 /** Keep only what the queue needs to re-pick a code: no similarity noise beyond 3 decimals. */
 function slim(candidates: Candidate[]): Candidate[] {
-  return candidates.map(({ rank, hs6, text, similarity }) => ({
+  return candidates.map(({ rank, hs6, text, text_mn, similarity }) => ({
     rank,
     hs6,
     text,
+    ...(text_mn ? { text_mn } : {}),
     similarity: Math.round(similarity * 1000) / 1000,
   }));
 }
