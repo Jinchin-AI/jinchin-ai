@@ -1,6 +1,8 @@
 // When an invoice row is "Бэлэн" (ready) and which codes the clerk can pick when it is not.
 import type { Candidate, ClassifyResult, NatCode } from "./api";
+import { FLAG_LABEL, flagDiff, flagsOf, type Flag } from "./border";
 import type { MemoryHit } from "./memory";
+import type { LineInfo } from "./spreadsheet";
 
 export type RowState = "ready" | "check" | "senior";
 export type ReadyBy = "memory" | "similar" | "supplier" | "sure" | "clarified";
@@ -17,6 +19,10 @@ export type Row = {
   state: RowState;
   edited: boolean;
   clarified?: { answer: string; prevCode: string };
+  /** Quantity, unit and origin from the invoice row, when uploaded. */
+  line?: LineInfo | null;
+  /** Quantity in the declaration unit, typed by the clerk when the invoice counts in another unit. */
+  declQty?: string;
 };
 
 export type Choice = { code: string; who: string };
@@ -48,6 +54,21 @@ function inCandidates(result: ClassifyResult, hs6: string | null | undefined): h
   return !!hs6 && result.candidates.some((c) => c.hs6 === hs6);
 }
 
+/** Border flags of a code: the picked 8-digit code, or all 8-digit codes under it. */
+export function codeFlags(result: ClassifyResult, hs6: string, nat?: string | null): Flag[] {
+  const nats = natsFor(result, hs6);
+  const picked = nat ? nats.filter((n) => n.code === nat) : [];
+  return flagsOf(picked.length ? picked : nats);
+}
+
+/** The search's top code when choosing it instead would change what the border asks for. */
+export function borderRival(result: ClassifyResult, code: string, nat?: string | null): { code: string; flags: Flag[] } | null {
+  const top = searchTop(result);
+  if (!top || top === code || !inCandidates(result, top)) return null;
+  const flags = flagDiff(codeFlags(result, code, nat), codeFlags(result, top));
+  return flags.length ? { code: top, flags } : null;
+}
+
 /** Why the agent's own code can be trusted without the clerk, or null if it cannot. */
 function readyReason(result: ClassifyResult, source: string, memory: MemoryHit | null, supplierHs: string | null, clarified: boolean): ReadyBy | null {
   if (result.decided_by !== "agent" || result.needs_review) return null;
@@ -57,20 +78,22 @@ function readyReason(result: ClassifyResult, source: string, memory: MemoryHit |
   if (supplierHs) return supplierHs === code ? "supplier" : null;
   const conf = result.confidence ?? 0;
   const sure = CYRILLIC.test(source) ? SURE_MN : SURE_EN;
-  if (conf >= 0.9 || (conf >= sure && code === searchTop(result))) return "sure";
+  // A code that changes the border paperwork versus the search's pick is worth one click.
+  if (conf >= 0.9 || (conf >= sure && code === searchTop(result))) return borderRival(result, code) ? null : "sure";
   return null;
 }
 
 export function newRow(
   result: ClassifyResult,
-  { source = result.description, memory = null, supplierHs = null, clarified = false }: {
+  { source = result.description, memory = null, supplierHs = null, clarified = false, line = null }: {
     source?: string;
     memory?: MemoryHit | null;
     supplierHs?: string | null;
     clarified?: boolean;
+    line?: LineInfo | null;
   } = {},
 ): Row {
-  const base = { result, source, memory, supplierHs, edited: false };
+  const base = { result, source, memory, supplierHs, line, edited: false };
   if (memory && !memory.similar && inCandidates(result, memory.code)) {
     const nats = natsFor(result, memory.code);
     const nat = nats.length === 1 ? nats[0].code : null;
@@ -103,6 +126,11 @@ export function checkReason(row: Row): string {
   if (row.result.clarifying_question && !row.edited) return row.result.clarifying_question;
   if (natsFor(row.result, row.code).length > 1 && !row.nat) return "Энэ ангилалд 8 оронтой хэд хэдэн дэд код байна. Тохирохыг нь сонгоно уу.";
   if (row.result.decided_by !== "agent") return "Кодыг нягталж баталгаажуулна уу.";
+  const rival = row.edited ? null : borderRival(row.result, row.code, row.nat);
+  if (rival)
+    return `AI-ийн код болон хайлтын 1-р код (${fmt(rival.code)}) хил дээрх шаардлагаараа ялгаатай (${rival.flags
+      .map((f) => FLAG_LABEL[f])
+      .join(", ")}). Аль нь зөвийг сонгоно уу.`;
   if (choices(row).length > 1) return "Өөр өөр санал байна. Аль нь зөвийг сонгоно уу.";
   if (row.supplierHs && !inCandidates(row.result, row.supplierHs))
     return `Нийлүүлэгчийн код (${fmt(row.supplierHs)}) AI-ийн саналтай таарахгүй байна. Кодыг шалгана уу.`;

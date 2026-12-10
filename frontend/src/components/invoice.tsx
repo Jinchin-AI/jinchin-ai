@@ -4,10 +4,12 @@ import { useRef, useState } from "react";
 import { ApiError, classify, classifyChunked, codeInfo, MAX_LINES, type AgentStep, type ClassifyResult } from "@/lib/api";
 import { loadMemory, saveDecisions } from "@/lib/decisions";
 import { findMemory } from "@/lib/memory";
-import { checkReason, choices, natsFor, newRow, READY_LABEL, withCandidate, type Row, type RowState } from "@/lib/rows";
+import { aptaApplies, FLAG_HINT, FLAG_LABEL, unitBy, unitLabel } from "@/lib/border";
+import { buildWorkbook, declQuantity, type Source } from "@/lib/declaration";
+import { borderRival, checkReason, choices, codeFlags, natsFor, newRow, READY_LABEL, withCandidate, type Row, type RowState } from "@/lib/rows";
 import { codePath, formatCode, formatNatCode, gaaliUrl, leafText } from "@/lib/hs";
 import { sampleLines } from "@/lib/samples";
-import { extractItems, parseInvoiceFile, type ParsedSheet } from "@/lib/spreadsheet";
+import { extractItems, parseInvoiceFile, type LineInfo, type ParsedSheet } from "@/lib/spreadsheet";
 import { AgentStages } from "./agent-stages";
 import { AlertIcon, ArrowIcon, CheckIcon, ChevronIcon, CopyIcon, UploadIcon } from "./icons";
 
@@ -19,7 +21,7 @@ type State =
   | { status: "done"; rows: Row[]; stopped?: boolean; warning?: string }
   | { status: "error"; message: string };
 
-type UploadInfo = { sheet: ParsedSheet; column: number; skipHeader: boolean; details: number[]; hsColumn: number | null };
+type UploadInfo = { sheet: ParsedSheet; file: File; column: number; skipHeader: boolean; details: number[]; hsColumn: number | null };
 
 const pill =
   "rounded-full px-[22px] py-[11px] text-sm font-semibold transition-colors outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50";
@@ -62,11 +64,11 @@ function stepOf(raw: AgentStep): { tool?: string; summary: string } {
   return typeof raw === "string" ? { summary: raw } : raw;
 }
 
-function download(name: string, csv: string) {
-  const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
+function download(name: string, blob: Blob) {
+  const url = URL.createObjectURL(blob);
   const a = Object.assign(document.createElement("a"), { href: url, download: name });
   a.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function Invoice() {
@@ -77,6 +79,7 @@ export function Invoice() {
   const [reading, setReading] = useState<string | null>(null);
   const [showPaste, setShowPaste] = useState(false);
   const [hints, setHints] = useState<(string | null)[]>([]);
+  const [infos, setInfos] = useState<LineInfo[]>([]);
   const [state, setState] = useState<State>({ status: "idle" });
   const fileRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -93,7 +96,7 @@ export function Invoice() {
     setReading("Файлыг уншиж байна…");
     try {
       const sheet = await parseInvoiceFile(file, setReading);
-      const info = { sheet, column: sheet.defaultColumn, skipHeader: sheet.defaultSkipHeader, details: sheet.detailColumns, hsColumn: sheet.hsColumn };
+      const info = { sheet, file, column: sheet.defaultColumn, skipHeader: sheet.defaultSkipHeader, details: sheet.detailColumns, hsColumn: sheet.hsColumn };
       if (extractItems(sheet, info.column, info.skipHeader, info.details, info.hsColumn).length === 0) {
         setUploadError("Файлаас барааны тайлбар олдсонгүй.");
         return;
@@ -111,6 +114,7 @@ export function Invoice() {
     setUpload(info);
     setText(extracted.map((x) => x.line).join("\n"));
     setHints(extracted.map((x) => x.hs));
+    setInfos(extracted.map((x) => x.info));
     setState({ status: "idle" });
   }
 
@@ -128,6 +132,7 @@ export function Invoice() {
     abortRef.current = controller;
     setState({ status: "loading", done: 0, total: items.length, rows: [] });
     const supplier = upload ? hints : [];
+    const lineInfo = upload ? infos : [];
     // Codes the clerk approved before (empty without Supabase), and the supplier's codes so they can be picked.
     const [memory, extras] = await Promise.all([
       loadMemory().catch(() => new Map()),
@@ -144,7 +149,7 @@ export function Invoice() {
           const source = items[kept.length + j] ?? r.description;
           const supplierHs = supplier[kept.length + j] ?? null;
           const result = withCandidate(r, supplierHs ? extras.get(supplierHs) : undefined);
-          return newRow(result, { source, memory: findMemory(source, memory), supplierHs });
+          return newRow(result, { source, memory: findMemory(source, memory), supplierHs, line: lineInfo[kept.length + j] ?? null });
         }),
       ];
     };
@@ -192,7 +197,9 @@ export function Invoice() {
         source: prevRow.source,
         supplierHs: prevRow.supplierHs,
         clarified: true,
+        line: prevRow.line,
       }),
+      declQty: prevRow.declQty,
       clarified: { answer, prevCode },
     }));
   }
@@ -203,6 +210,7 @@ export function Invoice() {
     setUpload(null);
     setUploadError(null);
     setHints([]);
+    setInfos([]);
     setShowPaste(false);
     setState({ status: "idle" });
     if (fileRef.current) fileRef.current.value = "";
@@ -446,6 +454,11 @@ export function Invoice() {
           pending={state.status === "loading" ? items.slice(state.rows.length) : []}
           progress={state.status === "loading" ? { done: state.done, total: state.total } : null}
           source={upload ? upload.sheet.fileName : "Хуулж тавьсан жагсаалт"}
+          sourceData={
+            upload
+              ? { fileName: upload.sheet.fileName, file: upload.file, rows: upload.sheet.rows }
+              : { fileName: "nekhemjlekh", file: null, rows: [["Барааны тайлбар"], ...items.map((l) => [l])] }
+          }
           stopped={state.status === "done" && state.stopped}
           warning={state.status === "done" ? state.warning : undefined}
           setRow={setRow}
@@ -519,6 +532,7 @@ function Results({
   pending,
   progress,
   source,
+  sourceData,
   stopped,
   warning,
   setRow,
@@ -530,6 +544,7 @@ function Results({
   pending: string[];
   progress: { done: number; total: number } | null;
   source: string;
+  sourceData: Source;
   stopped?: boolean;
   warning?: string;
   setRow: (i: number, next: (r: Row) => Row) => void;
@@ -547,10 +562,15 @@ function Results({
   const [saved, setSaved] = useState<Record<number, string>>({});
   const [saveNote, setSaveNote] = useState<string | null>(null);
   const [jump, setJump] = useState(-1);
+  const [exporting, setExporting] = useState(false);
 
   const ready = rows.filter((r) => r.state === "ready").length;
   const check = rows.filter((r) => r.state === "check").length;
   const senior = rows.filter((r) => r.state === "senior").length;
+  const flagCount = (["licence", "barcode", "lab", "excise"] as const)
+    .map((f) => ({ f, n: rows.filter((r) => codeFlags(r.result, r.code, r.nat).includes(f)).length }))
+    .filter((x) => x.n > 0);
+  const toConvert = rows.filter((r) => declQuantity(r).needsInput).length;
 
   const needle = query.trim().toLowerCase();
   const shown = rows
@@ -597,23 +617,17 @@ function Results({
   }
 
   async function exportExcel() {
-    const esc = (v: string) => `"${(/^[=+\-@]/.test(v) ? `'${v}` : v).replaceAll('"', '""')}"`;
-    const label: Record<RowState, string> = { ready: "Бэлэн", check: "Шалгах", senior: "Ахлахад илгээсэн" };
-    const csv = [
-      ["№", "Барааны тайлбар", "БТКУС код", "Кодын нэр (gaali.mn)", "Төлөв", "Тэмдэглэл"].join(","),
-      ...rows.map((r, i) => {
-        const name = codeName(r);
-        const code = r.nat ? formatNatCode(r.nat) : `${formatCode(r.code)} (8 орон сонгоогүй)`;
-        const note =
-          r.state === "check"
-            ? checkReason(r)
-            : r.edited
-              ? `Гараар зассан (AI: ${formatCode(r.result.code)})`
-              : (r.readyBy && READY_LABEL[r.readyBy]) || "";
-        return [i + 1, esc(r.source), esc(code), esc(name), label[r.state], esc(note)].join(",");
-      }),
-    ].join("\n");
-    download("jinchin-btkus-kod.csv", csv);
+    setExporting(true);
+    try {
+      const { blob, fileName, keptOriginal } = await buildWorkbook(sourceData, rows);
+      download(fileName, blob);
+      if (sourceData.file && !keptOriginal) setSaveNote("Эх файлыг хуулж чадсангүй, нэхэмжлэхийг шинэ хуудсанд хууллаа.");
+    } catch {
+      setSaveNote("Excel файл үүсгэж чадсангүй.");
+      return;
+    } finally {
+      setExporting(false);
+    }
 
     // Keep a history of what the clerk exported: ready -> accepted, sent to senior -> review.
     const changed = rows
@@ -722,8 +736,14 @@ function Results({
                 <CopyIcon className="size-3.5" />
                 {copied ? "Хуулсан" : "Кодууд"}
               </button>
-              <button type="button" onClick={exportExcel} className={`${pill} bg-brand py-2 text-on-brand hover:bg-brand-strong`}>
-                Excel татах
+              <button
+                type="button"
+                onClick={exportExcel}
+                disabled={exporting}
+                title="Нэхэмжлэх, «Мэдүүлэг», «Үндэслэл» хуудастай"
+                className={`${pill} bg-brand py-2 text-on-brand hover:bg-brand-strong`}
+              >
+                {exporting ? "Бэлдэж байна…" : "Excel татах"}
               </button>
             </>
           )}
@@ -755,6 +775,27 @@ function Results({
             : check > 0
               ? `${check} барааг нягтлах шаардлагатай. Баталгаажуулаагүй мөрүүд Excel-д «Шалгах» төлөвтэй гарна.`
               : saveNote}
+        </p>
+      )}
+
+      {!progress && (flagCount.length > 0 || toConvert > 0) && (
+        <p className="flex flex-wrap gap-x-3 gap-y-1 px-2 text-xs text-ink/65">
+          {flagCount.length > 0 && (
+            <span>
+              Хил дээр:{" "}
+              {flagCount.map(({ f, n }, k) => (
+                <span key={f} title={FLAG_HINT[f]}>
+                  {k > 0 && " · "}
+                  <span className="tabular font-semibold text-ink/80">{n}</span> {FLAG_LABEL[f].toLowerCase()}
+                </span>
+              ))}
+            </span>
+          )}
+          {toConvert > 0 && (
+            <span>
+              <span className="tabular font-semibold text-ink/80">{toConvert}</span> мөрөнд тоог мэдүүлгийн нэгжээр оруулна
+            </span>
+          )}
         </p>
       )}
 
@@ -796,6 +837,7 @@ function Results({
                 onNat={(code) => setRow(i, (row) => ({ ...row, nat: code, state: "ready" }))}
                 onCode={(hs6) => changeCode(i, hs6)}
                 onSenior={(to) => setRow(i, (row) => ({ ...row, state: to ? "senior" : "check" }))}
+                onQty={(v) => setRow(i, (row) => ({ ...row, declQty: v }))}
               />
             ))}
             {filter === "all" &&
@@ -848,6 +890,7 @@ function GoodsRow({
   onNat,
   onCode,
   onSenior,
+  onQty,
 }: {
   i: number;
   r: Row;
@@ -862,6 +905,7 @@ function GoodsRow({
   onNat: (code: string) => void;
   onCode: (hs6: string) => void;
   onSenior: (to: boolean) => void;
+  onQty: (v: string) => void;
 }) {
   const nats = natsFor(r.result, r.code);
   const askNat = r.state === "check" && nats.length > 1 && !r.nat;
@@ -872,6 +916,7 @@ function GoodsRow({
   });
   const needsWork = r.state === "check";
   const options = choices(r);
+  const rival = r.state === "check" && !r.edited ? borderRival(r.result, r.code, r.nat) : null;
   const name = codeName(r);
   const tint = needsWork ? "bg-warn/[0.05]" : "";
   const edge = needsWork ? "shadow-[inset_3px_0_0_var(--color-warn)]" : "";
@@ -917,6 +962,7 @@ function GoodsRow({
               Нийлүүлэгч: <span className="tabular">{formatCode(r.supplierHs)}</span>
             </p>
           )}
+          <Border r={r} i={i} onQty={onQty} />
         </td>
         <td className="hidden px-2 py-3 md:table-cell">
           <StatusChip state={r.state} stamp />
@@ -1000,6 +1046,7 @@ function GoodsRow({
               <div className="mt-2 flex flex-wrap gap-2">
                 {options.map(({ code, who }) => {
                   const c = r.result.candidates.find((x) => x.hs6 === code);
+                  const fl = codeFlags(r.result, code, code === r.code ? r.nat : null);
                   const path = (c?.text_mn || c?.text || "").split(" > ");
                   const nats = c?.nat_codes ?? [];
                   const leaf = (nats.length === 1 ? nats[0].mn : "") || path[path.length - 1];
@@ -1016,6 +1063,11 @@ function GoodsRow({
                       {label && (
                         <span className="ml-1.5 text-ink/75" title={label}>
                           {label.length > 70 ? `${label.slice(0, 70)}…` : label}
+                        </span>
+                      )}
+                      {rival && (
+                        <span className="ml-1.5 text-xs text-ink/55">
+                          · {fl.length ? fl.map((f) => FLAG_LABEL[f]).join(", ") : "хил дээр нэмэлт шаардлагагүй"}
                         </span>
                       )}
                     </button>
@@ -1061,6 +1113,54 @@ function GoodsRow({
         </tr>
       )}
     </>
+  );
+}
+
+/** Border paperwork for the chosen code, and the quantity in the unit the declaration needs. */
+function Border({ r, i, onQty }: { r: Row; i: number; onQty: (v: string) => void }) {
+  const flags = codeFlags(r.result, r.code, r.nat);
+  const apta = aptaApplies(natsFor(r.result, r.code), r.line?.origin);
+  const q = declQuantity(r);
+  const invoiceQty = [r.line?.qty, r.line?.unit].filter(Boolean).join(" ");
+  const ask = q.unit && invoiceQty && (q.needsInput || r.declQty !== undefined);
+  if (!flags.length && !apta && !ask) return null;
+  return (
+    <div className="mt-1.5 flex flex-col gap-1.5">
+      {(flags.length > 0 || apta) && (
+        <div className="flex flex-wrap gap-1">
+          {flags.map((f) => (
+            <span key={f} title={FLAG_HINT[f]} className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-semibold text-ink/75">
+              {FLAG_LABEL[f]}
+            </span>
+          ))}
+          {apta && (
+            <span
+              title="Гарал үүслийн гэрчилгээтэй бол APTA-ийн хөнгөлөлттэй тариф"
+              className="rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand"
+            >
+              APTA
+            </span>
+          )}
+        </div>
+      )}
+      {ask && (
+        <label className="flex flex-wrap items-center gap-1.5 text-xs text-ink/65">
+          <span>
+            {invoiceQty} → {unitLabel(q.unit)}:
+          </span>
+          <input
+            inputMode="decimal"
+            value={r.declQty ?? ""}
+            onChange={(e) => onQty(e.target.value)}
+            aria-label={`${i + 1}-р барааны тоо, ${unitBy(q.unit)}`}
+            placeholder="тоо"
+            className={`tabular w-20 rounded-md border bg-paper px-2 py-0.5 text-xs text-ink focus:border-brand focus:outline-2 focus:outline-brand/25 ${
+              r.declQty ? "border-ink/20" : "border-warn/50"
+            }`}
+          />
+        </label>
+      )}
+    </div>
   );
 }
 
