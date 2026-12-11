@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { AgentStep, ClassifyResult } from "@/lib/api";
-import { saveDecision } from "@/lib/decisions";
+import { auditOf, saveDecision } from "@/lib/decisions";
 import { codePath, formatCode, formatNatCode, gaaliUrl, leafText, TAX_LABEL } from "@/lib/hs";
 import { ConfidenceBadge } from "./confidence-badge";
 import { AlertIcon, ArrowIcon, CheckIcon, CopyIcon } from "./icons";
@@ -65,6 +65,7 @@ export function ResultCard({
         chosen_code: chosen.hs6,
         status: decision,
         candidates: result.candidates,
+        ...auditOf(result, nat8),
       });
       setSave({ state: "saved", decision, code: chosen.hs6 });
     } catch (e) {

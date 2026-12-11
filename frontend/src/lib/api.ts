@@ -42,6 +42,13 @@ export type ClassifyResult = {
   clarifying_question?: string | null;
   quick_replies?: string[];
   steps?: AgentStep[];
+  /** The LLM's own estimate; `confidence` is this capped by the signals below. */
+  llm_confidence?: number | null;
+  confidence_signals?: Record<string, unknown>;
+  /** Audit: which LLM, prompt and tariff produced this result. Missing from older backends. */
+  model?: string | null;
+  prompt_version?: string | null;
+  tariff_edition?: string | null;
 };
 
 export type Health = {
@@ -55,7 +62,7 @@ export type Health = {
 export class ApiError extends Error {
   constructor(
     message: string,
-    public kind: "offline" | "invalid" | "server",
+    public kind: "offline" | "invalid" | "server" | "busy",
   ) {
     super(message);
   }
@@ -80,6 +87,10 @@ async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promi
   if (res.status === 422) {
     const detail = typeof data?.detail === "string" ? data.detail : "Тайлбараа шалгана уу.";
     throw new ApiError(detail, "invalid");
+  }
+  if (res.status === 429) {
+    const detail = typeof data?.detail === "string" ? data.detail : "Хэт олон хүсэлт ирлээ. Түр хүлээгээд дахин оролдоно уу.";
+    throw new ApiError(detail, "busy");
   }
   if (!data) throw new ApiError("Сервертэй холбогдож чадсангүй.", "offline");
   throw new ApiError("Серверт алдаа гарлаа. Хэсэг хүлээгээд дахин оролдоно уу.", "server");

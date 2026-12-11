@@ -72,6 +72,7 @@ export function borderRival(result: ClassifyResult, code: string, nat?: string |
 /** Why the agent's own code can be trusted without the clerk, or null if it cannot. */
 function readyReason(result: ClassifyResult, source: string, memory: MemoryHit | null, supplierHs: string | null, clarified: boolean): ReadyBy | null {
   if (result.decided_by !== "agent" || result.needs_review) return null;
+  if (memoryConflict(memory, result.code)) return null;
   const code = result.code;
   if (clarified) return "clarified";
   if (memory?.similar && memory.code === code) return "similar";
@@ -94,16 +95,23 @@ export function newRow(
   } = {},
 ): Row {
   const base = { result, source, memory, supplierHs, line, edited: false };
-  if (memory && !memory.similar && inCandidates(result, memory.code)) {
+  // Same item approved before and the AI agrees now: ready without the clerk.
+  if (memory && !memory.similar && memory.code === result.code) {
     const nats = natsFor(result, memory.code);
     const nat = nats.length === 1 ? nats[0].code : null;
     const resolved = nat || nats.length === 0;
     return { ...base, fromMemory: true, readyBy: resolved ? "memory" : null, code: memory.code, nat, state: resolved ? "ready" : "check" };
   }
+  // Otherwise the AI's code stays; a past approval that disagrees is a second opinion the clerk must settle.
   const nats = natsFor(result, result.code);
   const nat = nats.length === 1 ? nats[0].code : null;
   const readyBy = nat || nats.length === 0 ? readyReason(result, source, memory, supplierHs, clarified) : null;
   return { ...base, readyBy, code: result.code, nat, state: readyBy ? "ready" : "check" };
+}
+
+/** A past approval of this exact item (or a similar one) names a different code. */
+function memoryConflict(memory: MemoryHit | null | undefined, code: string): boolean {
+  return !!memory && memory.code !== code;
 }
 
 /** Codes worth offering side by side on a yellow row: the agent's and any other source that disagrees. */
@@ -114,7 +122,7 @@ export function choices(row: Row): Choice[] {
   const add = (code: string | null | undefined, who: string) => {
     if (inCandidates(r, code) && !list.some((c) => c.code === code)) list.push({ code, who });
   };
-  add(row.memory?.similar ? row.memory.code : null, "Өмнө баталсан");
+  add(row.memory?.code, "Өмнө баталсан");
   add(row.supplierHs, "Нийлүүлэгч");
   add(searchTop(r), "Хайлт");
   return list.length > 1 ? list : [];
@@ -123,6 +131,8 @@ export function choices(row: Row): Choice[] {
 /** Why a row needs the clerk, in plain words. */
 export function checkReason(row: Row): string {
   if (row.state !== "check") return "";
+  if (!row.edited && !row.memory?.similar && memoryConflict(row.memory, row.code))
+    return `Энэ барааг өмнө ${fmt(row.memory!.code)} гэж баталсан, AI одоо ${fmt(row.code)} гэж санал болгож байна. Аль нь зөвийг сонгоно уу.`;
   if (row.result.clarifying_question && !row.edited) return row.result.clarifying_question;
   if (natsFor(row.result, row.code).length > 1 && !row.nat) return "Энэ ангилалд 8 оронтой хэд хэдэн дэд код байна. Тохирохыг нь сонгоно уу.";
   if (row.result.decided_by !== "agent") return "Кодыг нягталж баталгаажуулна уу.";

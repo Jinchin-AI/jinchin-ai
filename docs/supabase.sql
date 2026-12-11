@@ -14,6 +14,7 @@ create table if not exists public.decisions (
 create index if not exists decisions_status_created on public.decisions (status, created_at desc);
 
 -- DEMO ONLY: no sign-in, anyone with the site can read and write. Use test data only.
+-- Then run docs/supabase_v2_1_before_deploy.sql and _2_after_deploy.sql (see docs/SECURITY_ROLLOUT.md).
 -- New Supabase projects don't grant table access to the anon role automatically.
 grant select, insert, update on public.decisions to anon;
 

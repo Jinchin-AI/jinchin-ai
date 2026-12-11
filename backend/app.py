@@ -1,22 +1,25 @@
 """Жинчин AI FastAPI backend."""
+import hmac
 import json
 import os
 import re
+import threading
 import time
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 try:
-    from .agent import GIRAgent
+    from .agent import PROMPT_VERSION, TARIFF_EDITION, GIRAgent
     from .extract import MAX_TEXT, extract_rows
     from .jinchin_search import Searcher
 except ImportError:
-    from agent import GIRAgent
+    from agent import PROMPT_VERSION, TARIFF_EDITION, GIRAgent
     from extract import MAX_TEXT, extract_rows
     from jinchin_search import Searcher
 
@@ -48,6 +51,12 @@ CHAPTER_NOTES = os.getenv("JINCHIN_CHAPTER_NOTES", str(ROOT / "outputs" / "gaali
 CONFIG = ROOT / "outputs" / "search_config.json"
 MAX_ITEMS, MAX_CHARS = 200, 1000
 
+# Shared secret between the Vercel route handler and this server. Unset = open (local dev).
+API_KEY = os.getenv("JINCHIN_API_KEY", "")
+# Work allowed per client IP: classify/search count one unit per line, extract counts 20.
+RATE_PER_MIN = int(os.getenv("JINCHIN_RATE_PER_MIN", "300"))
+RATE_PER_HOUR = int(os.getenv("JINCHIN_RATE_PER_HOUR", "3000"))
+
 state = {}
 
 
@@ -76,6 +85,8 @@ def load_model():
         "codes": len(state["searcher"].codes),
         "gaali_meta": bool(state["searcher"].meta),
         "load_seconds": round(time.time() - t, 1),
+        "prompt_version": PROMPT_VERSION,
+        "tariff_edition": TARIFF_EDITION,
     }
 
 
@@ -88,6 +99,72 @@ async def lifespan(app):
 
 app = FastAPI(title="Жинчин AI", version="0.2.0", lifespan=lifespan,
               description="Барааны тайлбараас БТКУС-ын 6/8 оронтой код санал болгох API.")
+
+
+class RateLimiter:
+    """Sliding windows of work units per client, in this container's memory."""
+
+    def __init__(self, per_min, per_hour):
+        self.limits = ((60, per_min), (3600, per_hour))
+        self.hits = defaultdict(deque)  # client -> deque[(time, units)]
+        self.lock = threading.Lock()
+
+    def take(self, client, units, now=None):
+        now = time.time() if now is None else now
+        with self.lock:
+            q = self.hits[client]
+            while q and q[0][0] < now - 3600:
+                q.popleft()
+            for window, limit in self.limits:
+                used = sum(u for t, u in q if t >= now - window)
+                if limit and used + units > limit:
+                    return window
+            q.append((now, units))
+            if len(self.hits) > 10000:  # forget idle clients
+                for c in [c for c, d in self.hits.items() if not d]:
+                    del self.hits[c]
+            return None
+
+
+limiter = RateLimiter(RATE_PER_MIN, RATE_PER_HOUR)
+
+
+def _units(path, body):
+    if path in ("/classify", "/search", "/codes"):
+        try:
+            data = json.loads(body or b"{}")
+            return max(1, len(data.get("items") or data.get("codes") or []))
+        except (ValueError, AttributeError, TypeError):
+            return 1
+    if path == "/extract":
+        return 20
+    return 0
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    if request.method == "OPTIONS":
+        return await call_next(request)
+    trusted = False
+    if API_KEY:
+        trusted = hmac.compare_digest(request.headers.get("x-jinchin-key", ""), API_KEY)
+        if not trusted:
+            return JSONResponse({"detail": "Хандах эрхгүй."}, status_code=401)
+    # Behind the Vercel route handler every request comes from Vercel; it forwards the visitor's IP.
+    fwd = request.headers.get("x-jinchin-client-ip") if trusted else None
+    client = fwd or (request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+                     or (request.client.host if request.client else "unknown"))
+    if request.method == "POST":
+        units = _units(request.url.path, await request.body())
+        window = limiter.take(client, units) if units else None
+        if window:
+            wait = "1 минут" if window == 60 else "1 цаг"
+            return JSONResponse({"detail": f"Хэт олон хүсэлт ирлээ. {wait} хүлээгээд дахин оролдоно уу."},
+                                status_code=429, headers={"Retry-After": str(window)})
+    return await call_next(request)
+
+
+# Added after guard, so it runs first and answers browsers' preflight requests.
 app.add_middleware(CORSMiddleware, allow_origins=os.getenv("JINCHIN_CORS", "*").split(","),
                    allow_methods=["GET", "POST"], allow_headers=["*"])
 
@@ -115,6 +192,9 @@ def choose(description, candidates):
         "confidence": None,
         "needs_review": True,
         "decided_by": "retrieval",
+        "model": None,
+        "prompt_version": PROMPT_VERSION,
+        "tariff_edition": TARIFF_EDITION,
     }
     if "text_mn" in top:
         out["code_text_mn"] = top["text_mn"]
