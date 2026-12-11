@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { ApiError, classify, classifyChunked, codeInfo, MAX_LINES, type AgentStep, type ClassifyResult } from "@/lib/api";
-import { loadMemory, saveDecisions } from "@/lib/decisions";
+import { auditOf, loadMemory, saveDecisions } from "@/lib/decisions";
 import { findMemory } from "@/lib/memory";
 import { aptaApplies, FLAG_HINT, FLAG_LABEL, unitBy, unitLabel } from "@/lib/border";
 import { buildWorkbook, declQuantity, type Source } from "@/lib/declaration";
@@ -643,6 +643,7 @@ function Results({
           status: r.state === "senior" ? "review" : "accepted",
           candidates: r.result.candidates,
           note: r.clarified ? `Тодруулга: ${r.clarified.answer}` : null,
+          ...auditOf(r.result, r.nat),
         })),
       );
       setSaved((prev) => ({ ...prev, ...Object.fromEntries(changed.map(({ i, sig }) => [i, sig])) }));

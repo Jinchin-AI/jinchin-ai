@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { AgentStep, ClassifyResult } from "@/lib/api";
-import { saveDecision } from "@/lib/decisions";
+import { auditOf, saveDecision } from "@/lib/decisions";
 import { codePath, formatCode, formatNatCode, gaaliUrl, leafText, TAX_LABEL } from "@/lib/hs";
 import { ConfidenceBadge } from "./confidence-badge";
 import { AlertIcon, ArrowIcon, CheckIcon, CopyIcon } from "./icons";
@@ -65,6 +65,7 @@ export function ResultCard({
         chosen_code: chosen.hs6,
         status: decision,
         candidates: result.candidates,
+        ...auditOf(result, nat8),
       });
       setSave({ state: "saved", decision, code: chosen.hs6 });
     } catch (e) {
@@ -257,6 +258,25 @@ export function ResultCard({
             {changed ? "Ойролцоо кодуудаас гараар сонгосон." : result.reason}
           </p>
           {!changed && result.gir_rule && <p className="text-[13px] text-ink/70">Ангиллын дүрэм: {result.gir_rule}</p>}
+          {!changed && result.notes_used && result.notes_used.length > 0 && (
+            <details className="mt-1 text-[13px]">
+              <summary className="cursor-pointer py-1 font-medium text-ink/70 hover:text-ink">
+                AI-д өгсөн бүлгийн тайлбар ({result.notes_used.map((n) => `${n.chapter}-р бүлэг`).join(", ")})
+              </summary>
+              <p className="mt-1 text-xs text-ink/55">
+                Үндэслэл эндээс өөр тайлбар иш татсан бол gaali.mn дээрээс шалгана уу.
+              </p>
+              {result.notes_used.map((n) => (
+                <blockquote
+                  key={n.chapter}
+                  className="mt-2 max-h-48 overflow-y-auto whitespace-pre-line rounded-lg bg-ink/[0.04] p-3 text-[13px] leading-5 text-ink/80"
+                >
+                  <span className="mb-1 block text-xs font-semibold text-ink/60">{n.chapter}-р бүлэг (эхний хэсэг)</span>
+                  {n.excerpt}
+                </blockquote>
+              ))}
+            </details>
+          )}
           {!changed && result.steps && result.steps.length > 0 && (
             <div className="mt-2 border-t border-ink/10 pt-3 text-[13px]">
               <p className="mb-2 text-xs font-medium text-ink/60">Шалгасан дараалал ({result.steps.length})</p>

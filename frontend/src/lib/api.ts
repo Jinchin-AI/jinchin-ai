@@ -12,7 +12,32 @@ export type NatCode = {
   gs_license: boolean;
   measure: string | null;
   gaali_id: string | null;
+  /** gaali.mn group heading above this code (a 7-digit line), already prefixed to `mn`. */
+  group?: string | null;
 };
+
+/**
+ * 8-digit codes only. gaali.mn also lists 7-digit group headers (e.g. 2106901 above 21069011):
+ * they cannot be declared, so they become a label on their children. No-op on new backends.
+ */
+export function nationalCodes(nats: NatCode[] | undefined): NatCode[] | undefined {
+  if (!nats || !nats.some((n) => n.code.length !== 8)) return nats;
+  const groups = new Map(nats.filter((n) => n.code.length === 7).map((n) => [n.code, n.mn]));
+  return nats
+    .filter((n) => n.code.length === 8)
+    .map((n) => {
+      const g = groups.get(n.code.slice(0, 7));
+      return g ? { ...n, group: g, mn: `${g} › ${n.mn}` } : n;
+    });
+}
+
+function cleanCandidate<T extends { nat_codes?: NatCode[] }>(c: T): T {
+  return c.nat_codes ? { ...c, nat_codes: nationalCodes(c.nat_codes) } : c;
+}
+
+function cleanResult(r: ClassifyResult): ClassifyResult {
+  return { ...cleanCandidate(r), candidates: r.candidates.map(cleanCandidate) };
+}
 
 export type Candidate = {
   rank: number;
@@ -42,6 +67,15 @@ export type ClassifyResult = {
   clarifying_question?: string | null;
   quick_replies?: string[];
   steps?: AgentStep[];
+  /** Chapter-note excerpts the agent was actually given, so the broker can check what the reason cites. */
+  notes_used?: { chapter: string; excerpt: string }[];
+  /** The LLM's own estimate; `confidence` is this capped by the signals below. */
+  llm_confidence?: number | null;
+  confidence_signals?: Record<string, unknown>;
+  /** Audit: which LLM, prompt and tariff produced this result. Missing from older backends. */
+  model?: string | null;
+  prompt_version?: string | null;
+  tariff_edition?: string | null;
 };
 
 export type Health = {
@@ -55,7 +89,7 @@ export type Health = {
 export class ApiError extends Error {
   constructor(
     message: string,
-    public kind: "offline" | "invalid" | "server",
+    public kind: "offline" | "invalid" | "server" | "busy",
   ) {
     super(message);
   }
@@ -81,6 +115,10 @@ async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promi
     const detail = typeof data?.detail === "string" ? data.detail : "Тайлбараа шалгана уу.";
     throw new ApiError(detail, "invalid");
   }
+  if (res.status === 429) {
+    const detail = typeof data?.detail === "string" ? data.detail : "Хэт олон хүсэлт ирлээ. Түр хүлээгээд дахин оролдоно уу.";
+    throw new ApiError(detail, "busy");
+  }
   if (!data) throw new ApiError("Сервертэй холбогдож чадсангүй.", "offline");
   throw new ApiError("Серверт алдаа гарлаа. Хэсэг хүлээгээд дахин оролдоно уу.", "server");
 }
@@ -93,14 +131,14 @@ export async function classify(text: string, k = 15): Promise<ClassifyResult> {
 /** One request for a batch of lines; the backend accepts up to 200 lines per call. */
 export async function classifyMany(items: string[], k = 15, signal?: AbortSignal): Promise<ClassifyResult[]> {
   const data = await post<{ results: ClassifyResult[] }>("/classify", { items, k }, signal);
-  return data.results;
+  return data.results.map(cleanResult);
 }
 
 /** Text and 8-digit codes for given 6-digit codes, e.g. the supplier's own. */
 export async function codeInfo(codes: string[]): Promise<Candidate[]> {
   if (codes.length === 0) return [];
   const data = await post<{ results: Candidate[] }>("/codes", { codes });
-  return data.results;
+  return data.results.map(cleanCandidate);
 }
 
 /**

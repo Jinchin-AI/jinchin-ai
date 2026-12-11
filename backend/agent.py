@@ -1,4 +1,5 @@
 """GIR 1-6 агентын модуль: e5_jinchin_ft_v3 + gaali.mn бүлгийн тайлбар + Gemini."""
+import hashlib
 import http.client
 import json
 import os
@@ -9,8 +10,9 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 CYRILLIC_RE = re.compile(r"[\u0400-\u04FF]")
-GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 RETRY_CODES = {429, 500, 502, 503, 504}
+NOTE_CHARS = 900  # per chapter; the same excerpt is returned as `notes_used` for the broker to check
 
 SYSTEM_PROMPT = """You are Жинчин AI, a Mongolian customs БТКУС (HS 2022) classification agent.
 A licensed customs broker makes the final legal decision; you provide grounded recommendations.
@@ -31,7 +33,11 @@ HARD RULES:
    - `lookup_headings`: list of 1-2 official 4-digit HS headings (e.g. ["0814"] or ["3924", "8516"]) to fetch ALL verified 6-digit subheadings and their official gaali.mn Chapter Notes.
    - `retry_query`: optional concise 3-8 word English customs query to search the vector index again.
    You may set `lookup_headings`, `retry_query`, or both. If a candidate already fits accurately, leave `lookup_headings` as [] and `retry_query` as "".
-5. Write `reason` in natural, concise Mongolian (2 sentences max) using official Mongolian БТКУС terminology:
+5. GROUNDING: Use ONLY facts stated in PRODUCT and text shown in this message. Never add material,
+   construction, use or other product facts that the description does not state; if the choice rests on
+   an assumption, say so in `reason` ("... гэж үзвэл") and ask a `clarifying_question`. Cite a Chapter Note
+   only if its text appears in the OFFICIAL MONGOLIAN CHAPTER NOTES section below; otherwise cite the heading text.
+6. Write `reason` in natural, concise Mongolian (2 sentences max) using official Mongolian БТКУС terminology:
    - Use "бүлэг" (chapter), "зүйл" (4-digit heading, e.g. 85.17 зүйл), "дэд зүйл" (6-digit subheading, e.g. 8517.13 дэд зүйл).
    - NEVER use Russian/calque words like "позиц", "дэд позиц", "дугаар зүйл", or "заалтын дагуу".
    - NEVER start with robotic fillers like "Энэхүү бараа нь..." or end with "...болно."
@@ -49,12 +55,51 @@ Return ONLY valid JSON matching this exact schema:
   "retry_query": "optional English customs query if none of the candidates fit, else empty string"
 }"""
 
+# Saved with every decision so an approval can be traced to the exact prompt and tariff data.
+PROMPT_VERSION = "gir-" + hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest()[:8]
+TARIFF_EDITION = os.getenv("JINCHIN_TARIFF_EDITION", "HS 2022 / БТКУС (gaali.mn)")
 
-def _gemini_json(api_key, model, user_text, system_text=None, json_mode=True, timeout=25, thinking=0):
+
+def score_confidence(llm_conf, chosen, initial_candidates, verified, clarify, self_check=None):
+    """Confidence from observable signals, capped by the LLM's own estimate.
+
+    The LLM alone says 0.95-0.98 for almost everything, so each signal that something is
+    off lowers the ceiling. The caps are hand-set, not calibrated on a labelled set yet.
+    """
+    top = initial_candidates[0]["hs6"] if initial_candidates else None
+    rank = next((c["rank"] for c in initial_candidates if c["hs6"] == chosen), None)
+    sims = [c.get("similarity", 0.0) for c in initial_candidates[:2]]
+    signals = {
+        "llm": llm_conf,
+        "search_rank": rank,  # None: found only after a heading lookup or re-search
+        "agrees_with_search": chosen == top,
+        "same_heading_as_search": bool(top) and chosen[:4] == top[:4],
+        "search_margin": round(sims[0] - sims[1], 3) if len(sims) == 2 else None,
+        "asked_question": bool(clarify),
+        "in_candidates": verified,
+        "self_check": self_check,  # None: not run; True/False: a 2nd run picked the same code
+    }
+    caps = [1.0]
+    if not verified:
+        caps.append(0.45)
+    if clarify:
+        caps.append(0.55)
+    if self_check is False:
+        caps.append(0.6)
+    if rank is None:
+        caps.append(0.75)
+    elif not signals["same_heading_as_search"]:
+        caps.append(0.85)
+    elif not signals["agrees_with_search"]:
+        caps.append(0.92)
+    return round(min([llm_conf] + caps), 2), signals
+
+
+def _gemini_json(api_key, model, user_text, system_text=None, json_mode=True, timeout=25, thinking=0, temperature=0.0):
     body = {
         "contents": [{"role": "user", "parts": [{"text": user_text}]}],
         "generationConfig": {
-            "temperature": 0.0,
+            "temperature": temperature,
             "thinkingConfig": {"thinkingBudget": thinking},
         },
     }
@@ -62,13 +107,13 @@ def _gemini_json(api_key, model, user_text, system_text=None, json_mode=True, ti
         body["generationConfig"]["responseMimeType"] = "application/json"
     if system_text:
         body["systemInstruction"] = {"parts": [{"text": system_text}]}
-    url = GEMINI_URL.format(model=model, key=api_key)
+    url = GEMINI_URL.format(model=model)
     payload = json.dumps(body).encode("utf-8")
     last_err = None
     for attempt in range(3):
         try:
             req = urllib.request.Request(
-                url, data=payload, headers={"Content-Type": "application/json"}, method="POST"
+                url, data=payload, headers={"Content-Type": "application/json", "x-goog-api-key": api_key}, method="POST"
             )
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 data = json.loads(r.read().decode("utf-8"))
@@ -98,6 +143,8 @@ class GIRAgent:
         self.api_key = api_key or os.getenv("JINCHIN_LLM_API_KEY") or os.getenv("GEMINI_API_KEY")
         self.model = model or os.getenv("JINCHIN_LLM_MODEL", "gemini-3.8-flash")
         self.thinking = int(os.getenv("JINCHIN_LLM_THINKING", "0"))
+        # Optional 2nd decision at a higher temperature; doubles LLM cost, so off by default.
+        self.self_check = os.getenv("JINCHIN_SELF_CHECK", "0") == "1"
         self.by_heading = {}
         for c, t in zip(searcher.codes, searcher.texts):
             self.by_heading.setdefault(c[:4], []).append((c, t))
@@ -168,7 +215,7 @@ class GIRAgent:
         for ch in top_chapters:
             note = self.notes.get(ch)
             if note:
-                notes_blocks.append(f"Chapter {ch} (gaali.mn):\n{note[:900]}")
+                notes_blocks.append(f"Chapter {ch} (gaali.mn):\n{note[:NOTE_CHARS]}")
 
         top_h4 = candidates[0]["hs6"][:4] if candidates else ""
         cand_set = {c["hs6"] for c in candidates}
@@ -197,10 +244,21 @@ class GIRAgent:
         sections.append(f"Retry allowed: {'yes' if allow_retry else 'no'}")
         return "\n\n".join(sections), top_chapters
 
-    def _decide(self, prompt):
+    def _decide(self, prompt, temperature=0.0):
         timeout = 60 if self.thinking else 25
         return _gemini_json(self.api_key, self.model, prompt, system_text=SYSTEM_PROMPT,
-                            timeout=timeout, thinking=self.thinking)
+                            timeout=timeout, thinking=self.thinking, temperature=temperature)
+
+    def _self_check(self, prompt, code):
+        try:
+            again = self._decide(prompt, temperature=0.7)
+        except (OSError, http.client.HTTPException, KeyError, ValueError):
+            return None
+        return re.sub(r"\D", "", str(again.get("code") or ""))[:6] == code
+
+    def audit(self):
+        return {"model": self.model if self.enabled else None, "prompt_version": PROMPT_VERSION,
+                "tariff_edition": TARIFF_EDITION}
 
     def _fallback(self, candidates, steps=None, note=None):
         top = candidates[0]
@@ -213,6 +271,7 @@ class GIRAgent:
             "needs_review": True,
             "decided_by": "retrieval",
             "candidates": candidates,
+            **self.audit(),
         }
         if "text_mn" in top:
             out["code_text_mn"] = top["text_mn"]
@@ -245,6 +304,7 @@ class GIRAgent:
             })
 
             # 2. First GIR decision pass (with gaali.mn chapter notes)
+            first_pool = list(candidates)  # what search gave the LLM, before any lookup or re-search
             prompt, chs = self._build_prompt(description, query_en, candidates, allow_retry=True)
             if chs:
                 steps.append({
@@ -272,10 +332,11 @@ class GIRAgent:
                     steps.append({"tool": "re_search", "summary": f"Түлхүүр үг өөрчилж дахин хайсан: {retry_q}"})
                 candidates = self._combine_retry_pool(candidates, heading_cands, retry_cands)
                 priority_chs = [h[:2] for h in valid_headings] + [c["hs6"][:2] for c in retry_cands[:3]]
-                prompt2, _ = self._build_prompt(
+                prompt2, chs = self._build_prompt(
                     description, retry_q or query_en, candidates, allow_retry=False, priority_chapters=priority_chs
                 )
                 res = self._decide(prompt2)
+                prompt = prompt2
 
             # 4. Ground & verify chosen code strictly against retrieved candidates
             cand_by_code = {c["hs6"]: c for c in candidates}
@@ -283,13 +344,11 @@ class GIRAgent:
             verified = raw_code in cand_by_code
             chosen = cand_by_code[raw_code] if verified else candidates[0]
 
-            conf = res.get("confidence")
+            llm_conf = res.get("confidence")
             try:
-                conf = max(0.0, min(1.0, round(float(conf), 2)))
+                llm_conf = max(0.0, min(1.0, round(float(llm_conf), 2)))
             except (TypeError, ValueError):
-                conf = 0.5
-            if not verified:
-                conf = min(conf, 0.45)
+                llm_conf = 0.5
 
             gir = str(res.get("gir_rule") or "").strip() or None
             reason = str(res.get("reason") or "").strip() or "Ангиллын дүрмийн дагуу сонгосон."
@@ -300,6 +359,9 @@ class GIRAgent:
             quick = [str(x).strip() for x in (res.get("quick_replies") or []) if str(x).strip()][:4]
             if not clarify:
                 quick = []
+
+            check = self._self_check(prompt, chosen["hs6"]) if self.self_check else None
+            conf, signals = score_confidence(llm_conf, chosen["hs6"], first_pool, verified, clarify, check)
 
             fmt_code = f"{chosen['hs6'][:4]}.{chosen['hs6'][4:]}" if len(chosen["hs6"]) == 6 else chosen["hs6"]
             steps.append({
@@ -312,12 +374,16 @@ class GIRAgent:
                 "code_text": chosen["text"],
                 "reason": reason,
                 "gir_rule": gir,
+                "notes_used": [{"chapter": ch, "excerpt": self.notes[ch][:NOTE_CHARS]} for ch in chs if self.notes.get(ch)],
                 "confidence": conf,
+                "llm_confidence": llm_conf,
+                "confidence_signals": signals,
                 "needs_review": bool(conf < 0.70 or clarify),
                 "decided_by": "agent",
                 "search_top": initial_candidates[0]["hs6"] if initial_candidates else None,
                 "steps": steps,
                 "candidates": candidates,
+                **self.audit(),
             }
             if "text_mn" in chosen:
                 out["code_text_mn"] = chosen["text_mn"]

@@ -1,8 +1,10 @@
 // Broker decisions stored in Supabase (table public.decisions, see docs/supabase.sql).
 // Батлах -> status "accepted", Хянуулах -> "review", a senior broker closes a review -> "resolved".
+// Every visitor gets a Supabase anonymous session (no login screen), so each row records who saved
+// or resolved it and the database rules (docs/supabase_v2_*.sql) can refuse anonymous-key writes.
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { Candidate } from "./api";
+import type { Candidate, ClassifyResult } from "./api";
 import { memoryKey, type MemoryEntry } from "./memory";
 
 export type DecisionStatus = "accepted" | "review" | "resolved";
@@ -18,11 +20,38 @@ export type Decision = {
   candidates: Candidate[];
   note: string | null;
   resolved_at: string | null;
+  /** Audit columns (docs/supabase_v2_1_before_deploy.sql); null on rows saved before them. */
+  user_id?: string | null;
+  resolved_by?: string | null;
+  nat_code?: string | null;
+  model?: string | null;
+  prompt_version?: string | null;
+  tariff_edition?: string | null;
+  confidence?: number | null;
+  reason?: string | null;
 };
+
+type Audit = Pick<Decision, "nat_code" | "model" | "prompt_version" | "tariff_edition" | "confidence" | "reason">;
+const AUDIT_KEYS = ["nat_code", "model", "prompt_version", "tariff_edition", "confidence", "reason"] as const;
 
 export type NewDecision = Pick<Decision, "description" | "suggested_code" | "chosen_code" | "status" | "candidates"> & {
   note?: string | null;
-};
+} & Partial<Audit>;
+
+/** Audit fields of a classify result, for saving with the broker's decision. */
+export function auditOf(
+  result: Pick<ClassifyResult, "model" | "prompt_version" | "tariff_edition" | "confidence" | "reason">,
+  nat_code: string | null,
+): Audit {
+  return {
+    nat_code,
+    model: result.model ?? null,
+    prompt_version: result.prompt_version ?? null,
+    tariff_edition: result.tariff_edition ?? null,
+    confidence: result.confidence ?? null,
+    reason: result.reason ?? null,
+  };
+}
 
 export class StorageError extends Error {}
 
@@ -30,14 +59,38 @@ const URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
 let client: SupabaseClient | null = null;
+let session: Promise<string | null> | null = null;
 
-function db(): SupabaseClient {
+/** The visitor's anonymous user id, signing in once and keeping it in localStorage. */
+function signIn(c: SupabaseClient): Promise<string | null> {
+  session ??= (async () => {
+    try {
+      const { data } = await c.auth.getSession();
+      if (data.session) return data.session.user.id;
+      const { data: anon, error } = await c.auth.signInAnonymously();
+      if (error) throw error;
+      return anon.user?.id ?? null;
+    } catch {
+      // Anonymous sign-ins turned off or rate-limited: carry on with the publishable key alone,
+      // which works only while the old demo policies are still in place.
+      session = null;
+      return null;
+    }
+  })();
+  return session;
+}
+
+async function db(): Promise<SupabaseClient> {
   if (!URL || !KEY) {
     throw new StorageError("Supabase тохируулаагүй байна (frontend/.env дотор NEXT_PUBLIC_SUPABASE_URL, _PUBLISHABLE_KEY).");
   }
-  client ??= createClient(URL, KEY, { auth: { persistSession: false } });
+  client ??= createClient(URL, KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "jinchin-auth" } });
+  await signIn(client);
   return client;
 }
+
+/** PostgREST error for a column the table does not have yet (audit columns before the migration). */
+const missingColumn = (error: { code?: string } | null) => error?.code === "PGRST204" || error?.code === "42703";
 
 function fail(error: { message: string; code?: string } | null): never {
   if (error?.code === "PGRST205") {
@@ -59,10 +112,14 @@ function slim(candidates: Candidate[]): Candidate[] {
 
 export async function saveDecisions(rows: NewDecision[]): Promise<Decision[]> {
   if (rows.length === 0) return [];
-  const { data, error } = await db()
-    .from("decisions")
-    .insert(rows.map((r) => ({ ...r, candidates: slim(r.candidates) })))
-    .select();
+  const c = await db();
+  const full = rows.map((r) => ({ ...r, candidates: slim(r.candidates) }));
+  let { data, error } = await c.from("decisions").insert(full).select();
+  if (missingColumn(error)) {
+    // Database not migrated yet: save what the old table holds rather than lose the decision.
+    const base = full.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !(AUDIT_KEYS as readonly string[]).includes(k))));
+    ({ data, error } = await c.from("decisions").insert(base).select());
+  }
   if (error) fail(error);
   return data as Decision[];
 }
@@ -73,7 +130,7 @@ export async function saveDecision(row: NewDecision): Promise<Decision> {
 }
 
 export async function listDecisions(status?: DecisionStatus, limit = 200): Promise<Decision[]> {
-  let q = db().from("decisions").select("*").order("created_at", { ascending: false }).limit(limit);
+  let q = (await db()).from("decisions").select("*").order("created_at", { ascending: false }).limit(limit);
   if (status) q = q.eq("status", status);
   const { data, error } = await q;
   if (error) fail(error);
@@ -82,7 +139,7 @@ export async function listDecisions(status?: DecisionStatus, limit = 200): Promi
 
 /** The clerk's memory: the latest approved code for every description approved before. */
 export async function loadMemory(limit = 5000): Promise<Map<string, MemoryEntry>> {
-  const { data, error } = await db()
+  const { data, error } = await (await db())
     .from("decisions")
     .select("description, chosen_code")
     .in("status", ["accepted", "resolved"])
@@ -98,12 +155,12 @@ export async function loadMemory(limit = 5000): Promise<Map<string, MemoryEntry>
 }
 
 export async function resolveDecision(id: string, chosen_code: string, note: string | null): Promise<Decision> {
-  const { data, error } = await db()
-    .from("decisions")
-    .update({ status: "resolved", chosen_code, note, resolved_at: new Date().toISOString() })
-    .eq("id", id)
-    .select()
-    .single();
+  const c = await db();
+  const userId = await signIn(c);
+  const patch = { status: "resolved", chosen_code, note, resolved_at: new Date().toISOString() };
+  const run = (p: object) => c.from("decisions").update(p).eq("id", id).select().single();
+  let { data, error } = await run(userId ? { ...patch, resolved_by: userId } : patch);
+  if (missingColumn(error)) ({ data, error } = await run(patch));
   if (error) fail(error);
   return data as Decision;
 }
