@@ -19,3 +19,11 @@ What changed:
 Rollback: step 5 → the rollback lines at the bottom of `supabase_v2_2_after_deploy.sql`; step 4 → unset `JINCHIN_API_KEY` on Modal; step 3 → redeploy the previous Vercel deployment.
 
 Known limits: the rate limit lives in each Modal container's memory. Anyone can still create an anonymous Supabase session and add junk rows under their own `user_id`; those rows can be deleted by `user_id`. Supabase rate-limits anonymous sign-ins per IP; add a CAPTCHA if that is abused. Audit fields are reported by the browser, not signed by the server.
+
+## Also fixed (bugs 6–10 of the audit)
+
+- **7-digit codes:** gaali.mn's 7-digit group headers (95 of them, e.g. 2106901) are dropped from the 8-digit lists and shown as a label on their children ("Адууны мах › Ястай"). Done in both `backend/jinchin_search.py` and `frontend/src/lib/api.ts`, so the live site is fixed even before Modal is redeployed.
+- **Explanations:** the prompt now forbids product facts that are not in the description (an assumption must be stated and asked about) and allows citing a chapter note only if its text was supplied. Each result returns `notes_used`; the lookup card shows those excerpts under «Үндэслэл».
+- **Cold start:** run `scripts/warm.sh 90` 10 minutes before the demo. Better, for demo day only: the Modal owner sets `min_containers=1` on the web function and redeploys, then sets it back after (an always-on container costs money).
+- **Gemini key** is sent as the `x-goog-api-key` header, not in the URL.
+- **Tariff edition** is returned by `/health` and in every result (`tariff_edition`), and saved with each decision.

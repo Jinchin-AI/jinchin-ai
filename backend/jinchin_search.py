@@ -11,6 +11,19 @@ from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
 CYRILLIC_RE = re.compile(r"[\u0400-\u04FF]")
 
 
+def national_codes(nat):
+    """8-digit codes only. gaali.mn also lists 7-digit group headers (e.g. 0205001 "Адууны мах"
+    above 02050011, 02050012): they cannot be declared, so they become a `group` label."""
+    groups = {n["code"]: n.get("mn", "") for n in nat if len(n["code"]) == 7}
+    out = []
+    for n in nat:
+        if len(n["code"]) != 8:
+            continue
+        g = groups.get(n["code"][:7])
+        out.append({**n, "group": g, "mn": f"{g} › {n.get('mn', '')}"} if g else n)
+    return out
+
+
 def _tok(s):
     return [w for w in re.findall(r"[a-z0-9]+", str(s).lower()) if w not in ENGLISH_STOP_WORDS]
 
@@ -82,7 +95,7 @@ class Searcher:
                 item = {"rank": r, "hs6": hs6, "text": self.texts[i], "similarity": round(float(sims[i]), 4)}
                 if m:
                     item["text_mn"] = m.get("mn", "")
-                    item["nat_codes"] = m.get("nat", [])
+                    item["nat_codes"] = national_codes(m.get("nat", []))
                 row.append(item)
             out.append(row)
         return out
@@ -96,7 +109,7 @@ class Searcher:
         m = self.meta.get(hs6)
         if m:
             item["text_mn"] = m.get("mn", "")
-            item["nat_codes"] = m.get("nat", [])
+            item["nat_codes"] = national_codes(m.get("nat", []))
         return item
 
     def search(self, text, k=15, **kw):
