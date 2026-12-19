@@ -114,6 +114,7 @@ test("products are not mistaken for a header", async () => {
   assert.deepEqual((await read(csv("Notebook,5\nMidi dress,6"))).lines, ["Notebook", "Midi dress"]);
   assert.deepEqual((await read(file("a.txt", "Жинсэн өмд\nХөвөн цамц"))).lines, ["Жинсэн өмд", "Хөвөн цамц"]);
   assert.deepEqual((await read(file("a.txt", "Барааны нэр\nХөвөн цамц"))).lines, ["Хөвөн цамц"]);
+  assert.deepEqual((await read(csv("Description of goods\nShirt\n"))).lines, ["Shirt"]);
 });
 test("a cover sheet before the invoice sheet is skipped", async () => {
   const r = await read(await xlsx({ Cover: [["ABC LLC"], ["Ulaanbaatar"]], Goods: TABLE }));

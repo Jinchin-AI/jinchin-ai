@@ -193,8 +193,8 @@ function findTable(rows: string[][]): { start: number; hasHeader: boolean } {
   const wide = rows.filter((r) => filled(r) > 1).length > rows.length / 2;
   const start = wide ? rows.findIndex((r) => filled(r) > 1) : 0;
   if (rows[0].length === 1) {
-    // One column: a header only if it is nothing but header words ("Барааны нэр"), never a product.
-    const label = rows[0][0].split(/\s+/);
+    // One column: a header only if it is nothing but header words ("Барааны нэр", "Description of goods"), never a product.
+    const label = rows[0][0].split(/\s+/).filter((w) => !/^(of|the|and|&|\/)$/i.test(w));
     return { start: 0, hasHeader: rows.length > 1 && DESC_WORD_RE.test(rows[0][0]) && label.every((w) => HEADER_WORD_RE.test(w)) };
   }
   return { start, hasHeader: looksLikeHeaderRow(rows.slice(start)) };
