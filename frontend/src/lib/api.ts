@@ -68,6 +68,9 @@ export type ClassifyResult = {
   clarifying_question?: string | null;
   quick_replies?: string[];
   steps?: AgentStep[];
+  /** The agent's choice between several 8-digit codes, and the words of the line it rests on. Missing when the line does not decide it. */
+  nat_code?: string | null;
+  nat_basis?: string | null;
   /** Chapter-note excerpts the agent was actually given, so the broker can check what the reason cites. */
   notes_used?: { chapter: string; excerpt: string }[];
   /** The LLM's own estimate; `confidence` is this capped by the signals below. */

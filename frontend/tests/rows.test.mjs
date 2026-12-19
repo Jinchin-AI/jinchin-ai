@@ -57,6 +57,41 @@ for (const [name, over, opts] of [
     assert.notEqual(checkReason(row), "");
   });
 
+// Several 8-digit codes, named as gaali.mn names them.
+const CAR = "870332";
+const carNat = (n, age) => ({ ...nat(`${CAR}${n}0`), mn: `Суудлын автомашин (үйлдвэрлэгдсэн оноос хойших хугацаа нь ${age} жил)` });
+const car = (description, over = {}) => {
+  const nat_codes = [carNat(1, "0-3"), carNat(2, "4-6"), carNat(6, "7-9"), carNat(7, "10 ба түүнээс дээш")];
+  return { ...result(), description, code: CAR, nat_codes, search_top: CAR, candidates: [{ rank: 1, hs6: CAR, text: "Cars", nat_codes, similarity: 0.9 }], ...over };
+};
+const THIS_YEAR = new Date().getFullYear();
+
+test("the year in the line picks the 8-digit code, and the row can be ready", () => {
+  const row = newRow(car(`Diesel car 2.2L, ${THIS_YEAR - 5}`));
+  assert.equal(row.nat, `${CAR}20`);
+  assert.equal(row.natBy, `${THIS_YEAR - 5} он`);
+  assert.equal(row.state, "ready");
+  assert.equal(pickNat(row, `${CAR}60`).natBy, null, "the clerk's own pick replaces it");
+});
+
+test("without the year the clerk picks, and is told what decides", () => {
+  const row = newRow(car("Diesel car 2.2L"));
+  assert.equal(row.nat, null);
+  assert.equal(row.state, "check");
+  assert.match(checkReason(row), /үйлдвэрлэсэн он/);
+});
+
+test("the agent's own pick counts only with the words it rests on, and never against a number in the line", () => {
+  const words = { description: "Мах, хөлдөөсөн, сарлагийн", natCount: 2 };
+  const picked = (over) => newRow(result({ ...words, nat_code: `${CODE}11`, nat_basis: "сарлагийн", ...over }));
+  assert.equal(picked().nat, `${CODE}11`);
+  assert.equal(picked().natBy, "сарлагийн");
+  assert.equal(picked().state, "ready");
+  assert.equal(picked({ nat_basis: null }).nat, null);
+  assert.equal(picked({ nat_code: "99999999" }).nat, null);
+  assert.equal(newRow(car(`Car, ${THIS_YEAR - 5}`, { nat_code: `${CAR}10`, nat_basis: "Car" })).nat, `${CAR}20`);
+});
+
 test("a past approval with another code is offered, not applied", () => {
   const row = newRow(result(), { memory: approved(OTHER) });
   assert.equal(row.state, "check");

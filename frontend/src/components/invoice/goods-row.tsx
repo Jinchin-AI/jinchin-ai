@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { FLAG_LABEL } from "@/lib/border";
 import type { RowCost } from "@/lib/cost";
+import { narrowNats } from "@/lib/details";
 import { formatCode, formatNatCode } from "@/lib/hs";
 import { borderRival, checkReason, choices, codeFlags, natsFor, needsNat, READY_LABEL, type Row } from "@/lib/rows";
 import { Answering, ClarifyError, ClarifySteps, type ClarifyFailure } from "../clarify-steps";
@@ -72,6 +74,8 @@ export function GoodsRow({
 }) {
   const nats = natsFor(r.result, r.code);
   const askNat = r.state === "check" && needsNat(r);
+  const [allNats, setAllNats] = useState(false);
+  const fits = askNat ? narrowNats(r.result.description, nats).fits : nats;
   const question = r.state === "check" && !r.edited ? r.result.clarifying_question : null;
   const working = busy?.index === i;
   /** The answer being processed, or the one that failed. */
@@ -123,6 +127,7 @@ export function GoodsRow({
           <p className="mt-0.5 line-clamp-2 text-xs text-ink/60" title={name}>
             {name}
           </p>
+          {r.natBy && <p className="mt-0.5 text-xs text-brand">«{r.natBy}» гэснээс сонгов</p>}
           {r.supplierHs && (
             <p className={`mt-0.5 text-xs ${r.supplierHs === r.code ? "text-brand" : "text-ink/50"}`}>
               Нийлүүлэгч: <span className="tabular">{formatCode(r.supplierHs)}</span>
@@ -205,12 +210,17 @@ export function GoodsRow({
             )}
             {askNat && (
               <div className="mt-2 flex flex-wrap gap-2">
-                {nats.map((n) => (
+                {(allNats ? nats : fits).map((n) => (
                   <button key={n.code} type="button" onClick={() => onNat(n.code)} className={`${replyChip} text-left font-normal`}>
                     <span className="tabular font-semibold">{formatNatCode(n.code)}</span>
                     <span className="ml-1.5 text-ink/70">{n.mn}</span>
                   </button>
                 ))}
+                {!allNats && fits.length < nats.length && (
+                  <button type="button" onClick={() => setAllNats(true)} className="px-2 text-sm text-ink/65 underline-offset-4 hover:underline">
+                    Тайлбарт таарахгүй {nats.length - fits.length} кодыг харах
+                  </button>
+                )}
               </div>
             )}
             {r.memory && r.memory.code === r.code && !r.edited && (

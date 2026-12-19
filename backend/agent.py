@@ -10,8 +10,10 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 try:
+    from .facts import missing_fact
     from .query import clean_query
 except ImportError:
+    from facts import missing_fact
     from query import clean_query
 
 CYRILLIC_RE = re.compile(r"[\u0400-\u04FF]")
@@ -75,8 +77,20 @@ Do not add facts that are not stated. Reply with the description only.
 
 Invoice line: """
 
+NAT_PROMPT = """The product below is classified under 6-digit code {hs6}. Mongolia splits that code into these 8-digit codes:
+{codes}
+
+PRODUCT LINE: {line}
+
+Which 8-digit code does the line itself decide?
+- Choose only from what the line says. `basis` is the exact word or words of the line that decide it, copied as written.
+- When one code names a specific kind and the line clearly names a different kind, choose the "Бусад" (other) code; `basis` is then the kind the line names.
+- When the line does not say enough (the general name only, or no season, state, use or strength), return empty strings. Never guess.
+
+Return ONLY JSON: {{"code": "8-digit code or empty", "basis": "words copied from the line or empty"}}"""
+
 # Saved with every decision so an approval can be traced to the exact prompt and tariff data.
-PROMPT_VERSION = "gir-" + hashlib.sha256((SYSTEM_PROMPT + WORDING_PROMPT).encode("utf-8")).hexdigest()[:8]
+PROMPT_VERSION = "gir-" + hashlib.sha256((SYSTEM_PROMPT + WORDING_PROMPT + NAT_PROMPT).encode("utf-8")).hexdigest()[:8]
 TARIFF_EDITION = os.getenv("JINCHIN_TARIFF_EDITION", "HS 2022 / БТКУС (gaali.mn)")
 
 
@@ -271,6 +285,24 @@ class GIRAgent:
             raise ValueError("LLM reply is not an object")
         return res
 
+    def _pick_national(self, line, hs6, nats):
+        """(8-digit code, the words it rests on) when the words of the line decide between several codes, else None.
+
+        Codes split only by numbers (year, engine size, strength) are left to the website, which compares them exactly.
+        """
+        def leaf(n):
+            return n["mn"].split(" › ")[-1]
+        if len(nats) < 2 or all(re.search(r"\d", leaf(n)) or leaf(n).startswith("Бусад") for n in nats):
+            return None
+        codes = "\n".join(f"{n['code']}: {n['mn']} | {n.get('en') or ''}" for n in nats)
+        try:
+            res = _gemini_json(self.api_key, self.model, NAT_PROMPT.format(hs6=hs6, codes=codes, line=line), timeout=15)
+            code, basis = str(res.get("code") or ""), re.sub(r"\s+", " ", str(res.get("basis") or "")).strip()
+        except (OSError, http.client.HTTPException, KeyError, ValueError, AttributeError):
+            return None  # the broker picks, as before
+        said = basis.lower() in re.sub(r"\s+", " ", line).lower()
+        return (code, basis) if basis and said and code in {n["code"] for n in nats} else None
+
     def _self_check(self, prompt, code):
         try:
             again = self._decide(prompt, temperature=0.7)
@@ -383,6 +415,10 @@ class GIRAgent:
 
             clarify = str(res.get("clarifying_question") or "").strip() or None
             quick = [str(x).strip() for x in (res.get("quick_replies") or []) if str(x).strip()][:4]
+            assumed = missing_fact(description, chosen["hs6"])
+            if assumed and not clarify:
+                note, clarify, quick = assumed
+                reason = f"{reason} {note}"
             if not clarify:
                 quick = []
 
@@ -415,6 +451,9 @@ class GIRAgent:
                 out["code_text_mn"] = chosen["text_mn"]
             if "nat_codes" in chosen:
                 out["nat_codes"] = chosen["nat_codes"]
+                national = self._pick_national(description, chosen["hs6"], chosen["nat_codes"])
+                if national:
+                    out["nat_code"], out["nat_basis"] = national
             if clarify:
                 out["clarifying_question"] = clarify
                 if quick:

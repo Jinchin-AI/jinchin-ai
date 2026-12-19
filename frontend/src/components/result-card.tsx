@@ -5,11 +5,12 @@ import { useRef, useState } from "react";
 import type { AgentStep, ClassifyResult } from "@/lib/api";
 import type { ClarifyStep } from "@/lib/clarify";
 import { rateLabels } from "@/lib/cost";
+import { narrowNats } from "@/lib/details";
 import { auditOf, newId, saveDecision } from "@/lib/decisions";
 import { codePath, formatCode, formatNatCode, gaaliUrl, leafText } from "@/lib/hs";
 import { percent } from "@/lib/money";
 import { preferences } from "@/lib/origin";
-import { natOf, natsFor, NO_NAT } from "@/lib/rows";
+import { natFromLine, natOf, natsFor, NO_NAT, pickNatReason } from "@/lib/rows";
 import { Answering, ClarifyError, ClarifySteps, type ClarifyFailure } from "./clarify-steps";
 import { ConfidenceBadge } from "./confidence-badge";
 import { AlertIcon, ArrowIcon, CheckIcon, CopyIcon } from "./icons";
@@ -68,8 +69,11 @@ export function ResultCard({
   const changed = selected !== result.code;
   const others = result.candidates.filter((c) => c.hs6 !== selected);
   const nats = natsFor(result, chosen.hs6);
-  const nat8 = natOf(result, chosen.hs6, pickedNat);
+  const fromLine = natFromLine(result, chosen.hs6);
+  const nat8 = natOf(result, chosen.hs6, pickedNat ?? fromLine?.code);
   const pickNat = nats.length > 1;
+  const [allNats, setAllNats] = useState(false);
+  const fits = allNats ? nats : narrowNats(result.description, nats).fits;
   const shown = editing ? others : others.slice(0, 2);
 
   function choose(hs6: string) {
@@ -144,9 +148,10 @@ export function ResultCard({
           {!nat8 && (
             <p id="nat-missing" className="flex max-w-[460px] items-start gap-1.5 text-sm text-warn">
               <AlertIcon className="mt-0.5 size-3.5 shrink-0" />
-              {pickNat ? "Батлахын өмнө доорх 8 оронтой кодоос нэгийг сонгоно уу." : NO_NAT}
+              {pickNat ? pickNatReason(result, chosen.hs6) : NO_NAT}
             </p>
           )}
+          {fromLine && nat8 === fromLine.code && <p className="text-sm text-brand">8 оронтой кодыг «{fromLine.by}» гэснээс сонгов.</p>}
         </div>
 
         <div className="grid w-full grid-cols-3 gap-2 sm:ml-auto sm:flex sm:w-auto sm:items-center sm:gap-2.5">
@@ -249,7 +254,7 @@ export function ResultCard({
             </a>
           </div>
           <ul className="flex flex-col divide-y divide-ink/10">
-            {nats.map((n) => (
+            {fits.map((n) => (
               <li key={n.code} className="flex flex-wrap items-start gap-2 py-2 first:pt-0 last:pb-0">
                 {pickNat && (
                   <input
@@ -309,6 +314,11 @@ export function ResultCard({
               </li>
             ))}
           </ul>
+          {fits.length < nats.length && (
+            <button type="button" onClick={() => setAllNats(true)} className="self-start text-sm text-ink/65 underline-offset-4 hover:underline">
+              Тайлбарт таарахгүй {nats.length - fits.length} кодыг харах
+            </button>
+          )}
         </div>
       )}
 

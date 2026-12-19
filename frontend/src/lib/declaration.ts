@@ -132,6 +132,7 @@ export async function buildWorkbook(
     const notes = [
       r.state === "check" ? checkReason(r) : "",
       r.nat ? "" : nats.length ? "8 оронтой дэд кодоо сонгоно" : "8 оронтой код олдсонгүй",
+      r.natBy ? `8 оронтой кодыг «${r.natBy}» гэснээс сонгов.` : "",
       q.needsInput ? `Тоог ${unitBy(q.unit)} оруулна` : "",
     ].filter(Boolean);
     const invoiceQty = [r.line?.qty, r.line?.unit].filter(Boolean).join(" ");

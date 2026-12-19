@@ -6,6 +6,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import agent  # noqa: E402
+from facts import missing_fact  # noqa: E402
 from query import clean_query  # noqa: E402
 
 
@@ -34,6 +35,40 @@ class CleanQuery(unittest.TestCase):
         ):
             self.assertEqual(clean_query(line), line)
 
+
+
+class MissingFact(unittest.TestCase):
+    def test_battery_chemistry_is_asked(self):
+        for line in ("Toyota Prius hybrid battery pack", "Car battery 12V 70Ah", "Гар утасны батарей", "battery pack with lead wires"):
+            self.assertIsNotNone(missing_fact(line, "850750"), line)
+
+    def test_not_when_it_is_stated(self):
+        for line in ("Li-ion battery pack, 48V", "Toyota Prius hybrid battery pack (Литий-ион)", "NiMH cells", "Lead-acid battery", "Хар тугалган аккумулятор", "LiFePO4 12V 100Ah"):
+            self.assertIsNone(missing_fact(line, "850760"), line)
+
+    def test_only_where_it_matters(self):
+        self.assertIsNone(missing_fact("Battery parts", "850790"))
+        self.assertIsNone(missing_fact("Smartphone", "851713"))
+
+
+class NationalCode(unittest.TestCase):
+    BEEF = [{"code": "02023010", "mn": "Үхрийн", "en": "Of cattle"}, {"code": "02023020", "mn": "Сарлагийн", "en": "Of yak"}]
+
+    def pick(self, line, reply, nats=BEEF):
+        with mock.patch.object(agent, "_gemini_json", lambda *a, **k: reply) as _:
+            return agent.GIRAgent(FakeSearcher(), api_key="test")._pick_national(line, "020230", nats)
+
+    def test_words_of_the_line_decide(self):
+        self.assertEqual(self.pick("Мах, хөлдөөсөн, сарлагийн", {"code": "02023020", "basis": "Сарлагийн"}), ("02023020", "Сарлагийн"))
+
+    def test_a_guess_is_dropped(self):
+        for reply in ({"code": "02023010", "basis": "үхрийн"}, {"code": "02023010", "basis": ""}, {"code": "", "basis": ""}, {"code": "99999999", "basis": "Мах"}, [], "x"):
+            self.assertIsNone(self.pick("Мах, хөлдөөсөн", reply), reply)
+
+    def test_numbers_are_left_to_the_website(self):
+        cars = [{"code": "87033210", "mn": "хугацаа нь 0-3 жил"}, {"code": "87033220", "mn": "хугацаа нь 4-6 жил"}, {"code": "87033290", "mn": "Бусад (түргэн)"}]
+        with mock.patch.object(agent, "_gemini_json", side_effect=AssertionError("no call expected")):
+            self.assertIsNone(agent.GIRAgent(FakeSearcher(), api_key="test")._pick_national("Car, 2022", "870332", cars))
 
 
 def cand(rank, hs6, text):
@@ -106,6 +141,16 @@ class Agent(unittest.TestCase):
                             decision("900659", retry_query="nickel-metal hydride battery"), decision("850750"))
         self.assertEqual(len(prompts), 3)
         self.assertNotIn("hydride", prompts[2].split("## CANDIDATES")[0])
+
+    def test_assumed_battery_chemistry_goes_to_the_broker(self):
+        out, _, _ = run("Toyota Prius hybrid battery pack", CAMERA, "Battery pack for hybrid vehicle", decision("850750"))
+        self.assertTrue(out["needs_review"])
+        self.assertLess(out["confidence"], 0.7)
+        self.assertEqual(out["clarifying_question"], "Аккумулятор нь ямар төрлийн вэ?")
+        self.assertIn("Литий-ион", out["quick_replies"])
+        self.assertIn("таамаг", out["reason"])
+        answered, _, _ = run("Toyota Prius hybrid battery pack (Литий-ион)", CAMERA, "Lithium-ion battery pack for hybrid vehicle", decision("850760"))
+        self.assertNotIn("clarifying_question", answered)
 
     def test_an_odd_reply_fails_only_its_own_line(self):
         out, _, _ = run("Smartphone", CAMERA, "Smartphone", [decision("851713")])
