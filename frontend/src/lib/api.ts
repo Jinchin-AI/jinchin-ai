@@ -90,6 +90,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public kind: "offline" | "invalid" | "server" | "busy",
+    public status?: number,
   ) {
     super(message);
   }
@@ -120,7 +121,7 @@ async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promi
     throw new ApiError(detail, "busy");
   }
   if (!data) throw new ApiError("Сервертэй холбогдож чадсангүй.", "offline");
-  throw new ApiError("Серверт алдаа гарлаа. Хэсэг хүлээгээд дахин оролдоно уу.", "server");
+  throw new ApiError("Серверт алдаа гарлаа. Хэсэг хүлээгээд дахин оролдоно уу.", "server", res.status);
 }
 
 export async function classify(text: string, k = 15): Promise<ClassifyResult> {
@@ -175,8 +176,15 @@ export type ExtractedRow = { description: string; material: string; hs_code: str
 
 /** Invoice line items from masked invoice text (backend /extract, Gemini). Only masked text is sent. */
 export async function extractRows(text: string): Promise<ExtractedRow[]> {
-  const data = await post<{ rows: ExtractedRow[] }>("/extract", { text });
-  return data.rows;
+  try {
+    const data = await post<{ rows: ExtractedRow[] }>("/extract", { text });
+    return data.rows;
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404)
+      // The backend is older than this site: retrying will not help.
+      throw new ApiError("PDF, зураг унших үйлчилгээ одоогоор ажиллахгүй байна. Excel эсвэл CSV файл оруулна уу.", "server", 404);
+    throw e;
+  }
 }
 
 export const MAX_LINES = 1000;

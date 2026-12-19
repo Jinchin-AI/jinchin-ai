@@ -21,6 +21,12 @@ export function declQuantity(row: Row): { unit: string | null; qty: string; need
   return { unit, qty: "", needsInput: status === "convert" && !!row.line?.qty };
 }
 
+/** A real number for Excel so quantities can be summed; anything unclear ("1.200,5", "2-3") stays as typed. */
+function qtyCell(qty: string): number | string {
+  const plain = /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(qty) ? qty.replaceAll(",", "") : qty;
+  return /^\d+(\.\d+)?$/.test(plain) ? Number(plain) : qty;
+}
+
 /** The 8-digit name with its heading, since leaves alone are often just "Бусад". */
 function natName(row: Row): string {
   const cand = row.result.candidates.find((c) => c.hs6 === row.code);
@@ -132,7 +138,7 @@ export async function buildWorkbook(source: Source, rows: Row[]): Promise<{ blob
       r.nat ?? r.code,
       natName(r),
       q.unit ? `${unitLabel(q.unit)} (${q.unit})` : "",
-      q.qty,
+      qtyCell(q.qty),
       invoiceQty,
       r.line?.origin ?? "",
       ...FLAGS.map((f) => (flags.includes(f) ? "Тийм" : "")),
