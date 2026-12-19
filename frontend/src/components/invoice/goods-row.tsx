@@ -4,6 +4,7 @@ import type { RowCost } from "@/lib/cost";
 import { narrowNats } from "@/lib/details";
 import { formatCode, formatNatCode } from "@/lib/hs";
 import { borderRival, checkReason, choices, codeFlags, codeName, natsFor, needsNat, READY_LABEL, type Row } from "@/lib/rows";
+import type { TypedCode } from "@/lib/typed-code";
 import { Answering, ClarifyError, ClarifySteps, type ClarifyFailure } from "../clarify-steps";
 import { AlertIcon, ChevronIcon } from "../icons";
 import { CostCell, RowLedger } from "./cost-cell";
@@ -37,6 +38,7 @@ export function GoodsRow({
   onConfirm,
   onNat,
   onCode,
+  onTyped,
   onSenior,
   onQty,
   onValue,
@@ -58,6 +60,7 @@ export function GoodsRow({
   onConfirm: () => void;
   onNat: (code: string) => void;
   onCode: (hs6: string) => void;
+  onTyped: (c: TypedCode) => void;
   onSenior: (to: boolean) => void;
   onQty: (v: string) => void;
   onValue: (v: string) => void;
@@ -266,7 +269,7 @@ export function GoodsRow({
                   Зөв
                 </button>
               )}
-              <CodePicker r={r} i={i} onCode={onCode} />
+              <CodePicker r={r} i={i} onCode={onCode} onTyped={onTyped} />
               {!askNat && <NatPicker r={r} i={i} onNat={onNat} />}
               <button type="button" onClick={() => onSenior(true)} className="text-ink/65 underline-offset-4 hover:underline">
                 Ахлахад илгээх
@@ -284,7 +287,7 @@ export function GoodsRow({
             {showCost && <RowLedger r={r} c={cost} onOrigin={onOrigin} />}
             {!needsWork && (
               <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-                <CodePicker r={r} i={i} onCode={onCode} />
+                <CodePicker r={r} i={i} onCode={onCode} onTyped={onTyped} />
                 <NatPicker r={r} i={i} onNat={onNat} />
                 {r.state === "senior" ? (
                   <button type="button" onClick={() => onSenior(false)} className="text-ink/65 underline-offset-4 hover:underline">

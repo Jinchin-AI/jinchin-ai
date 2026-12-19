@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { codeInfo } from "@/lib/api";
+import { codeInfo, type Candidate } from "@/lib/api";
 import { resolveDecision, type Decision } from "@/lib/decisions";
 import { formatCode, leafText } from "@/lib/hs";
+import { CodeInput, TypeOption } from "./code-input";
 import { AlertIcon, CheckIcon } from "./icons";
 import { formatDate, useDecisions } from "./use-decisions";
 
@@ -121,13 +122,15 @@ function ReviewItem({
   onResolved: () => void;
 }) {
   const [code, setCode] = useState(d.chosen_code);
-  const [note, setNote] = useState("");
+  const [typing, setTyping] = useState(false);
+  const [typed, setTyped] = useState<Candidate[]>([]);
+  // Starts with the clerk's note, e.g. the answers to the AI's questions: saving replaces the note.
+  const [note, setNote] = useState(d.note ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const candidates = d.candidates.some((c) => c.hs6 === code)
-    ? d.candidates
-    : [{ rank: 0, hs6: code, text: "", similarity: 0 }, ...d.candidates];
+  const known = [...typed, ...d.candidates];
+  const candidates = known.some((c) => c.hs6 === code) ? known : [{ rank: 0, hs6: code, text: "", similarity: 0 }, ...known];
   const labelOf = (c: { hs6: string; text: string; text_mn?: string }) =>
     c.text_mn || mnByCode[c.hs6] || c.text;
   const selected = candidates.find((c) => c.hs6 === code);
@@ -160,6 +163,7 @@ function ReviewItem({
           </p>
         </div>
         <span className="rounded-full bg-warn/10 px-2.5 py-1 text-xs font-semibold text-warn">Хянагдаж буй</span>
+        {d.reason && <p className="w-full text-sm text-ink/75">{d.reason}</p>}
       </div>
 
       <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -171,7 +175,7 @@ function ReviewItem({
             id={`code-${d.id}`}
             value={code}
             disabled={busy}
-            onChange={(e) => setCode(e.target.value)}
+            onChange={(e) => (e.target.value ? setCode(e.target.value) : setTyping(true))}
             className="tabular w-full min-w-0 truncate rounded-xl border border-ink/20 bg-paper px-3 py-2.5 text-[15px] font-semibold focus:border-brand focus:outline-2 focus:outline-brand/25"
           >
             {candidates.map((c) => {
@@ -184,7 +188,19 @@ function ReviewItem({
                 </option>
               );
             })}
+            <TypeOption />
           </select>
+          {typing && (
+            <CodeInput
+              label="Код бичих"
+              onCancel={() => setTyping(false)}
+              onCode={({ cand }) => {
+                if (!known.some((c) => c.hs6 === cand.hs6)) setTyped([cand, ...typed]);
+                setCode(cand.hs6);
+                setTyping(false);
+              }}
+            />
+          )}
           {text && <p className="line-clamp-3 text-xs text-ink/60">{text.replaceAll(" > ", " › ")}</p>}
         </div>
         <div className="flex flex-col gap-1.5">

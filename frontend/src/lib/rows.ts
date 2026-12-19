@@ -202,6 +202,12 @@ export function pickCode(row: Row, hs6: string): Row {
   return { ...row, code: hs6, nat, natBy: chosen?.by ?? null, edited: true, state: nat ? "ready" : "check" };
 }
 
+/** The clerk types a code; `cand` is what the tariff says about it. Typing the current code accepts it. */
+export function pickTyped(row: Row, cand: Candidate, nat: string | null): Row {
+  const next = cand.hs6 === row.code ? confirmRow(row) : pickCode({ ...row, result: withCandidate(row.result, cand) }, cand.hs6);
+  return nat ? pickNat(next, nat) : next;
+}
+
 /** A past approval of this exact item (or a similar one) names a different code. */
 function memoryConflict(memory: MemoryHit | null | undefined, code: string): boolean {
   return !!memory && memory.code !== code;

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { AgentStep } from "@/lib/api";
 import { FLAG_HINT, FLAG_LABEL, unitBy, unitLabel } from "@/lib/border";
 import { rowOrigin } from "@/lib/cost";
@@ -5,6 +6,8 @@ import { codePath, formatCode, formatNatCode, gaaliUrl, leafText } from "@/lib/h
 import { percent } from "@/lib/money";
 import { preferences } from "@/lib/origin";
 import { codeFlags, declQuantity, natsFor, type Row } from "@/lib/rows";
+import type { TypedCode } from "@/lib/typed-code";
+import { CodeInput, TypeOption } from "../code-input";
 
 const TOOL_LABEL: Record<string, string> = {
   translate: "Орчуулга",
@@ -76,21 +79,24 @@ export function Border({ r, i, onQty }: { r: Row; i: number; onQty: (v: string) 
   );
 }
 
-export function CodePicker({ r, i, onCode }: { r: Row; i: number; onCode: (hs6: string) => void }) {
+export function CodePicker({ r, i, onCode, onTyped }: { r: Row; i: number; onCode: (hs6: string) => void; onTyped: (c: TypedCode) => void }) {
+  const [typing, setTyping] = useState(false);
+  if (typing) return <CodeInput label={`${i + 1}-р барааны код бичих`} onCode={onTyped} onCancel={() => setTyping(false)} />;
   return (
     <label className="inline-flex max-w-full flex-wrap items-center gap-1.5 text-ink/70">
       <span>Өөр код:</span>
       <select
         aria-label={`${i + 1}-р барааны код солих`}
         value={r.code}
-        onChange={(e) => onCode(e.target.value)}
-        className="tabular max-w-[min(280px,100%)] truncate rounded-lg border border-ink/20 bg-paper px-2 py-1 text-sm focus:border-brand focus:outline-2 focus:outline-brand/25"
+        onChange={(e) => (e.target.value ? onCode(e.target.value) : setTyping(true))}
+        className="tabular w-[280px] max-w-full truncate rounded-lg border border-ink/20 bg-paper px-2 py-1 text-sm focus:border-brand focus:outline-2 focus:outline-brand/25"
       >
         {r.result.candidates.map((c) => (
           <option key={c.hs6} value={c.hs6}>
             {formatCode(c.hs6)} — {leafText(c.text_mn || c.text).slice(0, 50)}
           </option>
         ))}
+        <TypeOption />
       </select>
     </label>
   );
@@ -107,7 +113,7 @@ export function NatPicker({ r, i, onNat }: { r: Row; i: number; onNat: (code: st
         aria-label={`${i + 1}-р барааны 8 оронтой код`}
         value={r.nat ?? ""}
         onChange={(e) => onNat(e.target.value)}
-        className="tabular max-w-[min(280px,100%)] truncate rounded-lg border border-ink/20 bg-paper px-2 py-1 text-sm focus:border-brand focus:outline-2 focus:outline-brand/25"
+        className="tabular w-[280px] max-w-full truncate rounded-lg border border-ink/20 bg-paper px-2 py-1 text-sm focus:border-brand focus:outline-2 focus:outline-brand/25"
       >
         {!r.nat && <option value="">Сонгоно уу</option>}
         {nats.map((n) => (

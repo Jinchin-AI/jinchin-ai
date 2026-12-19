@@ -5,7 +5,7 @@ import { rowCosts, type CostSettings } from "@/lib/cost";
 import { buildWorkbook, type Source } from "@/lib/declaration";
 import { saveDecisions } from "@/lib/decisions";
 import { toSave, type Unsaved } from "@/lib/export-history";
-import { confirmRow, pickCode, pickNat, type Row } from "@/lib/rows";
+import { confirmRow, pickCode, pickNat, pickTyped, type Row } from "@/lib/rows";
 import type { ClarifyFailure } from "../clarify-steps";
 import { NO_SETTINGS, useFx } from "../cost-fields";
 import { CostPanel } from "./cost-panel";
@@ -275,6 +275,7 @@ export function Results({
                 onConfirm={() => setRow(i, confirmRow)}
                 onNat={(code) => setRow(i, (row) => pickNat(row, code))}
                 onCode={(hs6) => setRow(i, (row) => pickCode(row, hs6))}
+                onTyped={({ cand, nat }) => setRow(i, (row) => pickTyped(row, cand, nat))}
                 onSenior={(to) => setRow(i, (row) => ({ ...row, state: to ? "senior" : "check" }))}
                 onQty={(v) => setRow(i, (row) => ({ ...row, declQty: v }))}
                 onValue={(v) => setRow(i, (row) => ({ ...row, value: v }))}
