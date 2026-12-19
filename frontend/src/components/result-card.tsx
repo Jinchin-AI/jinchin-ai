@@ -221,6 +221,66 @@ export function ResultCard({
         </div>
       )}
 
+      {/* The question comes first: its answer can change the code. */}
+      {steps.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-2xl bg-paper p-5">
+          <p className="text-xs font-medium text-ink/60">Өгсөн тодруулга</p>
+          <ClarifySteps steps={steps} />
+        </div>
+      )}
+      {!changed && result.clarifying_question && onClarify && decision === null && (
+        <form
+          className="flex flex-col gap-2.5 rounded-2xl bg-warn/[0.08] p-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const ans = clarify.trim();
+            if (ans && !locked) onClarify(ans, nat8);
+          }}
+        >
+          <p className="text-xs font-semibold text-warn">Нэмэлт мэдээлэл хэрэгтэй</p>
+          <p className="text-[15px] font-medium text-ink/90">{result.clarifying_question}</p>
+          {result.quick_replies && result.quick_replies.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {result.quick_replies.map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  disabled={locked}
+                  aria-pressed={given === opt}
+                  onClick={() => onClarify(opt, nat8)}
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                    given === opt
+                      ? "border-brand bg-brand text-on-brand disabled:opacity-80"
+                      : "border-brand/30 bg-paper text-brand hover:bg-brand hover:text-on-brand disabled:opacity-50"
+                  }`}
+                >
+                  {opt}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <input
+              value={clarify}
+              onChange={(e) => setClarify(e.target.value)}
+              placeholder="Эсвэл өөрөө бичих…"
+              aria-label="Тодруулга бичих"
+              disabled={locked}
+              className="min-w-0 flex-1 basis-[160px] disabled:opacity-50 rounded-full border border-ink/20 bg-paper px-3 py-1.5 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
+            />
+            <button
+              type="submit"
+              disabled={locked || !clarify.trim()}
+              className="rounded-full bg-brand px-3.5 py-1.5 text-xs font-semibold text-on-brand hover:bg-brand-strong disabled:opacity-50"
+            >
+              Дахин ангилах
+            </button>
+          </div>
+          {answering !== null && <Answering answer={answering} />}
+          {failure && <ClarifyError failure={failure} onRetry={locked ? undefined : () => onClarify(failure.answer, nat8)} />}
+        </form>
+      )}
+
       {/* Chapter → heading → subheading */}
       <ol aria-label="Кодын зам" className="grid gap-3 md:grid-cols-[1fr_auto_1fr_auto_1fr]">
         {codePath(chosen.hs6, chosen.text_mn || chosen.text).map((step, i, all) => (
@@ -378,64 +438,6 @@ export function ResultCard({
                 })}
               </ol>
             </div>
-          )}
-          {steps.length > 0 && (
-            <div className="mt-2 flex flex-col gap-2">
-              <p className="text-xs font-medium text-ink/60">Өгсөн тодруулга</p>
-              <ClarifySteps steps={steps} />
-            </div>
-          )}
-          {!changed && result.clarifying_question && onClarify && decision === null && (
-            <form
-              className="mt-2 flex flex-col gap-2.5 rounded-xl bg-warn/[0.08] p-3.5"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const ans = clarify.trim();
-                if (ans && !locked) onClarify(ans, nat8);
-              }}
-            >
-              <p className="text-xs font-semibold text-warn">Нэмэлт мэдээлэл хэрэгтэй</p>
-              <p className="text-sm font-medium text-ink/90">{result.clarifying_question}</p>
-              {result.quick_replies && result.quick_replies.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {result.quick_replies.map((opt) => (
-                    <button
-                      key={opt}
-                      type="button"
-                      disabled={locked}
-                      aria-pressed={given === opt}
-                      onClick={() => onClarify(opt, nat8)}
-                      className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-                        given === opt
-                          ? "border-brand bg-brand text-on-brand disabled:opacity-80"
-                          : "border-brand/30 bg-paper text-brand hover:bg-brand hover:text-on-brand disabled:opacity-50"
-                      }`}
-                    >
-                      {opt}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <div className="flex flex-wrap gap-2">
-                <input
-                  value={clarify}
-                  onChange={(e) => setClarify(e.target.value)}
-                  placeholder="Эсвэл өөрөө бичих…"
-                  aria-label="Тодруулга бичих"
-                  disabled={locked}
-                  className="min-w-0 flex-1 basis-[160px] disabled:opacity-50 rounded-full border border-ink/20 bg-paper px-3 py-1.5 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
-                />
-                <button
-                  type="submit"
-                  disabled={locked || !clarify.trim()}
-                  className="rounded-full bg-brand px-3.5 py-1.5 text-xs font-semibold text-on-brand hover:bg-brand-strong disabled:opacity-50"
-                >
-                  Дахин ангилах
-                </button>
-              </div>
-              {answering !== null && <Answering answer={answering} />}
-              {failure && <ClarifyError failure={failure} onRetry={locked ? undefined : () => onClarify(failure.answer, nat8)} />}
-            </form>
           )}
         </div>
 

@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { ApiError, canRetry, classify, errorText, type ClassifyResult } from "@/lib/api";
 import { codeLabel, reclassify, type ClarifyStep } from "@/lib/clarify";
-import { natOf } from "@/lib/rows";
+import { natFromLine, natOf } from "@/lib/rows";
 import { AgentStages } from "./agent-stages";
 import type { ClarifyFailure } from "./clarify-steps";
 import { ResultCard } from "./result-card";
@@ -66,7 +66,8 @@ export function Lookup() {
     try {
       const next = await reclassify(source, steps, question, answer);
       if (id !== latest.current) return;
-      const step = { question, answer, from: codeLabel(result, result.code, nat), to: codeLabel(next, next.code, natOf(next, next.code)) };
+      const nextNat = natOf(next, next.code, natFromLine(next, next.code)?.code);
+      const step = { question, answer, from: codeLabel(result, result.code, nat), to: codeLabel(next, next.code, nextNat) };
       setState({ status: "done", result: next, key: id, source, steps: [...steps, step], answering: null, failure: null });
     } catch (e) {
       if (id !== latest.current) return;
