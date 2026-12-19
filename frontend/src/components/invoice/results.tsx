@@ -15,8 +15,8 @@ import { BorderSummary, ExportStatus, IncompleteNotice, type ExcelMessage, type 
 import { ResultsToolbar, type Filter, type Progress } from "./results-toolbar";
 import { BusyNotice } from "./status";
 
-/** backend/agent.py runs 6 rows in parallel per request. */
-export const CHUNK = 6;
+/** backend/agent.py runs 10 rows in parallel per request. */
+export const CHUNK = 10;
 
 function download(name: string, blob: Blob) {
   const url = URL.createObjectURL(blob);

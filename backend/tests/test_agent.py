@@ -152,6 +152,27 @@ class Agent(unittest.TestCase):
         answered, _, _ = run("Toyota Prius hybrid battery pack (Литий-ион)", CAMERA, "Lithium-ion battery pack for hybrid vehicle", decision("850760"))
         self.assertNotIn("clarifying_question", answered)
 
+    def test_without_the_fast_model_the_main_one_writes_the_wording(self):
+        def fake(key, model, text, **kw):
+            if model == "gone":
+                raise agent.urllib.error.HTTPError("", 404, "", None, None)
+            return "Smartphone" if text.startswith(agent.WORDING_PROMPT) else decision("851713")
+
+        with mock.patch.object(agent, "_gemini_json", fake):
+            a = agent.GIRAgent(FakeSearcher(), api_key="test")
+            a.fast_model = "gone"
+            self.assertEqual(a.classify_batch(["Apple iPhone 15"], [CAMERA])[0]["steps"][0]["summary"], "«Smartphone»")
+
+    def test_without_any_wording_the_line_is_still_classified(self):
+        def fake(key, model, text, **kw):
+            if text.startswith(agent.WORDING_PROMPT):
+                raise OSError("timeout")
+            return decision("900659")
+
+        with mock.patch.object(agent, "_gemini_json", fake):
+            out = agent.GIRAgent(FakeSearcher(), api_key="test").classify_batch(["Camera"], [CAMERA])[0]
+        self.assertEqual((out["code"], out["decided_by"]), ("900659", "agent"))
+
     def test_an_odd_reply_fails_only_its_own_line(self):
         out, _, _ = run("Smartphone", CAMERA, "Smartphone", [decision("851713")])
         self.assertEqual(out["decided_by"], "retrieval")

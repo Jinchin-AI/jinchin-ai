@@ -133,11 +133,10 @@ def score_confidence(llm_conf, chosen, initial_candidates, verified, clarify, se
 def _gemini_json(api_key, model, user_text, system_text=None, json_mode=True, timeout=25, thinking=0, temperature=0.0):
     body = {
         "contents": [{"role": "user", "parts": [{"text": user_text}]}],
-        "generationConfig": {
-            "temperature": temperature,
-            "thinkingConfig": {"thinkingBudget": thinking},
-        },
+        "generationConfig": {"temperature": temperature},
     }
+    if thinking is not None:  # the lite models refuse this setting
+        body["generationConfig"]["thinkingConfig"] = {"thinkingBudget": thinking}
     if json_mode:
         body["generationConfig"]["responseMimeType"] = "application/json"
     if system_text:
@@ -177,6 +176,8 @@ class GIRAgent:
         self.notes = chapter_notes or {}
         self.api_key = api_key or os.getenv("JINCHIN_LLM_API_KEY") or os.getenv("GEMINI_API_KEY")
         self.model = model or os.getenv("JINCHIN_LLM_MODEL", "gemini-3.8-flash")
+        # For the search wording only: as good for the shortlist as the main model, in 0.6 s instead of 2.2 s.
+        self.fast_model = os.getenv("JINCHIN_LLM_FAST_MODEL", "gemini-3.5-flash-lite")
         self.thinking = int(os.getenv("JINCHIN_LLM_THINKING", "0"))
         # Optional 2nd decision at a higher temperature; doubles LLM cost, so off by default.
         self.self_check = os.getenv("JINCHIN_SELF_CHECK", "0") == "1"
@@ -190,8 +191,16 @@ class GIRAgent:
 
     def _wording(self, text):
         """The line in the tariff's own words, in English whatever its language. They are closer to the codes' texts."""
-        out = _gemini_json(self.api_key, self.model, WORDING_PROMPT + text, json_mode=False, timeout=15)
-        return re.sub(r"\s+", " ", out).strip(" .\"'«»")[:300]
+        for model, thinking in ((self.fast_model, None), (self.model, 0)):
+            try:
+                out = _gemini_json(self.api_key, model, WORDING_PROMPT + text, json_mode=False, timeout=10, thinking=thinking)
+                return re.sub(r"\s+", " ", out).strip(" .\"'«»")[:300]
+            except urllib.error.HTTPError as e:
+                if e.code not in (400, 404):  # only a refused model is worth a second try
+                    break
+            except (OSError, http.client.HTTPException, KeyError, ValueError):
+                break
+        return ""  # search with the line itself
 
     def _merge_candidates(self, base_cands, extra_cands, k):
         # Fuse by rank (RRF) so cross-lingual cosine scale differences cannot evict native-script hits.
@@ -462,7 +471,7 @@ class GIRAgent:
         except (OSError, http.client.HTTPException, KeyError, ValueError):
             return self._fallback(candidates, steps=steps)
 
-    def classify_batch(self, descriptions, initial_batches, k=15, max_workers=6):
+    def classify_batch(self, descriptions, initial_batches, k=15, max_workers=10):
         if not self.enabled or len(descriptions) == 0:
             return [self._fallback(c) for c in initial_batches]
         if len(descriptions) == 1:
