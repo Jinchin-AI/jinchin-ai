@@ -11,7 +11,8 @@ import { buildWorkbook, declQuantity, type Source } from "@/lib/declaration";
 import { borderRival, checkReason, choices, codeFlags, confirmRow, natsFor, needsNat, newRow, pickCode, pickNat, READY_LABEL, STATE_LABEL, withCandidate, type Row, type RowState } from "@/lib/rows";
 import { codePath, formatCode, formatNatCode, gaaliUrl, leafText } from "@/lib/hs";
 import { sampleLines } from "@/lib/samples";
-import { extractItems, parseInvoiceFile, type LineInfo, type ParsedSheet } from "@/lib/spreadsheet";
+import { clip, FileError, MAX_DESCRIPTION, numberList } from "@/lib/file-check";
+import { extractItems, parseInvoiceFile, sheetNotes, type LineInfo, type ParsedSheet } from "@/lib/spreadsheet";
 import { AgentStages } from "./agent-stages";
 import { AlertIcon, ArrowIcon, CheckIcon, ChevronIcon, CopyIcon, UploadIcon } from "./icons";
 
@@ -89,7 +90,13 @@ export function Invoice() {
   /** The server refused the last request (HTTP 429); it is sent again at this time. */
   const [waitUntil, setWaitUntil] = useState<number | null>(null);
 
-  const items = lines(text);
+  const typed = lines(text);
+  const items = typed.map(clip);
+  const long = typed.flatMap((l, i) => (l.length > MAX_DESCRIPTION ? [i + 1] : []));
+  const notes = [
+    ...(upload ? sheetNotes(upload.sheet, upload.column, upload.skipHeader) : []),
+    ...(long.length ? [`${long.length} барааны тайлбар хэт урт. Эхний ${MAX_DESCRIPTION} тэмдэгтийг л ашиглана. Барааны дугаар: ${numberList(long)}.`] : []),
+  ];
   const tooMany = items.length > MAX_LINES;
   const rows = state.status === "done" || state.status === "loading" ? state.rows : [];
   const pending = rows.filter((r) => r.state === "check").length;
@@ -98,19 +105,15 @@ export function Invoice() {
   const step = rows.length === 0 ? 1 : pending > 0 ? 2 : batch.complete ? 3 : 1;
 
   async function handleFile(file: File | undefined) {
-    if (!file) return;
+    if (!file || reading) return;
     setUploadError(null);
     setReading("Файлыг уншиж байна…");
     try {
       const sheet = await parseInvoiceFile(file, setReading);
       const info = { sheet, file, column: sheet.defaultColumn, skipHeader: sheet.defaultSkipHeader, details: sheet.detailColumns, hsColumn: sheet.hsColumn };
-      if (extractItems(sheet, info.column, info.skipHeader, info.details, info.hsColumn).length === 0) {
-        setUploadError("Файлаас барааны тайлбар олдсонгүй.");
-        return;
-      }
       applyUpload(info);
     } catch (e) {
-      setUploadError(e instanceof Error ? e.message : "Файлыг уншиж чадсангүй.");
+      setUploadError(e instanceof FileError || e instanceof ApiError ? e.message : "Файлыг уншиж чадсангүй. Дахин оролдоно уу.");
     } finally {
       setReading(null);
     }
@@ -313,10 +316,13 @@ export function Invoice() {
             <input
               ref={fileRef}
               type="file"
-              accept=".xlsx,.csv,.tsv,.txt,.pdf,.png,.jpg,.jpeg,.webp"
+              accept=".xlsx,.xls,.csv,.tsv,.txt,.pdf,.png,.jpg,.jpeg,.webp"
               className="sr-only"
               id="invoice-file"
-              onChange={(e) => handleFile(e.target.files?.[0])}
+              onChange={(e) => {
+                handleFile(e.target.files?.[0]);
+                e.target.value = ""; // so the same file can be chosen again after it is fixed
+              }}
             />
             {upload ? (
               <p className="text-[15px] font-semibold">
@@ -411,9 +417,18 @@ export function Invoice() {
 
           {reading && <p className="text-sm text-ink/65" aria-live="polite">{reading}</p>}
           {uploadError && (
-            <p role="alert" className="flex items-center gap-2 text-sm text-warn">
-              <AlertIcon className="size-4" /> {uploadError}
+            <p role="alert" className="flex items-start gap-2 text-sm text-warn">
+              <AlertIcon className="mt-0.5 size-4 shrink-0" /> <span className="min-w-0 break-words">{uploadError}</span>
             </p>
+          )}
+          {!reading && notes.length > 0 && (
+            <ul role="status" className="flex flex-col gap-1.5 text-sm text-ink/80">
+              {notes.map((n) => (
+                <li key={n} className="flex items-start gap-2">
+                  <AlertIcon className="mt-0.5 size-4 shrink-0 text-warn" /> <span className="min-w-0 break-words">{n}</span>
+                </li>
+              ))}
+            </ul>
           )}
 
           {!upload && (showPaste || text) && (
@@ -500,7 +515,7 @@ export function Invoice() {
           source={upload ? upload.sheet.fileName : "Хуулж тавьсан жагсаалт"}
           sourceData={
             upload
-              ? { fileName: upload.sheet.fileName, file: upload.file, rows: upload.sheet.rows }
+              ? { fileName: upload.sheet.fileName, file: upload.file, rows: [...upload.sheet.before, ...upload.sheet.rows], sheetName: upload.sheet.sheetName }
               : { fileName: "nekhemjlekh", file: null, rows: [["Барааны тайлбар"], ...items.map((l) => [l])] }
           }
           warning={state.status === "done" ? state.warning : undefined}

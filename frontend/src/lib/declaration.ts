@@ -7,7 +7,7 @@ import { checkReason, codeFlags, natsFor, READY_LABEL, STATE_LABEL, type Row } f
 
 const FLAGS: Flag[] = ["licence", "barcode", "lab", "excise"];
 
-export type Source = { fileName: string; file: File | null; rows: string[][] };
+export type Source = { fileName: string; file: File | null; rows: string[][]; /** Excel sheet with the products. */ sheetName?: string | null };
 
 /** Quantity to declare: the clerk's figure, or the invoice's when it already counts in the declaration unit. */
 export function declQuantity(row: Row): { unit: string | null; qty: string; needsInput: boolean } {
@@ -113,7 +113,7 @@ export async function buildWorkbook(source: Source, rows: Row[]): Promise<{ blob
     const inv = wb.addWorksheet("Нэхэмжлэх");
     source.rows.forEach((r) => inv.addRow(r));
   }
-  const rowNo = matchRows(wb.worksheets[0], rows);
+  const rowNo = matchRows((keptOriginal && source.sheetName && wb.getWorksheet(source.sheetName)) || wb.worksheets[0], rows);
 
   const decl = wb.addWorksheet(sheetName(wb, "Мэдүүлэг"));
   decl.addRow([

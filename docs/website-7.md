@@ -216,9 +216,37 @@ Also fixed:
 
 If the user starts a new invoice or closes the page before saving again, the unsaved records are lost. The Excel file is not affected.
 
-## How TODO 1 to 7 were tested
+## TODO 8: Validate uploaded files
 
-- 76 automated tests pass. One of them checks 4,320 combinations for the approval rule. Run them with `npm test` in `frontend` (Node 22.18 or newer).
+Files: `frontend/src/lib/spreadsheet.ts` (file checks in `frontend/src/lib/file-check.ts`)
+
+**Problem:** only an empty file and a wrong file extension had a clear message. Other bad files gave an English error or wrong products.
+
+| Case | Now |
+|---|---|
+| Empty Excel file | Refused. A file with only a header row is refused too |
+| Incorrect format | The contents are checked, not only the name. Old `.xls` and password-protected files get their own advice |
+| No description column | Refused, with advice on how to name the column |
+| Empty rows | Ignored. A row with data but no description is left out, and its row number is shown |
+| Corrupted file | Refused with one clear message (Excel, PDF, pictures) |
+| Too many products | More than 1,000 products, or a file over 20 MB, is refused |
+| Long descriptions | Only the first 1,000 characters are used, as on the server. The user sees which products |
+| Mongolian CSV | UTF-8, UTF-16 and Windows-1251 are read, with Ө and Ү. Letters already lost in the file are pointed out |
+| Wrong columns | The header is found below title lines. If no header names the description, the user is asked to check the choice |
+
+Also fixed:
+
+- The supplier's name could be picked as the product description and sent to the server.
+- An inch mark (`Monitor 24"`) in a CSV could swallow the rows after it.
+- "Total" rows, and notes under them such as bank details, were sent as products.
+- A first product such as "Notebook" could be mistaken for a header and lost.
+- A cover sheet before the invoice sheet is skipped.
+- A PDF with more than 20 pages was cut without a message.
+- The same file can be chosen again after it is corrected.
+
+## How TODO 1 to 8 were tested
+
+- 113 automated tests pass. One of them checks 4,320 combinations for the approval rule. Run them with `npm test` in `frontend` (Node 22.18 or newer).
 - TypeScript, ESLint and the production build pass.
 - The duplicate rule was checked on a temporary local database built from `docs/supabase*.sql`.
 - The main cases were checked in Chrome with fake data. Nothing was saved to the database.
