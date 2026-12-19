@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { ApiError, classify, classifyChunked, codeInfo, MAX_LINES, type AgentStep, type Candidate, type ClassifyResult } from "@/lib/api";
+import { useEffect, useRef, useState } from "react";
+import { ApiError, classify, classifyChunked, codeInfo, MAX_LINES, untilAborted, type AgentStep, type Candidate, type ClassifyResult } from "@/lib/api";
 import { auditOf, loadMemory, saveDecisions } from "@/lib/decisions";
 import { appendRows, batchOf, type Batch } from "@/lib/batch";
 import { findMemory, type MemoryEntry } from "@/lib/memory";
@@ -15,7 +15,6 @@ import { AgentStages } from "./agent-stages";
 import { AlertIcon, ArrowIcon, CheckIcon, ChevronIcon, CopyIcon, UploadIcon } from "./icons";
 
 const CHUNK = 6; // backend/agent.py runs 6 rows in parallel per request
-const MAX_CODES = 200; // backend /codes accepts 200 codes per request
 type Filter = "all" | "check" | "ready";
 type State =
   | { status: "idle" }
@@ -84,7 +83,10 @@ export function Invoice() {
   const [infos, setInfos] = useState<LineInfo[]>([]);
   const [state, setState] = useState<State>({ status: "idle" });
   const fileRef = useRef<HTMLInputElement>(null);
+  /** The run in progress. Only that run may change the results; null when nothing is running. */
   const abortRef = useRef<AbortController | null>(null);
+  /** The server refused the last request (HTTP 429); it is sent again at this time. */
+  const [waitUntil, setWaitUntil] = useState<number | null>(null);
 
   const items = lines(text);
   const tooMany = items.length > MAX_LINES;
@@ -131,23 +133,27 @@ export function Invoice() {
 
   /** Classify every product, or with `retry` only the ones that are still missing. */
   async function run(retry = false) {
-    if (items.length === 0 || tooMany) return;
+    if (items.length === 0 || tooMany || abortRef.current) return; // one run at a time
     const start = retry ? rows.length : 0;
     const todo = items.slice(start);
     const total = items.length;
     if (todo.length === 0) return;
-    abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
+    const { signal } = controller;
+    const live = () => abortRef.current === controller;
+    const onWait = (until: number | null) => {
+      if (live()) setWaitUntil(until);
+    };
     setState({ status: "loading", done: start, total, rows: retry ? rows : [] });
     const supplier = upload ? hints : [];
     const lineInfo = upload ? infos : [];
     // Codes the clerk approved before (empty without Supabase), and the supplier's codes so they can be picked.
     const infoOf = (codes: (string | null | undefined)[]) =>
-      codeInfo([...new Set(codes.filter((s): s is string => !!s))].slice(0, MAX_CODES))
+      codeInfo([...new Set(codes.filter((s): s is string => !!s))], { signal, onWait })
         .then((list) => new Map(list.map((c) => [c.hs6, c])))
         .catch(() => new Map<string, Candidate>());
-    const [{ hits, approved }, extras] = await Promise.all([
+    const prepare = Promise.all([
       loadMemory()
         .catch(() => new Map<string, MemoryEntry>())
         .then(async (memory) => {
@@ -156,34 +162,39 @@ export function Invoice() {
         }),
       infoOf(supplier.slice(start)),
     ]);
-    // Append new rows only, so edits made while the rest is still streaming are kept.
-    const merge = (prev: State, results: ClassifyResult[]): Row[] => {
-      const kept = prev.status === "loading" || prev.status === "done" ? prev.rows : [];
-      return appendRows(kept, results, start, (r, i) => {
-        const source = items[i] ?? r.description;
-        const supplierHs = supplier[i] ?? null;
-        const memory = hits[i] ?? null;
-        const result = withCandidate(
-          withCandidate(r, supplierHs ? extras.get(supplierHs) : undefined),
-          memory ? approved.get(memory.code) : undefined,
-        );
-        return newRow(result, { source, memory, supplierHs, line: lineInfo[i] ?? null });
-      });
-    };
     try {
+      const [{ hits, approved }, extras] = await untilAborted(prepare, signal);
+      // Append new rows only, so edits made while the rest is still streaming are kept.
+      const merge = (prev: State, results: ClassifyResult[]): Row[] => {
+        const kept = prev.status === "loading" || prev.status === "done" ? prev.rows : [];
+        return appendRows(kept, results, start, (r, i) => {
+          const source = items[i] ?? r.description;
+          const supplierHs = supplier[i] ?? null;
+          const memory = hits[i] ?? null;
+          const result = withCandidate(
+            withCandidate(r, supplierHs ? extras.get(supplierHs) : undefined),
+            memory ? approved.get(memory.code) : undefined,
+          );
+          return newRow(result, { source, memory, supplierHs, line: lineInfo[i] ?? null });
+        });
+      };
       const results = await classifyChunked(todo, {
         k: 15,
         chunkSize: CHUNK,
-        signal: controller.signal,
+        signal,
+        onWait,
         onProgress: (done, _total, soFar) => {
+          if (!live()) return;
           setState((prev) => ({ status: "loading", done: start + done, total, rows: merge(prev, soFar) }));
         },
       });
+      if (!live()) return;
       setState((prev) => {
         const next = merge(prev, results);
         return next.length > 0 ? { status: "done", total, rows: next } : { status: "idle" };
       });
     } catch (e) {
+      if (!live()) return; // a new invoice was started meanwhile
       if (e instanceof DOMException && e.name === "AbortError") {
         setState((prev) =>
           prev.status === "loading" && prev.rows.length > 0 ? { status: "done", total, rows: prev.rows } : { status: "idle" },
@@ -197,7 +208,10 @@ export function Invoice() {
           : { status: "error", message: msg },
       );
     } finally {
-      if (abortRef.current === controller) abortRef.current = null;
+      if (live()) {
+        abortRef.current = null;
+        setWaitUntil(null);
+      }
     }
   }
 
@@ -213,7 +227,10 @@ export function Invoice() {
     const prevCode = declCode(prevRow);
     const next = await classify(`${prevRow.source} (${answer})`, 15);
     const known = (code: string | null | undefined) => prevRow.result.candidates.find((c) => c.hs6 === code);
-    setRow(i, () => ({
+    const same = (r: Row) =>
+      r.result === prevRow.result && r.code === prevRow.code && r.nat === prevRow.nat && r.state === prevRow.state;
+    // If the clerk changed this row (or opened another invoice) while waiting, their version stays.
+    setRow(i, (r) => !same(r) ? r : ({
       ...newRow(withCandidate(withCandidate(next, known(prevRow.supplierHs)), known(prevRow.memory?.code)), {
         source: prevRow.source,
         memory: prevRow.memory,
@@ -221,13 +238,15 @@ export function Invoice() {
         clarified: true,
         line: prevRow.line,
       }),
-      declQty: prevRow.declQty,
+      declQty: r.declQty,
       clarified: { answer, prevCode },
     }));
   }
 
   function clearAll() {
     abortRef.current?.abort();
+    abortRef.current = null;
+    setWaitUntil(null);
     setText("");
     setUpload(null);
     setUploadError(null);
@@ -476,6 +495,7 @@ export function Invoice() {
           pending={items.slice(state.rows.length)}
           batch={batch}
           progress={state.status === "loading" ? { done: state.done, total: state.total } : null}
+          waitUntil={waitUntil}
           source={upload ? upload.sheet.fileName : "Хуулж тавьсан жагсаалт"}
           sourceData={
             upload
@@ -545,6 +565,33 @@ function StatusChip({ state, stamp }: { state: RowState | "pending"; stamp?: boo
   return <span className="inline-flex rounded-full bg-ink/[0.06] px-2.5 py-1 text-xs font-semibold text-ink/70">Ахлахад</span>;
 }
 
+/** Shown while the server's request limit (HTTP 429) is being waited out. */
+function BusyNotice({ until }: { until: number }) {
+  const [left, setLeft] = useState<number | null>(null);
+  useEffect(() => {
+    const tick = () => setLeft(Math.max(0, Math.ceil((until - Date.now()) / 1000)));
+    const first = setTimeout(tick);
+    const timer = setInterval(tick, 1000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [until]);
+  return (
+    <div className="flex items-start gap-2 rounded-2xl border border-ink/15 bg-paper px-4 py-3 text-sm">
+      <AlertIcon className="mt-0.5 size-4 shrink-0 text-warn" />
+      <p>
+        <span role="status">Хэт олон хүсэлт илгээсэн тул түр хүлээж байна. Ангилал автоматаар үргэлжилнэ.</span>{" "}
+        {left !== null && (
+          <span className="tabular font-semibold" aria-hidden>
+            {left} сек
+          </span>
+        )}
+      </p>
+    </div>
+  );
+}
+
 const outline =
   "inline-flex items-center gap-1.5 rounded-full border border-ink/20 bg-paper px-3.5 py-1.5 text-sm font-semibold hover:bg-ink/5 disabled:opacity-50";
 const replyChip =
@@ -554,6 +601,7 @@ function Results({
   rows,
   pending,
   progress,
+  waitUntil,
   source,
   sourceData,
   batch,
@@ -567,6 +615,7 @@ function Results({
   rows: Row[];
   pending: string[];
   progress: { done: number; total: number } | null;
+  waitUntil: number | null;
   source: string;
   sourceData: Source;
   batch: Batch;
@@ -787,6 +836,8 @@ function Results({
         )}
       </div>
 
+      {progress && waitUntil && <BusyNotice key={waitUntil} until={waitUntil} />}
+
       {!progress && !batch.complete && (
         <div id="batch-left" role="alert" className="flex flex-col items-start gap-2 rounded-2xl border border-warn/40 bg-warn/[0.06] px-4 py-3.5 text-sm">
           <p className="flex items-start gap-2 font-semibold text-warn">
@@ -877,7 +928,7 @@ function Results({
               !needle &&
               pending.map((desc, k) => {
                 // The backend works on one chunk of rows at a time; the rest wait their turn.
-                const active = !!progress && k < CHUNK;
+                const active = !!progress && !waitUntil && k < CHUNK;
                 return (
                   <tr key={`p${rows.length + k}`} className="border-b border-ink/10 align-top last:border-b-0">
                     <td className="tabular px-4 py-3 text-ink/45 max-sm:row-span-2 max-sm:px-3">{rows.length + k + 1}</td>

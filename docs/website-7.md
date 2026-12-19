@@ -168,9 +168,35 @@ This also applies when the user presses "Зогсоох". If the server returns 
 
 There is no partial download. If the server stays down, the user must wait and retry before downloading.
 
-## How TODO 1 to 5 were tested
+## TODO 6: Retry for unfinished products
 
-- 60 automated tests pass. One of them checks 4,320 combinations for the approval rule. Run them with `npm test` in `frontend` (Node 22.18 or newer).
+Files: `frontend/src/components/invoice.tsx`, `frontend/src/lib/api.ts`
+
+**Problem:** the retry button from TODO 5 worked, but reaching the server's request limit (HTTP 429: 300 products a minute, 3,000 an hour) stopped the whole invoice.
+
+| Task | Now |
+|---|---|
+| Successful classifications | Kept. A retry only adds the missing products |
+| Manual corrections | Kept, also when they are made while the rest is still loading |
+| Quantities and supplier information | Kept for every product, including the retried ones |
+| Retry only unfinished products | Finished products are not sent again |
+| Duplicate requests | Only one run at a time. A double click sends one request |
+| Cancellation | "Зогсоох" works at once, also while preparing or waiting. Finished products stay |
+| HTTP 429 | The site shows a countdown, then continues by itself. It waits up to 3 times in a row |
+
+If the server asks for more than 2 minutes (the hourly limit), the site does not wait. It shows the reason and keeps the retry button.
+
+Also fixed:
+
+- Supplier codes were dropped without a message when the server was busy, and after the first 200 different codes.
+- A late answer to a question could overwrite a manual change, or land on a new invoice.
+- An old run could change the results of a newer one.
+
+If the user presses "Зогсоох" while 6 products are being classified, the server may still finish those 6. They are sent again on retry, so they can count twice toward the limit.
+
+## How TODO 1 to 6 were tested
+
+- 69 automated tests pass. One of them checks 4,320 combinations for the approval rule. Run them with `npm test` in `frontend` (Node 22.18 or newer).
 - TypeScript, ESLint and the production build pass.
 - The main cases were checked in Chrome with fake data. Nothing was saved to the database.
 - The badge tooltip fits on screen from 320 to 900px wide, and the header from 320 to 1200px.

@@ -78,13 +78,63 @@ export type ClassifyResult = {
   tariff_edition?: string | null;
 };
 
+export type ApiErrorKind = "offline" | "invalid" | "server" | "busy";
+
 export class ApiError extends Error {
-  constructor(
-    message: string,
-    public kind: "offline" | "invalid" | "server" | "busy",
-    public status?: number,
-  ) {
+  kind: ApiErrorKind;
+  status?: number;
+  /** Seconds to wait before trying again, for "busy" (HTTP 429). */
+  retryAfter?: number;
+
+  // Plain fields, not constructor shorthand, so Node can run this file in npm test.
+  constructor(message: string, kind: ApiErrorKind, status?: number, retryAfter?: number) {
     super(message);
+    this.kind = kind;
+    this.status = status;
+    this.retryAfter = retryAfter;
+  }
+}
+
+const DEFAULT_WAIT = 60; // seconds, when a 429 does not say how long
+const MAX_WAIT = 120; // a longer limit (the backend's hourly one) is reported instead of waited out
+const MAX_WAITS = 3; // in a row, for one request
+
+/** Rejects as soon as `signal` aborts, even if `work` itself cannot be cancelled. */
+export function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return work;
+  return new Promise<T>((resolve, reject) => {
+    const stop = () => reject(signal.reason);
+    if (signal.aborted) stop();
+    else signal.addEventListener("abort", stop, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", stop));
+  });
+}
+
+export type WaitOptions = {
+  signal?: AbortSignal;
+  /** Called with the time (ms) the request will be sent again, then with null when it is. */
+  onWait?: (until: number | null) => void;
+};
+
+/** Run `request`; on HTTP 429 wait as long as the server asks, then send the same request again. */
+async function waitWhenBusy<T>(request: () => Promise<T>, { signal, onWait }: WaitOptions): Promise<T> {
+  for (let waits = 0; ; waits++) {
+    signal?.throwIfAborted();
+    try {
+      return await request();
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.kind !== "busy" || waits >= MAX_WAITS) throw e;
+      const ms = (e.retryAfter ?? DEFAULT_WAIT) * 1000;
+      if (ms > MAX_WAIT * 1000) throw e;
+      onWait?.(Date.now() + ms);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await untilAborted(new Promise<void>((r) => (timer = setTimeout(r, ms))), signal);
+      } finally {
+        clearTimeout(timer);
+        onWait?.(null);
+      }
+    }
   }
 }
 
@@ -110,7 +160,8 @@ async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promi
   }
   if (res.status === 429) {
     const detail = typeof data?.detail === "string" ? data.detail : "Хэт олон хүсэлт ирлээ. Түр хүлээгээд дахин оролдоно уу.";
-    throw new ApiError(detail, "busy");
+    const after = Number(res.headers.get("retry-after") || NaN);
+    throw new ApiError(detail, "busy", 429, after > 0 ? after : undefined);
   }
   if (!data) throw new ApiError("Сервертэй холбогдож чадсангүй.", "offline");
   throw new ApiError("Серверт алдаа гарлаа. Хэсэг хүлээгээд дахин оролдоно уу.", "server", res.status);
@@ -129,39 +180,38 @@ export async function classifyMany(items: string[], k = 15, signal?: AbortSignal
   return data.results.map(cleanResult);
 }
 
+const MAX_CODES = 200; // backend /codes accepts 200 codes per request
+
 /** Text and 8-digit codes for given 6-digit codes, e.g. the supplier's own. */
-export async function codeInfo(codes: string[]): Promise<Candidate[]> {
-  if (codes.length === 0) return [];
-  const data = await post<{ results: Candidate[] }>("/codes", { codes });
-  return data.results.map(cleanCandidate);
+export async function codeInfo(codes: string[], options: WaitOptions = {}): Promise<Candidate[]> {
+  const out: Candidate[] = [];
+  for (let i = 0; i < codes.length; i += MAX_CODES) {
+    const part = codes.slice(i, i + MAX_CODES);
+    const data = await waitWhenBusy(() => post<{ results: Candidate[] }>("/codes", { codes: part }, options.signal), options);
+    out.push(...data.results.map(cleanCandidate));
+  }
+  return out;
 }
 
 /**
- * Send a whole invoice/inventory in chunks so large batches show live progress,
- * support cancellation, and stay well under the backend's 200-line per-request limit.
+ * Send a whole invoice/inventory in chunks so large batches show live progress, support cancellation,
+ * and stay well under the backend's 200-line per-request limit. Chunks go one after another, and a
+ * chunk is only sent again when the server refused it (HTTP 429), so no product is classified twice.
  */
 export async function classifyChunked(
   items: string[],
-  options: {
+  options: WaitOptions & {
     k?: number;
     chunkSize?: number;
-    signal?: AbortSignal;
     onProgress?: (done: number, total: number, partial: ClassifyResult[]) => void;
   } = {},
 ): Promise<ClassifyResult[]> {
   const { k = 15, chunkSize = 25, signal, onProgress } = options;
-  if (items.length <= chunkSize) {
-    const res = await classifyMany(items, k, signal);
-    onProgress?.(res.length, items.length, res);
-    return res;
-  }
   const out: ClassifyResult[] = [];
   for (let i = 0; i < items.length; i += chunkSize) {
-    if (signal?.aborted) break;
     const slice = items.slice(i, i + chunkSize);
-    const part = await classifyMany(slice, k, signal);
-    out.push(...part);
-    onProgress?.(out.length, items.length, out);
+    out.push(...(await waitWhenBusy(() => classifyMany(slice, k, signal), options)));
+    onProgress?.(out.length, items.length, [...out]);
   }
   return out;
 }
