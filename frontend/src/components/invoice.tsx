@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { ApiError, classify, classifyChunked, codeInfo, MAX_LINES, type AgentStep, type Candidate, type ClassifyResult } from "@/lib/api";
 import { auditOf, loadMemory, saveDecisions } from "@/lib/decisions";
+import { appendRows, batchOf, type Batch } from "@/lib/batch";
 import { findMemory, type MemoryEntry } from "@/lib/memory";
 import { aptaApplies, FLAG_HINT, FLAG_LABEL, unitBy, unitLabel } from "@/lib/border";
 import { buildWorkbook, declQuantity, type Source } from "@/lib/declaration";
@@ -19,7 +20,7 @@ type Filter = "all" | "check" | "ready";
 type State =
   | { status: "idle" }
   | { status: "loading"; done: number; total: number; rows: Row[] }
-  | { status: "done"; rows: Row[]; stopped?: boolean; warning?: string }
+  | { status: "done"; total: number; rows: Row[]; warning?: string }
   | { status: "error"; message: string };
 
 type UploadInfo = { sheet: ParsedSheet; file: File; column: number; skipHeader: boolean; details: number[]; hsColumn: number | null };
@@ -89,7 +90,9 @@ export function Invoice() {
   const tooMany = items.length > MAX_LINES;
   const rows = state.status === "done" || state.status === "loading" ? state.rows : [];
   const pending = rows.filter((r) => r.state === "check").length;
-  const step = rows.length === 0 ? 1 : pending > 0 ? 2 : state.status === "done" ? 3 : 1;
+  // The count stored when classification started, not the number of rows that came back.
+  const batch = batchOf("total" in state ? state.total : 0, rows.length);
+  const step = rows.length === 0 ? 1 : pending > 0 ? 2 : batch.complete ? 3 : 1;
 
   async function handleFile(file: File | undefined) {
     if (!file) return;
@@ -126,12 +129,17 @@ export function Invoice() {
     applyUpload(next);
   }
 
-  async function run() {
+  /** Classify every product, or with `retry` only the ones that are still missing. */
+  async function run(retry = false) {
     if (items.length === 0 || tooMany) return;
+    const start = retry ? rows.length : 0;
+    const todo = items.slice(start);
+    const total = items.length;
+    if (todo.length === 0) return;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-    setState({ status: "loading", done: 0, total: items.length, rows: [] });
+    setState({ status: "loading", done: start, total, rows: retry ? rows : [] });
     const supplier = upload ? hints : [];
     const lineInfo = upload ? infos : [];
     // Codes the clerk approved before (empty without Supabase), and the supplier's codes so they can be picked.
@@ -143,49 +151,49 @@ export function Invoice() {
       loadMemory()
         .catch(() => new Map<string, MemoryEntry>())
         .then(async (memory) => {
-          const hits = items.map((source) => findMemory(source, memory));
+          const hits = items.map((source, i) => (i < start ? null : findMemory(source, memory)));
           return { hits, approved: await infoOf(hits.map((h) => h?.code)) };
         }),
-      infoOf(supplier),
+      infoOf(supplier.slice(start)),
     ]);
     // Append new rows only, so edits made while the rest is still streaming are kept.
     const merge = (prev: State, results: ClassifyResult[]): Row[] => {
       const kept = prev.status === "loading" || prev.status === "done" ? prev.rows : [];
-      return [
-        ...kept,
-        ...results.slice(kept.length).map((r, j) => {
-          const source = items[kept.length + j] ?? r.description;
-          const supplierHs = supplier[kept.length + j] ?? null;
-          const memory = hits[kept.length + j] ?? null;
-          const result = withCandidate(
-            withCandidate(r, supplierHs ? extras.get(supplierHs) : undefined),
-            memory ? approved.get(memory.code) : undefined,
-          );
-          return newRow(result, { source, memory, supplierHs, line: lineInfo[kept.length + j] ?? null });
-        }),
-      ];
+      return appendRows(kept, results, start, (r, i) => {
+        const source = items[i] ?? r.description;
+        const supplierHs = supplier[i] ?? null;
+        const memory = hits[i] ?? null;
+        const result = withCandidate(
+          withCandidate(r, supplierHs ? extras.get(supplierHs) : undefined),
+          memory ? approved.get(memory.code) : undefined,
+        );
+        return newRow(result, { source, memory, supplierHs, line: lineInfo[i] ?? null });
+      });
     };
     try {
-      const results = await classifyChunked(items, {
+      const results = await classifyChunked(todo, {
         k: 15,
         chunkSize: CHUNK,
         signal: controller.signal,
-        onProgress: (done, total, soFar) => {
-          setState((prev) => ({ status: "loading", done, total, rows: merge(prev, soFar) }));
+        onProgress: (done, _total, soFar) => {
+          setState((prev) => ({ status: "loading", done: start + done, total, rows: merge(prev, soFar) }));
         },
       });
-      setState((prev) => ({ status: "done", rows: merge(prev, results), stopped: controller.signal.aborted }));
+      setState((prev) => {
+        const next = merge(prev, results);
+        return next.length > 0 ? { status: "done", total, rows: next } : { status: "idle" };
+      });
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") {
         setState((prev) =>
-          prev.status === "loading" && prev.rows.length > 0 ? { status: "done", rows: prev.rows, stopped: true } : { status: "idle" },
+          prev.status === "loading" && prev.rows.length > 0 ? { status: "done", total, rows: prev.rows } : { status: "idle" },
         );
         return;
       }
       const msg = e instanceof ApiError || e instanceof Error ? e.message : String(e);
       setState((prev) =>
         prev.status === "loading" && prev.rows.length > 0
-          ? { status: "done", rows: prev.rows, stopped: true, warning: msg }
+          ? { status: "done", total, rows: prev.rows, warning: msg }
           : { status: "error", message: msg },
       );
     } finally {
@@ -441,7 +449,7 @@ export function Invoice() {
             )}
             <button
               type="button"
-              onClick={run}
+              onClick={() => run()}
               disabled={items.length === 0 || tooMany}
               className={`${pill} ml-auto bg-brand text-on-brand hover:bg-brand-strong`}
             >
@@ -465,7 +473,8 @@ export function Invoice() {
       {(state.status === "loading" || state.status === "done") && (
         <Results
           rows={state.rows}
-          pending={state.status === "loading" ? items.slice(state.rows.length) : []}
+          pending={items.slice(state.rows.length)}
+          batch={batch}
           progress={state.status === "loading" ? { done: state.done, total: state.total } : null}
           source={upload ? upload.sheet.fileName : "Хуулж тавьсан жагсаалт"}
           sourceData={
@@ -473,10 +482,10 @@ export function Invoice() {
               ? { fileName: upload.sheet.fileName, file: upload.file, rows: upload.sheet.rows }
               : { fileName: "nekhemjlekh", file: null, rows: [["Барааны тайлбар"], ...items.map((l) => [l])] }
           }
-          stopped={state.status === "done" && state.stopped}
           warning={state.status === "done" ? state.warning : undefined}
           setRow={setRow}
           onClarify={clarifyRow}
+          onRetry={() => run(true)}
           onStop={() => abortRef.current?.abort()}
           onNew={clearAll}
         />
@@ -547,10 +556,11 @@ function Results({
   progress,
   source,
   sourceData,
-  stopped,
+  batch,
   warning,
   setRow,
   onClarify,
+  onRetry,
   onStop,
   onNew,
 }: {
@@ -559,10 +569,11 @@ function Results({
   progress: { done: number; total: number } | null;
   source: string;
   sourceData: Source;
-  stopped?: boolean;
+  batch: Batch;
   warning?: string;
   setRow: (i: number, next: (r: Row) => Row) => void;
   onClarify: (i: number, answer: string) => Promise<void>;
+  onRetry: () => void;
   onStop: () => void;
   onNew: () => void;
 }) {
@@ -624,6 +635,7 @@ function Results({
   }
 
   async function exportExcel() {
+    if (!batch.complete) return;
     setExporting(true);
     try {
       const { blob, fileName, keptOriginal } = await buildWorkbook(sourceData, rows);
@@ -684,7 +696,7 @@ function Results({
               `${progress.done} / ${progress.total} бараа ангилагдлаа`
             ) : (
               <>
-                {rows.length} бараа ·{" "}
+                {batch.complete ? `${batch.total} бараа` : `${batch.total} бараанаас ${batch.done} ангилагдсан`} ·{" "}
                 <button type="button" onClick={onNew} className="font-semibold text-brand underline-offset-2 hover:underline">
                   Шинэ нэхэмжлэх
                 </button>
@@ -740,14 +752,15 @@ function Results({
                   Дараагийн мөр <ArrowIcon className="size-3.5 rotate-90" />
                 </button>
               )}
-              <button type="button" onClick={copyCodes} className={outline} title={noNat > 0 ? `8 оронтой кодуудыг хуулах. ${noNat} мөрөнд код сонгоогүй тул хоосон үлдэнэ.` : "8 оронтой кодуудыг хуулах"}>
+              <button type="button" onClick={copyCodes} disabled={!batch.complete} aria-describedby={batch.complete ? undefined : "batch-left"} className={outline} title={noNat > 0 ? `8 оронтой кодуудыг хуулах. ${noNat} мөрөнд код сонгоогүй тул хоосон үлдэнэ.` : "8 оронтой кодуудыг хуулах"}>
                 <CopyIcon className="size-3.5" />
                 {copied ? (noNat > 0 ? `Хуулсан · ${noNat} дутуу` : "Хуулсан") : "Кодууд"}
               </button>
               <button
                 type="button"
                 onClick={exportExcel}
-                disabled={exporting}
+                disabled={exporting || !batch.complete}
+                aria-describedby={batch.complete ? undefined : "batch-left"}
                 title="Нэхэмжлэх, «Мэдүүлэг», «Үндэслэл» хуудастай"
                 className={`${pill} bg-brand py-2 text-on-brand hover:bg-brand-strong`}
               >
@@ -774,15 +787,26 @@ function Results({
         )}
       </div>
 
-      {(stopped || (!progress && (check > 0 || saveNote))) && (
-        <p className={`px-2 text-xs ${stopped ? "text-warn" : "text-ink/65"}`}>
-          {stopped
-            ? warning
-              ? `${rows.length} бараа ангилагдсан, үлдсэн хэсэгт алдаа гарлаа: ${warning}`
-              : `Түр зогсоосон (${rows.length} бараа ангилагдсан).`
-            : check > 0
-              ? `${check} барааг нягтлах шаардлагатай. Баталгаажуулаагүй мөрүүд Excel-д «Шалгах» төлөвтэй гарна.`
-              : saveNote}
+      {!progress && !batch.complete && (
+        <div id="batch-left" role="alert" className="flex flex-col items-start gap-2 rounded-2xl border border-warn/40 bg-warn/[0.06] px-4 py-3.5 text-sm">
+          <p className="flex items-start gap-2 font-semibold text-warn">
+            <AlertIcon className="mt-0.5 size-4 shrink-0" /> Ангилал бүрэн дуусаагүй байна.
+          </p>
+          <p>
+            {batch.total} бараанаас {batch.done} бараа амжилттай ангилагдсан. Үлдсэн {batch.left} барааг ангилсны дараа Excel татах боломжтой.
+          </p>
+          {warning && <p className="text-ink/65">Шалтгаан: {warning}</p>}
+          <button type="button" onClick={onRetry} className={`${pill} mt-1 bg-brand py-2 text-on-brand hover:bg-brand-strong`}>
+            Үлдсэн {batch.left} барааг дахин ангилах
+          </button>
+        </div>
+      )}
+
+      {!progress && batch.complete && (check > 0 || saveNote) && (
+        <p className="px-2 text-xs text-ink/65">
+          {check > 0
+            ? `${check} барааг нягтлах шаардлагатай. Баталгаажуулаагүй мөрүүд Excel-д «Шалгах» төлөвтэй гарна.`
+            : saveNote}
         </p>
       )}
 
@@ -853,14 +877,14 @@ function Results({
               !needle &&
               pending.map((desc, k) => {
                 // The backend works on one chunk of rows at a time; the rest wait their turn.
-                const active = k < CHUNK;
+                const active = !!progress && k < CHUNK;
                 return (
                   <tr key={`p${rows.length + k}`} className="border-b border-ink/10 align-top last:border-b-0">
                     <td className="tabular px-4 py-3 text-ink/45 max-sm:row-span-2 max-sm:px-3">{rows.length + k + 1}</td>
                     <td className="px-2 py-3">
                       <p className={`text-[15px] leading-snug ${active ? "font-medium text-ink/85" : "text-ink/45"}`}>{desc}</p>
                       <div className="mt-1.5">
-                        {active ? <AgentStages text={desc} /> : <span className="text-xs text-ink/40">Дараалалд</span>}
+                        {active ? <AgentStages text={desc} /> : <span className={`text-xs ${progress ? "text-ink/40" : "font-semibold text-warn"}`}>{progress ? "Дараалалд" : "Ангилаагүй"}</span>}
                       </div>
                     </td>
                     <td className="px-2 py-3 max-sm:col-start-2 max-sm:row-start-2 max-sm:pt-0">

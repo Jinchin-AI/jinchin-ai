@@ -14,7 +14,7 @@ Issue: https://github.com/Jinchin-AI/jinchin-ai/issues/7
 | TODO 2 Confidence badge | 5 of 5 | 0 |
 | TODO 3 Server status | 4 of 4 | 0 |
 
-Checks 1.1 and 1.2 found 9 bugs, and all 9 are fixed. TODO 1 to 4 fixed the approval rule, the badge, the server status and the 8-digit codes. PDF upload still does not work, because the live backend is an old version.
+Checks 1.1 and 1.2 found 9 bugs, and all 9 are fixed. TODO 1 to 5 fixed the approval rule, the badge, the server status, the 8-digit codes and incomplete Excel exports. PDF upload still does not work, because the live backend is an old version.
 
 ## 1.1 Frontend verification
 
@@ -150,9 +150,27 @@ The tariff data was checked too: all 5,612 codes have at least one 8-digit code,
 | History CSV | Excel dropped the leading zero | The zero is kept |
 | Invoice rows | A picked 8-digit code could not be changed easily | It can be changed in the row details |
 
-## How TODO 1 to 4 were tested
+## TODO 5: Incomplete Excel exports
 
-- 56 automated tests pass. One of them checks 4,320 combinations for the approval rule. Run them with `npm test` in `frontend` (Node 22.18 or newer).
+File: `frontend/src/components/invoice.tsx` (counting rules in `frontend/src/lib/batch.ts`)
+
+**Problem:** with 7 products uploaded and 1 failed, the Excel file could be downloaded with only 6.
+
+| Task | Now |
+|---|---|
+| Original product count | Stored when classification starts |
+| Completed and remaining products | Counted and shown, for example "7 бараанаас 6" |
+| Excel download | Off until every product is classified. The "Кодууд" copy button is off too |
+| Unprocessed products | The number is shown, and each one is listed as "Ангилаагүй" |
+| Retry | One button classifies only the remaining products. Finished rows and manual changes stay |
+
+This also applies when the user presses "Зогсоох". If the server returns fewer results than products, the site now shows an error instead of risking codes on the wrong products.
+
+There is no partial download. If the server stays down, the user must wait and retry before downloading.
+
+## How TODO 1 to 5 were tested
+
+- 60 automated tests pass. One of them checks 4,320 combinations for the approval rule. Run them with `npm test` in `frontend` (Node 22.18 or newer).
 - TypeScript, ESLint and the production build pass.
 - The main cases were checked in Chrome with fake data. Nothing was saved to the database.
 - The badge tooltip fits on screen from 320 to 900px wide, and the header from 320 to 1200px.

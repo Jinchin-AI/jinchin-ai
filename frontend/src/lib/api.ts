@@ -124,6 +124,8 @@ export async function classify(text: string, k = 15): Promise<ClassifyResult> {
 /** One request for a batch of lines; the backend accepts up to 200 lines per call. */
 export async function classifyMany(items: string[], k = 15, signal?: AbortSignal): Promise<ClassifyResult[]> {
   const data = await post<{ results: ClassifyResult[] }>("/classify", { items, k }, signal);
+  // Results are matched to products by position, so a short reply would put codes on the wrong products.
+  if (data.results?.length !== items.length) throw new ApiError("Серверээс дутуу хариу ирлээ. Дахин оролдоно уу.", "server");
   return data.results.map(cleanResult);
 }
 
