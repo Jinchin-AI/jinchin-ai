@@ -14,7 +14,7 @@ Issue: https://github.com/Jinchin-AI/jinchin-ai/issues/7
 | TODO 2 Confidence badge | 5 of 5 | 0 |
 | TODO 3 Server status | 4 of 4 | 0 |
 
-Checks 1.1 and 1.2 found 9 bugs, and all 9 are fixed. TODO 1 to 3 fixed the approval rule, the badge and the server status. PDF upload still does not work, because the live backend is an old version.
+Checks 1.1 and 1.2 found 9 bugs, and all 9 are fixed. TODO 1 to 4 fixed the approval rule, the badge, the server status and the 8-digit codes. PDF upload still does not work, because the live backend is an old version.
 
 ## 1.1 Frontend verification
 
@@ -123,9 +123,36 @@ File: `frontend/src/components/server-status.tsx`
 
 Clicking the indicator still checks again.
 
-## How TODO 1 to 3 were tested
+## TODO 4: Eight-digit codes
 
-- 33 automated tests pass. One of them checks 4,320 combinations for the approval rule. Run them with `npm test` in `frontend` (Node 22.18 or newer).
+Files: `frontend/src/lib/rows.ts`, `components/invoice.tsx`, `components/result-card.tsx`
+
+**Problem:** a code with no 8-digit code could still be "Бэлэн". On "Нэг бараа", an item with several 8-digit codes could be approved without picking one.
+
+| Task | Now |
+|---|---|
+| One valid 8-digit code | Selected automatically |
+| Several 8-digit codes | The user must pick one before approving, on both pages |
+| No 8-digit code | Always "Шалгах", and it cannot be approved. The user picks another code or sends it to the senior |
+| 7-digit headings | Never offered and never accepted |
+| Leading zeros | Kept on screen, in the Excel download and in saved data |
+| Code must belong to the 6-digit code | Checked every time. Changing the 6-digit code clears the old 8-digit code |
+
+The tariff data was checked too: all 5,612 codes have at least one 8-digit code, and every 8-digit code belongs to its 6-digit code.
+
+### Related changes
+
+| Where | Before | Now |
+|---|---|---|
+| Supplier codes in Excel | `09012100` stored as a number became `9012100` and was read as `9012.10` | Read as `0901.21` |
+| "Кодууд" copy button | Copied a 6-digit code when the 8-digit one was missing | Leaves that line empty and shows how many are missing |
+| Excel download | Showed a plain 6-digit code | Shows "(8 орон дутуу)" after it |
+| History CSV | Excel dropped the leading zero | The zero is kept |
+| Invoice rows | A picked 8-digit code could not be changed easily | It can be changed in the row details |
+
+## How TODO 1 to 4 were tested
+
+- 56 automated tests pass. One of them checks 4,320 combinations for the approval rule. Run them with `npm test` in `frontend` (Node 22.18 or newer).
 - TypeScript, ESLint and the production build pass.
 - The main cases were checked in Chrome with fake data. Nothing was saved to the database.
 - The badge tooltip fits on screen from 320 to 900px wide, and the header from 320 to 1200px.
@@ -135,12 +162,15 @@ Clicking the indicator still checks again.
 1. **PDF upload.** The owner of the Modal account must redeploy the backend from `main`. Then test PDF upload again. With a simulated server reply, the steps after the PDF is read worked.
 2. **Whole-number prices in a PDF.** A price such as `500` can still be sent if its line does not also show the quantity and the total.
 3. **Expired Gemini key or used-up quota.** The server status stays green, because the backend only reports whether a key is set. The items are still marked "Шалгах". Fixing this needs a backend change.
+4. **Senior review.** If the senior changes the 6-digit code, the old 8-digit code stays in the database. The website does not show it. Fixing this needs a small database permission change.
+5. **Pasting copied codes into Excel.** Excel may drop a leading zero from pasted codes. The Excel download does not have this problem.
 
 ## Not tested
 
 - A real phone. Phone sizes were checked in Chrome.
 - Scanned PDFs and photos of invoices.
 - In the browser: a conflicting supplier code (covered by the automated tests) and the 3 related bugs in TODO 1 (only the 8-digit rule has an automated test).
+- The supplier code and History CSV fixes in Excel itself. Reading supplier codes has automated tests; the CSV does not.
 - The live website with these fixes. They are not merged or deployed yet.
 
 ## Test data

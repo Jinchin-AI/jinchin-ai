@@ -7,10 +7,10 @@ import { AlertIcon, CheckIcon } from "./icons";
 
 /** Icon + word, never colour alone; hover, focus or tap explains the status and the number.
     Below md the tooltip lines up with the parent row (which must be `relative`) so it stays on screen. */
-export function ConfidenceBadge({ result, clarified }: { result: ClassifyResult; clarified?: boolean }) {
+export function ConfidenceBadge({ result, clarified, nat }: { result: ClassifyResult; clarified?: boolean; nat?: string | null }) {
   const id = useId();
   const [open, setOpen] = useState(false);
-  const { ready, label, why, confidence } = badgeInfo(result, clarified);
+  const { ready, label, why, confidence } = badgeInfo(result, clarified, nat);
 
   return (
     <span className="inline-flex md:relative" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>

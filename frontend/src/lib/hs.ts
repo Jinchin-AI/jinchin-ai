@@ -7,6 +7,24 @@ export function formatNatCode(code: string): string {
   return formatCode(code);
 }
 
+/** A code that can be declared: exactly 8 digits (not a 7-digit gaali.mn heading) under this 6-digit code. */
+export function isNatOf(nat: string | null | undefined, hs6: string): nat is string {
+  return !!nat && /^\d{6}$/.test(hs6) && /^\d{8}$/.test(nat) && nat.startsWith(hs6);
+}
+
+/**
+ * The 6-digit code in a supplier's cell ("0901.21.00", "6109100000"), or null.
+ * Excel drops the leading zero when the cell is a number (09012100 -> 9012100), so it is put back.
+ */
+export function supplierHs6(cell: string): string | null {
+  const digits = cell.replace(/\D/g, "");
+  const head = cell.trim().split(/\D/, 1)[0];
+  // Codes have 6, 8 or 10 digits: an odd count, or "901.21", means the zero is gone.
+  const lost = !digits.startsWith("0") && (head === digits ? [5, 7, 9].includes(digits.length) : head.length === 3 && digits.length % 2 === 1);
+  const full = lost ? `0${digits}` : digits;
+  return full.length >= 6 ? full.slice(0, 6) : null;
+}
+
 export type PathStep = { level: string; code: string; text: string };
 
 export function codePath(hs6: string, text: string): PathStep[] {

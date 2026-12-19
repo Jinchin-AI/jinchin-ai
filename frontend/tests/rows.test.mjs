@@ -5,9 +5,10 @@ import { test } from "node:test";
 
 // The app imports "./border" without an extension; Node needs the ".ts".
 registerHooks({
-  resolve: (spec, ctx, next) => next(/^\.\.?\//.test(spec) && !/\.\w+$/.test(spec) ? `${spec}.ts` : spec, ctx),
+  resolve: (spec, ctx, next) => next(ctx.parentURL?.includes("/src/") && !ctx.parentURL.includes("/node_modules/") && /^\.\.?\//.test(spec) && !/\.\w+$/.test(spec) ? `${spec}.ts` : spec, ctx),
 });
-const { checkReason, choices, needsNat, newRow } = await import("../src/lib/rows.ts");
+const { checkReason, choices, confirmRow, natOf, natsFor, needsNat, newRow, pickCode, pickNat } = await import("../src/lib/rows.ts");
+const { isNatOf, supplierHs6 } = await import("../src/lib/hs.ts");
 const { badgeInfo } = await import("../src/lib/confidence.ts");
 
 const CODE = "610910";
@@ -45,6 +46,7 @@ for (const [name, over, opts] of [
   ["search-only result with no other warning", { decided_by: "retrieval" }, {}],
   ["conflicting supplier code", {}, { supplierHs: OTHER }],
   ["several national codes", { natCount: 2 }, {}],
+  ["no national code", { natCount: 0 }, {}],
 ])
   test(`${name}: check, even when the item was approved before`, () => {
     assert.equal(newRow(result(over), opts).state, "check");
@@ -90,7 +92,7 @@ test("every combination: any warning means check", () => {
                   );
                   const warning =
                     decided_by !== "agent" || needs_review || !!clarifying_question || (confidence ?? 0) < 0.7 ||
-                    natCount > 1 || memory?.code === OTHER || supplierHs === OTHER;
+                    natCount !== 1 || memory?.code === OTHER || supplierHs === OTHER;
                   // Between 0.7 and 0.9 an English item also needs a second source that agrees.
                   const backed = confidence >= 0.9 || clarified || !!memory || !!supplierHs;
                   const want = !warning && backed ? "ready" : "check";
@@ -109,6 +111,7 @@ for (const [name, over, label, why] of [
   ["question", { confidence: 0.55, needs_review: true, clarifying_question: "Сүлжмэл үү?" }, "Шалгах", /асуултад/],
   ["Gemini unavailable", { decided_by: "retrieval", confidence: null, needs_review: true }, "Шалгах", /AI ажиллаагүй/],
   ["several national codes", { natCount: 2 }, "Шалгах", /дэд код/],
+  ["no national code", { natCount: 0 }, "Шалгах", /олдсонгүй/],
   ["medium confidence", { confidence: 0.75 }, "Шалгах", /хүрэлцэхгүй/],
 ])
   test(`badge: ${name}`, () => {
@@ -121,4 +124,85 @@ for (const [name, over, label, why] of [
 
 test("badge: an answered question is ready, the same as on an invoice", () => {
   assert.equal(badgeInfo(result({ confidence: 0.75 }), true).ready, true);
+});
+
+// --- 8-digit codes ---
+
+test("one valid 8-digit code is selected automatically", () => {
+  assert.equal(newRow(result()).nat, `${CODE}10`);
+});
+
+test("7-digit headings and codes of another 6-digit code are never offered", () => {
+  const mixed = [nat(`${CODE}1`), nat(`${OTHER}10`), nat(`${CODE}100`), nat(`${CODE}1x`), nat(`${CODE}10`)];
+  const r = result();
+  r.candidates[0].nat_codes = mixed;
+  assert.deepEqual(natsFor(r, CODE).map((n) => n.code), [`${CODE}10`]);
+  assert.equal(newRow(r).nat, `${CODE}10`);
+  r.candidates[0].nat_codes = mixed.slice(0, 4);
+  const row = newRow(r);
+  assert.deepEqual([row.nat, row.state, needsNat(row)], [null, "check", true]);
+});
+
+test("the clerk cannot approve a row without an 8-digit code", () => {
+  for (const natCount of [0, 2]) {
+    const row = newRow(result({ natCount }));
+    assert.equal(confirmRow(row).state, "check");
+    // A leftover code from another 6-digit code does not count.
+    assert.equal(confirmRow({ ...row, nat: `${OTHER}10` }).state, "check");
+  }
+  assert.equal(confirmRow(newRow(result({ confidence: 0.5 }))).state, "ready");
+});
+
+test("picking an 8-digit code: only one from the list is accepted", () => {
+  const row = newRow(result({ natCount: 2 }));
+  for (const bad of [`${CODE}1`, `${OTHER}10`, `${CODE}99`, ""]) assert.equal(pickNat(row, bad), row);
+  const picked = pickNat(row, `${CODE}11`);
+  assert.deepEqual([picked.nat, picked.state], [`${CODE}11`, "ready"]);
+  assert.equal(pickNat({ ...row, state: "senior" }, `${CODE}11`).state, "senior");
+});
+
+test("changing the 6-digit code drops the old 8-digit code", () => {
+  const picked = pickNat(newRow(result({ natCount: 2 })), `${CODE}11`);
+  const moved = pickCode(picked, OTHER);
+  assert.deepEqual([moved.nat, moved.state], [`${OTHER}10`, "ready"]);
+  const back = pickCode(moved, CODE);
+  assert.deepEqual([back.nat, back.state], [null, "check"]);
+  const r = result();
+  r.candidates[1].nat_codes = [];
+  assert.deepEqual([pickCode(newRow(r), OTHER).nat, pickCode(newRow(r), OTHER).state], [null, "check"]);
+});
+
+test("badge: picking one of several 8-digit codes clears that warning only", () => {
+  assert.equal(badgeInfo(result({ natCount: 2 }), false, `${CODE}11`).ready, true);
+  assert.equal(badgeInfo(result({ natCount: 2 }), false, `${OTHER}10`).ready, false);
+  assert.equal(badgeInfo(result({ natCount: 2, confidence: 0.5 }), false, `${CODE}11`).ready, false);
+});
+
+test("leading zeros are kept", () => {
+  assert.equal(isNatOf("09012100", "090121"), true);
+  assert.equal(isNatOf("9012100", "090121"), false);
+  const r = result({ code: "090121", candidates: [{ rank: 1, hs6: "090121", text: "Coffee", nat_codes: [nat("09012100")], similarity: 1 }] });
+  assert.equal(natOf(r, "090121"), "09012100");
+  assert.equal(newRow(r).nat, "09012100");
+});
+
+for (const [cell, want] of [
+  ["0901.21.00", "090121"], ["09012100", "090121"], ["9012100", "090121"], ["90121", "090121"], ["901.21", "090121"],
+  ["901210000", "090121"], ["610910", "610910"], ["6109.10.00", "610910"], ["6109100000", "610910"], ["0205001", "020500"],
+  ["6109.1", null], ["6109", null], ["", null],
+])
+  test(`supplier code "${cell}" reads as ${want}`, () => assert.equal(supplierHs6(cell), want));
+
+test("Excel: a missing 8-digit code is marked, and leading zeros stay", async () => {
+  const { buildWorkbook } = await import("../src/lib/declaration.ts");
+  const coffee = result({ code: "090121", candidates: [{ rank: 1, hs6: "090121", text: "Coffee", nat_codes: [nat("09012100")], similarity: 1 }] });
+  const rows = [newRow(coffee), newRow(result({ natCount: 2 })), newRow(result({ natCount: 0 }))];
+  const { blob } = await buildWorkbook({ fileName: "test", file: null, rows: [["a"]] }, rows);
+  const { default: ExcelJS } = await import("exceljs");
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await blob.arrayBuffer());
+  const ws = wb.getWorksheet("Мэдүүлэг");
+  const cells = (n) => ws.getRow(n).values;
+  assert.deepEqual([2, 3, 4].map((n) => cells(n)[4]), ["09012100", `${CODE} (8 орон дутуу)`, `${CODE} (8 орон дутуу)`]);
+  assert.deepEqual([2, 3, 4].map((n) => cells(n).includes("Бэлэн")), [true, false, false]);
 });

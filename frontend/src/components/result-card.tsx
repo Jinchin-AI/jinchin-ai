@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { AgentStep, ClassifyResult } from "@/lib/api";
 import { auditOf, saveDecision } from "@/lib/decisions";
 import { codePath, formatCode, formatNatCode, gaaliUrl, leafText, TAX_LABEL } from "@/lib/hs";
+import { natOf, natsFor, NO_NAT } from "@/lib/rows";
 import { ConfidenceBadge } from "./confidence-badge";
 import { AlertIcon, ArrowIcon, CheckIcon, CopyIcon } from "./icons";
 
@@ -40,6 +41,7 @@ export function ResultCard({
   clarified?: boolean;
 }) {
   const [selected, setSelected] = useState(result.code);
+  const [pickedNat, setPickedNat] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [clarify, setClarify] = useState("");
   const [copied, setCopied] = useState(false);
@@ -50,16 +52,20 @@ export function ResultCard({
   const chosen = result.candidates.find((c) => c.hs6 === selected) ?? result.candidates[0];
   const changed = selected !== result.code;
   const others = result.candidates.filter((c) => c.hs6 !== selected);
-  const nat8 = chosen.nat_codes?.length === 1 ? chosen.nat_codes[0].code : null;
+  const nats = natsFor(result, chosen.hs6);
+  const nat8 = natOf(result, chosen.hs6, pickedNat);
+  const pickNat = nats.length > 1;
   const shown = editing ? others : others.slice(0, 2);
 
   function choose(hs6: string) {
     setSelected(hs6);
+    setPickedNat(null);
     setSave({ state: "idle" });
     setEditing(false);
   }
 
   async function decide(decision: Decision) {
+    if (decision === "accepted" && !nat8) return;
     setSave({ state: "saving", decision });
     try {
       await saveDecision({
@@ -70,7 +76,7 @@ export function ResultCard({
         candidates: result.candidates,
         ...auditOf(result, nat8),
       });
-      setSave({ state: "saved", decision, code: chosen.hs6 });
+      setSave({ state: "saved", decision, code: nat8 ?? chosen.hs6 });
     } catch (e) {
       setSave({ state: "error", message: e instanceof Error ? e.message : String(e) });
     }
@@ -82,7 +88,7 @@ export function ResultCard({
       <div className="flex flex-wrap items-center gap-6">
         <div className="flex flex-col gap-1.5">
           <p className="text-xs font-medium text-ink/70">
-            {changed ? "Таны сонгосон код" : "Мэдүүлэгт бичих код"}
+            {!nat8 ? "6 оронтой код, мэдүүлэгт бичихэд хараахан бэлэн биш" : changed ? "Таны сонгосон код" : "Мэдүүлэгт бичих код"}
           </p>
           <div className="relative flex flex-wrap items-center gap-3">
             <button
@@ -110,9 +116,15 @@ export function ResultCard({
                 Гараар сонгосон
               </span>
             ) : (
-              <ConfidenceBadge result={result} clarified={clarified} />
+              <ConfidenceBadge result={result} clarified={clarified} nat={nat8} />
             )}
           </div>
+          {!nat8 && (
+            <p id="nat-missing" className="flex max-w-[460px] items-start gap-1.5 text-sm text-warn">
+              <AlertIcon className="mt-0.5 size-3.5 shrink-0" />
+              {pickNat ? "Батлахын өмнө доорх 8 оронтой кодоос нэгийг сонгоно уу." : NO_NAT}
+            </p>
+          )}
         </div>
 
         <div className="grid w-full grid-cols-3 gap-2 sm:ml-auto sm:flex sm:w-auto sm:items-center sm:gap-2.5">
@@ -120,7 +132,8 @@ export function ResultCard({
             type="button"
             className={`${pill} bg-brand text-on-brand hover:bg-brand-strong`}
             onClick={() => decide("accepted")}
-            disabled={saving || decision !== null}
+            disabled={saving || decision !== null || !nat8}
+            aria-describedby={nat8 ? undefined : "nat-missing"}
           >
             {saving && save.decision === "accepted" ? "Хадгалж байна…" : "Батлах"}
           </button>
@@ -154,8 +167,8 @@ export function ResultCard({
           {save.decision === "accepted" ? <CheckIcon className="size-4" /> : <AlertIcon className="size-4" />}
           <span className="font-semibold">
             {save.decision === "accepted"
-              ? `${formatCode(save.code)} батлагдаж хадгалагдлаа.`
-              : `${formatCode(save.code)} хянах дараалалд илгээгдлээ.`}
+              ? `${formatNatCode(save.code)} батлагдаж хадгалагдлаа.`
+              : `${formatNatCode(save.code)} хянах дараалалд илгээгдлээ.`}
           </span>
           <Link
             href={save.decision === "accepted" ? "/history" : "/queue"}
@@ -198,14 +211,14 @@ export function ResultCard({
       {chosen.text_mn && <p className="-mt-2 text-xs text-ink/50">{chosen.text.replaceAll(" > ", " › ")}</p>}
 
       {/* Official gaali.mn 8-digit national codes */}
-      {chosen.nat_codes && chosen.nat_codes.length > 0 && (
+      {nats.length > 0 && (
         <div className="flex flex-col gap-2 rounded-2xl bg-paper p-5">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-medium text-ink/70">
-              Монголын 8 оронтой үндэсний код — gaali.mn ({chosen.nat_codes.length})
+              Монголын 8 оронтой үндэсний код — gaali.mn ({nats.length})
             </p>
             <a
-              href={gaaliUrl(chosen.nat_codes[0]?.gaali_id)}
+              href={gaaliUrl(nats[0].gaali_id)}
               target="_blank"
               rel="noreferrer"
               className="text-xs font-semibold text-brand underline-offset-4 hover:underline"
@@ -214,8 +227,23 @@ export function ResultCard({
             </a>
           </div>
           <ul className="flex flex-col divide-y divide-ink/10">
-            {chosen.nat_codes.map((n) => (
+            {nats.map((n) => (
               <li key={n.code} className="flex flex-wrap items-start gap-2 py-2 first:pt-0 last:pb-0">
+                {pickNat && (
+                  <input
+                    type="radio"
+                    name="nat-code"
+                    id={`nat-${n.code}`}
+                    checked={nat8 === n.code}
+                    onChange={() => {
+                      setPickedNat(n.code);
+                      setSave({ state: "idle" });
+                    }}
+                    disabled={saving || decision !== null}
+                    aria-label={`${formatNatCode(n.code)} ${n.mn || n.en}`}
+                    className="mt-0.5 size-4 shrink-0 cursor-pointer accent-brand"
+                  />
+                )}
                 <a
                   href={gaaliUrl(n.gaali_id)}
                   target="_blank"
@@ -224,7 +252,12 @@ export function ResultCard({
                 >
                   {formatNatCode(n.code)}
                 </a>
-                <span className="min-w-0 flex-1 text-sm text-ink/80">{n.mn || n.en}</span>
+                <label
+                  htmlFor={pickNat ? `nat-${n.code}` : undefined}
+                  className={`min-w-0 flex-1 text-sm text-ink/80 ${pickNat ? "cursor-pointer" : ""}`}
+                >
+                  {n.mn || n.en}
+                </label>
                 <div className="flex flex-wrap gap-1">
                   {n.tax_types.slice(0, 3).map((t) => (
                     <span key={t} className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-medium text-ink/75">

@@ -6,7 +6,7 @@ import { auditOf, loadMemory, saveDecisions } from "@/lib/decisions";
 import { findMemory, type MemoryEntry } from "@/lib/memory";
 import { aptaApplies, FLAG_HINT, FLAG_LABEL, unitBy, unitLabel } from "@/lib/border";
 import { buildWorkbook, declQuantity, type Source } from "@/lib/declaration";
-import { borderRival, checkReason, choices, codeFlags, natsFor, needsNat, newRow, READY_LABEL, STATE_LABEL, withCandidate, type Row, type RowState } from "@/lib/rows";
+import { borderRival, checkReason, choices, codeFlags, confirmRow, natsFor, needsNat, newRow, pickCode, pickNat, READY_LABEL, STATE_LABEL, withCandidate, type Row, type RowState } from "@/lib/rows";
 import { codePath, formatCode, formatNatCode, gaaliUrl, leafText } from "@/lib/hs";
 import { sampleLines } from "@/lib/samples";
 import { extractItems, parseInvoiceFile, type LineInfo, type ParsedSheet } from "@/lib/spreadsheet";
@@ -584,6 +584,7 @@ function Results({
   const flagCount = (["licence", "barcode", "lab", "excise"] as const)
     .map((f) => ({ f, n: rows.filter((r) => codeFlags(r.result, r.code, r.nat).includes(f)).length }))
     .filter((x) => x.n > 0);
+  const noNat = rows.filter((r) => !r.nat).length;
   const toConvert = rows.filter((r) => declQuantity(r).needsInput).length;
 
   const needle = query.trim().toLowerCase();
@@ -592,7 +593,7 @@ function Results({
     .filter(
       ({ row }) =>
         (filter === "all" || (filter === "check" ? row.state !== "ready" : row.state === "ready")) &&
-        (!needle || row.result.description.toLowerCase().includes(needle) || row.code.startsWith(needle.replaceAll(".", ""))),
+        (!needle || row.result.description.toLowerCase().includes(needle) || (row.nat ?? row.code).startsWith(needle.replaceAll(".", ""))),
     );
 
   async function reply(i: number, text: string) {
@@ -608,14 +609,6 @@ function Results({
     } finally {
       setBusy(null);
     }
-  }
-
-  function changeCode(i: number, hs6: string) {
-    setRow(i, (r) => {
-      const nats = natsFor(r.result, hs6);
-      const nat = nats.length === 1 ? nats[0].code : null;
-      return { ...r, code: hs6, nat, edited: true, state: nat || nats.length === 0 ? "ready" : "check" };
-    });
   }
 
   function nextCheck() {
@@ -645,7 +638,7 @@ function Results({
 
     // Keep a history of what the clerk exported: ready -> accepted, sent to senior -> review.
     const changed = rows
-      .map((r, i) => ({ r, i, sig: `${r.code}|${r.state}` }))
+      .map((r, i) => ({ r, i, sig: `${r.nat ?? r.code}|${r.state}` }))
       .filter(({ r, i, sig }) => r.state !== "check" && saved[i] !== sig && !(r.state === "ready" && r.fromMemory && !r.edited));
     if (changed.length === 0) return;
     try {
@@ -669,7 +662,7 @@ function Results({
 
   async function copyCodes() {
     try {
-      await navigator.clipboard.writeText(rows.map((r) => r.nat ?? r.code).join("\n"));
+      await navigator.clipboard.writeText(rows.map((r) => r.nat ?? "").join("\n"));
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {}
@@ -747,9 +740,9 @@ function Results({
                   Дараагийн мөр <ArrowIcon className="size-3.5 rotate-90" />
                 </button>
               )}
-              <button type="button" onClick={copyCodes} className={outline} title="8 оронтой кодуудыг хуулах">
+              <button type="button" onClick={copyCodes} className={outline} title={noNat > 0 ? `8 оронтой кодуудыг хуулах. ${noNat} мөрөнд код сонгоогүй тул хоосон үлдэнэ.` : "8 оронтой кодуудыг хуулах"}>
                 <CopyIcon className="size-3.5" />
-                {copied ? "Хуулсан" : "Кодууд"}
+                {copied ? (noNat > 0 ? `Хуулсан · ${noNat} дутуу` : "Хуулсан") : "Кодууд"}
               </button>
               <button
                 type="button"
@@ -849,9 +842,9 @@ function Results({
                 onReply={(v) => reply(i, v)}
                 busy={busy}
                 error={rowError[i]}
-                onConfirm={() => setRow(i, (row) => (needsNat(row) ? row : { ...row, state: "ready" }))}
-                onNat={(code) => setRow(i, (row) => ({ ...row, nat: code, state: "ready" }))}
-                onCode={(hs6) => changeCode(i, hs6)}
+                onConfirm={() => setRow(i, confirmRow)}
+                onNat={(code) => setRow(i, (row) => pickNat(row, code))}
+                onCode={(hs6) => setRow(i, (row) => pickCode(row, hs6))}
                 onSenior={(to) => setRow(i, (row) => ({ ...row, state: to ? "senior" : "check" }))}
                 onQty={(v) => setRow(i, (row) => ({ ...row, declQty: v }))}
               />
@@ -1101,6 +1094,7 @@ function GoodsRow({
                 </button>
               )}
               <CodePicker r={r} i={i} onCode={onCode} />
+              {!askNat && <NatPicker r={r} i={i} onNat={onNat} />}
               <button type="button" onClick={() => onSenior(true)} className="text-ink/65 underline-offset-4 hover:underline">
                 Ахлахад илгээх
               </button>
@@ -1117,6 +1111,7 @@ function GoodsRow({
             {!needsWork && (
               <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
                 <CodePicker r={r} i={i} onCode={onCode} />
+                <NatPicker r={r} i={i} onNat={onNat} />
                 {r.state === "senior" ? (
                   <button type="button" onClick={() => onSenior(false)} className="text-ink/65 underline-offset-4 hover:underline">
                     Ахлахаас буцаах
@@ -1196,6 +1191,30 @@ function CodePicker({ r, i, onCode }: { r: Row; i: number; onCode: (hs6: string)
         {r.result.candidates.map((c) => (
           <option key={c.hs6} value={c.hs6}>
             {formatCode(c.hs6)} — {leafText(c.text_mn || c.text).slice(0, 50)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Change an 8-digit code that was already picked. Hidden when there is nothing to choose. */
+function NatPicker({ r, i, onNat }: { r: Row; i: number; onNat: (code: string) => void }) {
+  const nats = natsFor(r.result, r.code);
+  if (nats.length < 2) return null;
+  return (
+    <label className="inline-flex max-w-full flex-wrap items-center gap-1.5 text-ink/70">
+      <span>8 оронтой код:</span>
+      <select
+        aria-label={`${i + 1}-р барааны 8 оронтой код`}
+        value={r.nat ?? ""}
+        onChange={(e) => onNat(e.target.value)}
+        className="tabular max-w-[min(280px,100%)] truncate rounded-lg border border-ink/20 bg-paper px-2 py-1 text-sm focus:border-brand focus:outline-2 focus:outline-brand/25"
+      >
+        {!r.nat && <option value="">Сонгоно уу</option>}
+        {nats.map((n) => (
+          <option key={n.code} value={n.code}>
+            {formatNatCode(n.code)} — {n.mn.slice(0, 50)}
           </option>
         ))}
       </select>

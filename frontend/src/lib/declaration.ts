@@ -126,7 +126,7 @@ export async function buildWorkbook(source: Source, rows: Row[]): Promise<{ blob
     const q = declQuantity(r);
     const notes = [
       r.state === "check" ? checkReason(r) : "",
-      r.nat ? "" : nats.length > 1 ? "8 оронтой дэд кодоо сонгоно" : "",
+      r.nat ? "" : nats.length ? "8 оронтой дэд кодоо сонгоно" : "8 оронтой код олдсонгүй",
       q.needsInput ? `Тоог ${unitBy(q.unit)} оруулна` : "",
     ].filter(Boolean);
     const invoiceQty = [r.line?.qty, r.line?.unit].filter(Boolean).join(" ");
@@ -134,7 +134,7 @@ export async function buildWorkbook(source: Source, rows: Row[]): Promise<{ blob
       i + 1,
       rowNo[i] ?? "",
       r.source,
-      r.nat ?? r.code,
+      r.nat ?? `${r.code} (8 орон дутуу)`,
       natName(r),
       q.unit ? `${unitLabel(q.unit)} (${q.unit})` : "",
       qtyCell(q.qty),
@@ -147,7 +147,7 @@ export async function buildWorkbook(source: Source, rows: Row[]): Promise<{ blob
     ]);
   });
   decl.getColumn(4).numFmt = "@";
-  styleHeader(decl, [5, 10, 42, 12, 40, 14, 11, 16, 11, 9, 9, 12, 13, 13, 16, 48]);
+  styleHeader(decl, [5, 10, 42, 14, 40, 14, 11, 16, 11, 9, 9, 12, 13, 13, 16, 48]);
 
   const audit = wb.addWorksheet(sheetName(wb, "Үндэслэл"));
   audit.addRow([

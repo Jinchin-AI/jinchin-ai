@@ -22,6 +22,7 @@ export type ParsedSheet = {
 
 import { extractRows } from "./api";
 import { maskText } from "./mask";
+import { supplierHs6 } from "./hs";
 import { isPdfOrImage, readDocumentText, type ReadProgress } from "./pdf";
 
 /** What the declaration needs from an invoice row besides the description. */
@@ -274,7 +275,6 @@ export function extractItems(
     const desc = (r[column] ?? "").trim();
     if (!desc) return [];
     const extra = details.map((i) => (r[i] ?? "").trim()).filter(Boolean);
-    const digits = hsColumn == null ? "" : (r[hsColumn] ?? "").replace(/\D/g, "");
     const cell = (i: number | null) => (i == null ? null : (r[i] ?? "").trim() || null);
     let qty = cell(sheet.qtyColumn);
     let unit = cell(sheet.unitColumn);
@@ -282,7 +282,7 @@ export function extractItems(
     return [
       {
         line: extra.length ? `${desc} (${extra.join(", ")})` : desc,
-        hs: digits.length >= 6 ? digits.slice(0, 6) : null,
+        hs: hsColumn == null ? null : supplierHs6(r[hsColumn] ?? ""),
         info: { cell: desc, qty, unit, origin: cell(sheet.originColumn) },
       },
     ];
