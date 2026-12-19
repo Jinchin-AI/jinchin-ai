@@ -130,6 +130,8 @@ const SAVE_TIMEOUT = 20_000;
  */
 export async function saveDecisions(rows: NewDecision[]): Promise<void> {
   if (rows.length === 0) return;
+  // Development can use fake replies (src/lib/mocks) while connected to the live database.
+  if (rows.some((r) => r.model === "mock")) throw new StorageError("Туршилтын хариуг түүхэнд хадгалахгүй.");
   const full = rows.map((r) => ({ ...r, id: r.id ?? newId(), candidates: slim(r.candidates) }));
   const signal = AbortSignal.timeout(SAVE_TIMEOUT);
   const save = async () => {

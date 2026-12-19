@@ -1,0 +1,228 @@
+{
+  "status": 200,
+  "body": {
+    "ms": 850,
+    "results": [
+      {
+        "description": "Men's knitted T-shirt, 100% cotton",
+        "code": "610910",
+        "code_text": "Apparel and clothing accessories; knitted or crocheted > T-shirts, singlets and other vests; knitted or crocheted > T-shirts, singlets and other vests; of cotton, knitted or crocheted",
+        "reason": "Туршилтын хариу. Хайлтын хамгийн ойр код. Зуучлагч шалгана.",
+        "gir_rule": null,
+        "confidence": null,
+        "needs_review": true,
+        "decided_by": "retrieval",
+        "steps": [
+          {
+            "tool": "search_btkus",
+            "summary": "5,613 кодоос ойролцоо 4 код шүүсэн"
+          }
+        ],
+        "candidates": [
+          {
+            "rank": 1,
+            "hs6": "610910",
+            "text": "Apparel and clothing accessories; knitted or crocheted > T-shirts, singlets and other vests; knitted or crocheted > T-shirts, singlets and other vests; of cotton, knitted or crocheted",
+            "similarity": 0.91,
+            "text_mn": "Сүлжмэл хувцас болон хувцасны сүлжмэл тоног хэрэгсэл. > Сүлжмэл футболка, майк болон бусад дотуур цамц. > Хөвөн",
+            "nat_codes": [
+              {
+                "code": "61091000",
+                "mn": "Хөвөн",
+                "en": "Of cotton",
+                "tax_types": [
+                  "IMPORT_VAT",
+                  "FAVORITE_DUTY",
+                  "EXPORT_DUTY",
+                  "EXPORT_VAT",
+                  "PREFERENTIAL_TAX"
+                ],
+                "pref_countries": [
+                  "JP"
+                ],
+                "lab_required": false,
+                "gs_required": false,
+                "gs_license": false,
+                "measure": "U",
+                "gaali_id": "606fd1b277d1433ac0915b3e"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "hs6": "610990",
+            "text": "Apparel and clothing accessories; knitted or crocheted > T-shirts, singlets and other vests; knitted or crocheted > T-shirts, singlets and other vests; of textile materials (other than cotton), knitted or crocheted",
+            "similarity": 0.84,
+            "text_mn": "Сүлжмэл хувцас болон хувцасны сүлжмэл тоног хэрэгсэл. > Сүлжмэл футболка, майк болон бусад дотуур цамц. > Нэхмэлийн бусад материалан",
+            "nat_codes": [
+              {
+                "code": "61099010",
+                "mn": "Хонины ноосон",
+                "en": "Of wool",
+                "tax_types": [
+                  "IMPORT_VAT",
+                  "FAVORITE_DUTY",
+                  "EXPORT_DUTY",
+                  "EXPORT_VAT",
+                  "PREFERENTIAL_TAX"
+                ],
+                "pref_countries": [
+                  "JP"
+                ],
+                "lab_required": false,
+                "gs_required": false,
+                "gs_license": false,
+                "measure": "U",
+                "gaali_id": "606fd1b277d1433ac0915ae8"
+              },
+              {
+                "code": "61099020",
+                "mn": "Ямааны ноолууран",
+                "en": "Of cashmere",
+                "tax_types": [
+                  "IMPORT_VAT",
+                  "FAVORITE_DUTY",
+                  "EXPORT_DUTY",
+                  "EXPORT_VAT",
+                  "PREFERENTIAL_TAX"
+                ],
+                "pref_countries": [
+                  "JP"
+                ],
+                "lab_required": false,
+                "gs_required": false,
+                "gs_license": false,
+                "measure": "U",
+                "gaali_id": "606fd1b277d1433ac0915ae9"
+              },
+              {
+                "code": "61099030",
+                "mn": "Тэмээний ноосон",
+                "en": "Of camel wool",
+                "tax_types": [
+                  "IMPORT_VAT",
+                  "FAVORITE_DUTY",
+                  "EXPORT_DUTY",
+                  "EXPORT_VAT",
+                  "PREFERENTIAL_TAX"
+                ],
+                "pref_countries": [
+                  "JP"
+                ],
+                "lab_required": false,
+                "gs_required": false,
+                "gs_license": false,
+                "measure": "U",
+                "gaali_id": "606fd1b277d1433ac0915aea"
+              },
+              {
+                "code": "61099090",
+                "mn": "Бусад",
+                "en": "Other",
+                "tax_types": [
+                  "IMPORT_VAT",
+                  "FAVORITE_DUTY",
+                  "EXPORT_DUTY",
+                  "EXPORT_VAT",
+                  "PREFERENTIAL_TAX"
+                ],
+                "pref_countries": [
+                  "JP"
+                ],
+                "lab_required": false,
+                "gs_required": false,
+                "gs_license": false,
+                "measure": "U",
+                "gaali_id": "606fd1b277d1433ac0915aeb"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "hs6": "610510",
+            "text": "Apparel and clothing accessories; knitted or crocheted > Shirts; men's or boys', knitted or crocheted > Shirts; men's or boys', of cotton, knitted or crocheted",
+            "similarity": 0.79,
+            "text_mn": "Сүлжмэл хувцас болон хувцасны сүлжмэл тоног хэрэгсэл. > Эрэгтэйчүүдийн эсвэл хөвгүүдийн сүлжмэл цамц. > Хөвөн",
+            "nat_codes": [
+              {
+                "code": "61051000",
+                "mn": "Хөвөн",
+                "en": "Of cotton",
+                "tax_types": [
+                  "IMPORT_VAT",
+                  "FAVORITE_DUTY",
+                  "EXPORT_DUTY",
+                  "EXPORT_VAT",
+                  "PREFERENTIAL_TAX"
+                ],
+                "pref_countries": [
+                  "JP"
+                ],
+                "lab_required": false,
+                "gs_required": false,
+                "gs_license": false,
+                "measure": "U",
+                "gaali_id": "606fd1b277d1433ac09161bb"
+              }
+            ]
+          },
+          {
+            "rank": 4,
+            "hs6": "620520",
+            "text": "Apparel and clothing accessories; not knitted or crocheted > Shirts; men's or boys' (not knitted or crocheted) > Shirts; men's or boys', of cotton (not knitted or crocheted)",
+            "similarity": 0.74,
+            "text_mn": "Оёмол хувцас болон хувцасны оёмол тоног хэрэгсэл. > Эрэгтэйчүүдийн эсвэл хөвгүүдийн оёмол цамц. > Хөвөн",
+            "nat_codes": [
+              {
+                "code": "62052000",
+                "mn": "Хөвөн",
+                "en": "Of cotton",
+                "tax_types": [
+                  "IMPORT_VAT",
+                  "FAVORITE_DUTY",
+                  "EXPORT_DUTY",
+                  "EXPORT_VAT",
+                  "PREFERENTIAL_TAX"
+                ],
+                "pref_countries": [
+                  "JP"
+                ],
+                "lab_required": false,
+                "gs_required": false,
+                "gs_license": false,
+                "measure": "U",
+                "gaali_id": "606fd1b277d1433ac091683e"
+              }
+            ]
+          }
+        ],
+        "model": "mock",
+        "prompt_version": "gir-210a4d61",
+        "tariff_edition": "HS 2022 / БТКУС (gaali.mn)",
+        "code_text_mn": "Сүлжмэл хувцас болон хувцасны сүлжмэл тоног хэрэгсэл. > Сүлжмэл футболка, майк болон бусад дотуур цамц. > Хөвөн",
+        "nat_codes": [
+          {
+            "code": "61091000",
+            "mn": "Хөвөн",
+            "en": "Of cotton",
+            "tax_types": [
+              "IMPORT_VAT",
+              "FAVORITE_DUTY",
+              "EXPORT_DUTY",
+              "EXPORT_VAT",
+              "PREFERENTIAL_TAX"
+            ],
+            "pref_countries": [
+              "JP"
+            ],
+            "lab_required": false,
+            "gs_required": false,
+            "gs_license": false,
+            "measure": "U",
+            "gaali_id": "606fd1b277d1433ac0915b3e"
+          }
+        ]
+      }
+    ]
+  }
+}

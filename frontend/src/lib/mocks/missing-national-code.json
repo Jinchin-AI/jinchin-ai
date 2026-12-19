@@ -1,0 +1,81 @@
+{
+  "status": 200,
+  "body": {
+    "ms": 850,
+    "results": [
+      {
+        "description": "Goods not specified by kind",
+        "code": "999999",
+        "code_text": "Commodities not specified according to kind > Commodities not specified according to kind > Commodities not specified according to kind",
+        "reason": "Туршилтын хариу. Төрлөөр нь заагаагүй бараа тул энэ кодод хамаарна.",
+        "gir_rule": "GIR 1, 6",
+        "notes_used": [],
+        "confidence": 0.95,
+        "llm_confidence": 0.95,
+        "confidence_signals": {
+          "llm": 0.95,
+          "search_rank": 1,
+          "agrees_with_search": true,
+          "same_heading_as_search": true,
+          "search_margin": 0.53,
+          "asked_question": false,
+          "in_candidates": true,
+          "self_check": null
+        },
+        "needs_review": false,
+        "decided_by": "agent",
+        "search_top": "999999",
+        "steps": [
+          {
+            "tool": "search_btkus",
+            "summary": "5,613 кодоос ойролцоо 2 код шүүсэн"
+          },
+          {
+            "tool": "gir_decide",
+            "summary": "9999.99 · GIR 1, 6"
+          }
+        ],
+        "candidates": [
+          {
+            "rank": 1,
+            "hs6": "999999",
+            "text": "Commodities not specified according to kind > Commodities not specified according to kind > Commodities not specified according to kind",
+            "similarity": 0.88
+          },
+          {
+            "rank": 2,
+            "hs6": "950300",
+            "text": "Toys, games and sports requisites; parts and accessories thereof > Tricycles, scooters, pedal cars and similar wheeled toys; dolls' carriages; dolls; other toys; reduced-size (scale) models and similar recreational models, working or not; puzzles of all kinds > Tricycles, scooters, pedal cars and similar wheeled toys; dolls' carriages; dolls; other toys; reduced-size (scale) models and similar recreational models, working or not; puzzles of all kinds",
+            "similarity": 0.35,
+            "text_mn": "Тоглоом, наадгай болон спортын хэрэглэл; тэдгээрийн эд анги ба тоног хэрэглэл. > Унадаг гурван дугуйт, скүүтэр, гишгүүрт машин болон эдгээртэй төстэй дугуйт тоглоом; хүүхэлдэйн тэрэг; хүүхэлдэй; бусад тоглоом; хэмжээ (“масштаб”)-г багасгасан загвар болон түүнтэй төстэй, зугаа цэнгээний хөдөлгөөнт эсвэл хөдөлгөөнт биш загвар; бүх төрлийн эвлүүлдэг оньсон тоглоом (puzzle). > Унадаг гурван дугуйт, скүүтэр, гишгүүрт машин болон эдгээртэй төстэй дугуйт тоглоом; хүүхэлдэйн тэрэг; хүүхэлдэй; бусад тоглоом; хэмжээ (масштаб)-г нь багасгасан загвар болон түүнтэй төстэй, зугаа цэнгээний хөдөлгөөнт эсвэл хөдөлгөөнт биш загвар; бүх төрлийн эвлүүлдэг оньсон тоглоом (puzzle).",
+            "nat_codes": [
+              {
+                "code": "95030000",
+                "mn": "Унадаг гурван дугуйт, скүүтэр, гишгүүрт машин болон эдгээртэй төстэй дугуйт тоглоом; хүүхэлдэйн тэрэг; хүүхэлдэй; бусад тоглоом; хэмжээ (масштаб)-г нь багасгасан загвар болон түүнтэй төстэй, зугаа цэнгээний хөдөлгөөнт эсвэл хөдөлгөөнт биш загвар; бүх төрлийн эвлүүлдэг оньсон тоглоом (puzzle).",
+                "en": "Tricycles, scooters, pedal cars and similar wheeled toys; dolls' carriages; dolls; other toys; reduced-size (\"scale\") models and similar recreational models, working or not; puzzles of all kinds.",
+                "tax_types": [
+                  "IMPORT_VAT",
+                  "FAVORITE_DUTY",
+                  "EXPORT_DUTY",
+                  "EXPORT_VAT",
+                  "PREFERENTIAL_TAX"
+                ],
+                "pref_countries": [
+                  "JP"
+                ],
+                "lab_required": false,
+                "gs_required": false,
+                "gs_license": false,
+                "measure": "U",
+                "gaali_id": "606fd1b277d1433ac0916794"
+              }
+            ]
+          }
+        ],
+        "model": "mock",
+        "prompt_version": "gir-210a4d61",
+        "tariff_edition": "HS 2022 / БТКУС (gaali.mn)"
+      }
+    ]
+  }
+}

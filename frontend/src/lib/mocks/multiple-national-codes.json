@@ -1,0 +1,276 @@
+{
+  "status": 200,
+  "body": {
+    "ms": 850,
+    "results": [
+      {
+        "description": "Knitted T-shirt, cashmere",
+        "code": "610990",
+        "code_text": "Apparel and clothing accessories; knitted or crocheted > T-shirts, singlets and other vests; knitted or crocheted > T-shirts, singlets and other vests; of textile materials (other than cotton), knitted or crocheted",
+        "reason": "Туршилтын хариу. Хөвөнгөөс бусад материалтай сүлжмэл футболк тул энэ кодод хамаарна.",
+        "gir_rule": "GIR 1, 6",
+        "notes_used": [],
+        "confidence": 0.95,
+        "llm_confidence": 0.95,
+        "confidence_signals": {
+          "llm": 0.95,
+          "search_rank": 1,
+          "agrees_with_search": true,
+          "same_heading_as_search": true,
+          "search_margin": 0.07,
+          "asked_question": false,
+          "in_candidates": true,
+          "self_check": null
+        },
+        "needs_review": false,
+        "decided_by": "agent",
+        "search_top": "610990",
+        "steps": [
+          {
+            "tool": "search_btkus",
+            "summary": "5,613 кодоос ойролцоо 3 код шүүсэн"
+          },
+          {
+            "tool": "gir_decide",
+            "summary": "6109.90 · GIR 1, 6"
+          }
+        ],
+        "candidates": [
+          {
+            "rank": 1,
+            "hs6": "610990",
+            "text": "Apparel and clothing accessories; knitted or crocheted > T-shirts, singlets and other vests; knitted or crocheted > T-shirts, singlets and other vests; of textile materials (other than cotton), knitted or crocheted",
+            "similarity": 0.9,
+            "text_mn": "Сүлжмэл хувцас болон хувцасны сүлжмэл тоног хэрэгсэл. > Сүлжмэл футболка, майк болон бусад дотуур цамц. > Нэхмэлийн бусад материалан",
+            "nat_codes": [
+              {
+                "code": "61099010",
+                "mn": "Хонины ноосон",
+                "en": "Of wool",
+                "tax_types": [
+                  "IMPORT_VAT",
+                  "FAVORITE_DUTY",
+                  "EXPORT_DUTY",
+                  "EXPORT_VAT",
+                  "PREFERENTIAL_TAX"
+                ],
+                "pref_countries": [
+                  "JP"
+                ],
+                "lab_required": false,
+                "gs_required": false,
+                "gs_license": false,
+                "measure": "U",
+                "gaali_id": "606fd1b277d1433ac0915ae8"
+              },
+              {
+                "code": "61099020",
+                "mn": "Ямааны ноолууран",
+                "en": "Of cashmere",
+                "tax_types": [
+                  "IMPORT_VAT",
+                  "FAVORITE_DUTY",
+                  "EXPORT_DUTY",
+                  "EXPORT_VAT",
+                  "PREFERENTIAL_TAX"
+                ],
+                "pref_countries": [
+                  "JP"
+                ],
+                "lab_required": false,
+                "gs_required": false,
+                "gs_license": false,
+                "measure": "U",
+                "gaali_id": "606fd1b277d1433ac0915ae9"
+              },
+              {
+                "code": "61099030",
+                "mn": "Тэмээний ноосон",
+                "en": "Of camel wool",
+                "tax_types": [
+                  "IMPORT_VAT",
+                  "FAVORITE_DUTY",
+                  "EXPORT_DUTY",
+                  "EXPORT_VAT",
+                  "PREFERENTIAL_TAX"
+                ],
+                "pref_countries": [
+                  "JP"
+                ],
+                "lab_required": false,
+                "gs_required": false,
+                "gs_license": false,
+                "measure": "U",
+                "gaali_id": "606fd1b277d1433ac0915aea"
+              },
+              {
+                "code": "61099090",
+                "mn": "Бусад",
+                "en": "Other",
+                "tax_types": [
+                  "IMPORT_VAT",
+                  "FAVORITE_DUTY",
+                  "EXPORT_DUTY",
+                  "EXPORT_VAT",
+                  "PREFERENTIAL_TAX"
+                ],
+                "pref_countries": [
+                  "JP"
+                ],
+                "lab_required": false,
+                "gs_required": false,
+                "gs_license": false,
+                "measure": "U",
+                "gaali_id": "606fd1b277d1433ac0915aeb"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "hs6": "610910",
+            "text": "Apparel and clothing accessories; knitted or crocheted > T-shirts, singlets and other vests; knitted or crocheted > T-shirts, singlets and other vests; of cotton, knitted or crocheted",
+            "similarity": 0.83,
+            "text_mn": "Сүлжмэл хувцас болон хувцасны сүлжмэл тоног хэрэгсэл. > Сүлжмэл футболка, майк болон бусад дотуур цамц. > Хөвөн",
+            "nat_codes": [
+              {
+                "code": "61091000",
+                "mn": "Хөвөн",
+                "en": "Of cotton",
+                "tax_types": [
+                  "IMPORT_VAT",
+                  "FAVORITE_DUTY",
+                  "EXPORT_DUTY",
+                  "EXPORT_VAT",
+                  "PREFERENTIAL_TAX"
+                ],
+                "pref_countries": [
+                  "JP"
+                ],
+                "lab_required": false,
+                "gs_required": false,
+                "gs_license": false,
+                "measure": "U",
+                "gaali_id": "606fd1b277d1433ac0915b3e"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "hs6": "610510",
+            "text": "Apparel and clothing accessories; knitted or crocheted > Shirts; men's or boys', knitted or crocheted > Shirts; men's or boys', of cotton, knitted or crocheted",
+            "similarity": 0.72,
+            "text_mn": "Сүлжмэл хувцас болон хувцасны сүлжмэл тоног хэрэгсэл. > Эрэгтэйчүүдийн эсвэл хөвгүүдийн сүлжмэл цамц. > Хөвөн",
+            "nat_codes": [
+              {
+                "code": "61051000",
+                "mn": "Хөвөн",
+                "en": "Of cotton",
+                "tax_types": [
+                  "IMPORT_VAT",
+                  "FAVORITE_DUTY",
+                  "EXPORT_DUTY",
+                  "EXPORT_VAT",
+                  "PREFERENTIAL_TAX"
+                ],
+                "pref_countries": [
+                  "JP"
+                ],
+                "lab_required": false,
+                "gs_required": false,
+                "gs_license": false,
+                "measure": "U",
+                "gaali_id": "606fd1b277d1433ac09161bb"
+              }
+            ]
+          }
+        ],
+        "model": "mock",
+        "prompt_version": "gir-210a4d61",
+        "tariff_edition": "HS 2022 / БТКУС (gaali.mn)",
+        "code_text_mn": "Сүлжмэл хувцас болон хувцасны сүлжмэл тоног хэрэгсэл. > Сүлжмэл футболка, майк болон бусад дотуур цамц. > Нэхмэлийн бусад материалан",
+        "nat_codes": [
+          {
+            "code": "61099010",
+            "mn": "Хонины ноосон",
+            "en": "Of wool",
+            "tax_types": [
+              "IMPORT_VAT",
+              "FAVORITE_DUTY",
+              "EXPORT_DUTY",
+              "EXPORT_VAT",
+              "PREFERENTIAL_TAX"
+            ],
+            "pref_countries": [
+              "JP"
+            ],
+            "lab_required": false,
+            "gs_required": false,
+            "gs_license": false,
+            "measure": "U",
+            "gaali_id": "606fd1b277d1433ac0915ae8"
+          },
+          {
+            "code": "61099020",
+            "mn": "Ямааны ноолууран",
+            "en": "Of cashmere",
+            "tax_types": [
+              "IMPORT_VAT",
+              "FAVORITE_DUTY",
+              "EXPORT_DUTY",
+              "EXPORT_VAT",
+              "PREFERENTIAL_TAX"
+            ],
+            "pref_countries": [
+              "JP"
+            ],
+            "lab_required": false,
+            "gs_required": false,
+            "gs_license": false,
+            "measure": "U",
+            "gaali_id": "606fd1b277d1433ac0915ae9"
+          },
+          {
+            "code": "61099030",
+            "mn": "Тэмээний ноосон",
+            "en": "Of camel wool",
+            "tax_types": [
+              "IMPORT_VAT",
+              "FAVORITE_DUTY",
+              "EXPORT_DUTY",
+              "EXPORT_VAT",
+              "PREFERENTIAL_TAX"
+            ],
+            "pref_countries": [
+              "JP"
+            ],
+            "lab_required": false,
+            "gs_required": false,
+            "gs_license": false,
+            "measure": "U",
+            "gaali_id": "606fd1b277d1433ac0915aea"
+          },
+          {
+            "code": "61099090",
+            "mn": "Бусад",
+            "en": "Other",
+            "tax_types": [
+              "IMPORT_VAT",
+              "FAVORITE_DUTY",
+              "EXPORT_DUTY",
+              "EXPORT_VAT",
+              "PREFERENTIAL_TAX"
+            ],
+            "pref_countries": [
+              "JP"
+            ],
+            "lab_required": false,
+            "gs_required": false,
+            "gs_license": false,
+            "measure": "U",
+            "gaali_id": "606fd1b277d1433ac0915aeb"
+          }
+        ]
+      }
+    ]
+  }
+}

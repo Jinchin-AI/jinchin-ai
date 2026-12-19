@@ -28,6 +28,12 @@ async function forward(req: NextRequest, ctx: RouteContext<"/api/[...path]">): P
     headers["Content-Type"] = "application/json";
   }
 
+  // Fake replies for development. A production build replaces NODE_ENV, so this block and the mocks are left out of it.
+  if (process.env.NODE_ENV === "development" && process.env.JINCHIN_MOCK) {
+    const { mockReply } = await import("@/lib/mocks");
+    return mockReply(process.env.JINCHIN_MOCK, path, body);
+  }
+
   let res: Response;
   try {
     res = await fetch(`${API_URL}/${path}`, { method: req.method, headers, body, cache: "no-store", signal: req.signal });

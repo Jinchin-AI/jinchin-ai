@@ -20,8 +20,10 @@ Issue: https://github.com/Jinchin-AI/jinchin-ai/issues/7
 | TODO 8 Uploaded files | 9 of 9 | 0 |
 | TODO 9 API errors | 6 of 6 | 0 |
 | TODO 10 Clarification questions | 6 of 6 | 0 |
+| TODO 11 API mock responses | 6 of 6 | 0 |
+| TODO 12 API documentation | 10 of 10 | 0 |
 
-Checks 1.1 and 1.2 found 9 bugs, and all 9 are fixed. TODO 1 to 10 are finished, and each has its own section below. PDF upload still does not work, because the live backend is an old version.
+Checks 1.1 and 1.2 found 9 bugs, and all 9 are fixed. TODO 1 to 12 are finished, and each has its own section below. PDF upload still does not work, because the live backend is an old version.
 
 ## 1.1 Frontend verification
 
@@ -303,12 +305,64 @@ Also fixed:
 
 On "Нэг бараа", the search box now keeps the user's own text, without the answers added to it. The Excel file and the history record all the answers.
 
-## How TODO 1 to 10 were tested
+## TODO 11: API mock responses
 
-- 138 automated tests pass. One of them checks 4,320 combinations for the approval rule. Run them with `npm test` in `frontend` (Node 22.18 or newer).
+Folder: `frontend/src/lib/mocks/` (used by the `/api` route)
+
+**Problem:** the website could not be developed or checked without the real backend.
+
+To use a mock, add `JINCHIN_MOCK=clarification` (any name below) to `frontend/.env.local`, then run `npm run dev`.
+
+| Mock | What the website shows |
+|---|---|
+| `success` | A "Бэлэн" result |
+| `server-error` | Error 500, and the server status is offline |
+| `clarification` | A question with two answers. Any answer gives the `success` result |
+| `retrieval-only` | Gemini failed, so only the search's guess is shown |
+| `low-confidence` | A 45% result to check |
+| `multiple-national-codes` | Four 8-digit codes to pick from |
+| `missing-national-code` | No 8-digit code, so it cannot be approved |
+
+The codes and their texts are real tariff data. The confidence numbers and reasons are made up, and each reason starts with "Туршилтын хариу" (test reply).
+
+| Protection | How |
+|---|---|
+| Production | Mocks work only with `npm run dev`. The production build leaves them out, even if `JINCHIN_MOCK` is set |
+| Misspelled name | Shows an error. It never uses the real backend by mistake |
+| Live history | A mock result cannot be saved |
+
+PDF and picture reading has no mock.
+
+## TODO 12: API documentation
+
+File: `docs/API.md` (in Mongolian, as before)
+
+**Problem:** the document described an older backend.
+
+| Task | Now |
+|---|---|
+| `/extract` | Request, reply, limits and errors |
+| 429 and rate limits | 300 units a minute and 3,000 an hour per user, what each request costs, and `Retry-After` |
+| `prompt_version`, `tariff_edition` | What they mean and when they change |
+| `confidence_signals`, `llm_confidence` | Every signal, and how far it lowers the confidence |
+| `notes_used` | The chapter notes given to the AI, not proof that it used them |
+| ML-only fallback | When it happens, how to recognise it, and which fields are missing |
+| Batch processing | 6 products at a time, same order, one reply at the end. The website sends 25 at a time |
+| Examples | Success, fallback, 401, 422, 429 and 502 |
+
+Also added: the secret key, 401, 413, 502 and 503, and a note that the live backend is an older version. The example steps were outdated and are corrected.
+
+The examples were compared with the replies of the real backend code, run with a fake AI and a fake search.
+
+**Bug found, not fixed:** if Gemini replies with a list instead of an object, the whole `/classify` request fails with 500, not only that product. The fix belongs in `backend/agent.py`.
+
+## How TODO 1 to 12 were tested
+
+- 147 automated tests pass. One of them checks 4,320 combinations for the approval rule. Run them with `npm test` in `frontend` (Node 22.18 or newer).
 - TypeScript, ESLint and the production build pass.
 - The duplicate rule was checked on a temporary local database built from `docs/supabase*.sql`.
 - The main cases were checked in Chrome with fake data. Nothing was saved to the database.
+- All 7 mocks were requested from a running development server. A production server started with `JINCHIN_MOCK=success` ignored it.
 - The badge tooltip fits on screen from 320 to 900px wide, and the header from 320 to 1200px.
 
 ## Still open
@@ -318,6 +372,7 @@ On "Нэг бараа", the search box now keeps the user's own text, without th
 3. **Expired Gemini key or used-up quota.** The server status stays green, because the backend only reports whether a key is set. The items are still marked "Шалгах". Fixing this needs a backend change.
 4. **Senior review.** If the senior changes the 6-digit code, the old 8-digit code stays in the database. The website does not show it. Fixing this needs a small database permission change.
 5. **Pasting copied codes into Excel.** Excel may drop a leading zero from pasted codes. The Excel download does not have this problem.
+6. **Unexpected Gemini reply.** One badly shaped reply fails the whole `/classify` request (see TODO 12). Fixing this needs a small backend change.
 
 ## Not tested
 
