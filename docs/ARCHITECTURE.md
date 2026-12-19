@@ -81,7 +81,8 @@ Backend-ийг өөрийн компьютер дээр ажиллуулах: [R
 | `backend/app.py` | FastAPI endpoint-ууд, загвар ачаалах |
 | `backend/jinchin_search.py` | Англи ба монгол вектороор хайх, 8 оронтой кодыг хавсаргах |
 | `backend/agent.py` | GIR агент, Gemini дуудлага |
-| `frontend/src/components/invoice.tsx` | Нэхэмжлэх хуудас |
+| `frontend/src/components/invoice.tsx` | Нэхэмжлэх хуудас: төлөв, ангилал ажиллуулах |
+| `frontend/src/components/invoice/` | Нэхэмжлэх хуудасны хэсгүүд: файл оруулах, үр дүнгийн хүснэгт, барааны мөр |
 | `frontend/src/lib/spreadsheet.ts` | Excel, CSV унших, багана таних |
 | `frontend/src/lib/api.ts` | Backend руу 6 мөрөөр хүсэлт илгээх |
 | `frontend/src/lib/rows.ts` | «Бэлэн» / «Шалгах» дүрэм |
