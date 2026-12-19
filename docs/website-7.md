@@ -13,8 +13,13 @@ Issue: https://github.com/Jinchin-AI/jinchin-ai/issues/7
 | TODO 1 Automatic approval | 6 of 6 | 0 |
 | TODO 2 Confidence badge | 5 of 5 | 0 |
 | TODO 3 Server status | 4 of 4 | 0 |
+| TODO 4 Eight-digit codes | 6 of 6 | 0 |
+| TODO 5 Incomplete Excel exports | 6 of 6 | 0 |
+| TODO 6 Retry for unfinished products | 7 of 7 | 0 |
+| TODO 7 Excel and history messages | 5 of 5 | 0 |
+| TODO 8 Uploaded files | 9 of 9 | 0 |
 
-Checks 1.1 and 1.2 found 9 bugs, and all 9 are fixed. TODO 1 to 5 fixed the approval rule, the badge, the server status, the 8-digit codes and incomplete Excel exports. PDF upload still does not work, because the live backend is an old version.
+Checks 1.1 and 1.2 found 9 bugs, and all 9 are fixed. TODO 1 to 8 are finished, and each has its own section below. PDF upload still does not work, because the live backend is an old version.
 
 ## 1.1 Frontend verification
 
@@ -266,6 +271,9 @@ Also fixed:
 - Scanned PDFs and photos of invoices.
 - In the browser: a conflicting supplier code (covered by the automated tests) and the 3 related bugs in TODO 1 (only the 8-digit rule has an automated test).
 - The supplier code and History CSV fixes in Excel itself. Reading supplier codes has automated tests; the CSV does not.
+- The real server's request limit (TODO 6). It was tested with fake replies.
+- Saving again to the live database after an error (TODO 7). On the single-item page this was not tested in the browser.
+- Real customer invoices (TODO 8). The test files were made up.
 - The live website with these fixes. They are not merged or deployed yet.
 
 ## Test data
