@@ -55,6 +55,8 @@
         "agrees_with_search": true,
         "same_heading_as_search": true,
         "search_margin": 0.036,
+        "line_rank": 1,
+        "wording_rank": 1,
         "asked_question": false,
         "in_candidates": true,
         "self_check": null
@@ -69,7 +71,7 @@
         {"tool": "gir_decide", "summary": "6105.10 · GIR 1, GIR 6"}
       ],
       "model": "gemini-3.8-flash",
-      "prompt_version": "gir-63e7de96",
+      "prompt_version": "gir-e5477667",
       "tariff_edition": "HS 2022 / БТКУС (gaali.mn)",
       "nat_codes": [
         {
@@ -111,7 +113,7 @@
 | `steps` | Агентын алхмууд: `translate` (гадаад хэлний мөр) эсвэл `wording` (англи мөрийг тарифын нэрээр бичих), `search_btkus`, `gaali_notes`, `lookup_heading`, `re_search`, `gir_decide`. |
 | `clarifying_question`, `quick_replies` | Мэдээлэл дутуу үед л байна: монгол асуулт ба 4 хүртэл хариултын сонголт. `quick_replies` байхгүй байж болно. Хариултыг тайлбарт нэмж дахин илгээнэ, сервер өмнөх хүсэлтийг санахгүй. |
 | `model` | Тохируулсан LLM-ийн нэр. Түлхүүргүй бол `null`. |
-| `prompt_version` | Агентын зааврын (system prompt) хувилбар: `gir-` ба текстийн SHA-256-ийн эхний 8 тэмдэгт. Заавар өөрчлөгдөхөд өөрөө өөрчлөгдөнө. |
+| `prompt_version` | Агентын заавар ба итгэлийн дүрмийн хувилбар: `gir-` ба тэдгээрийн SHA-256-ийн эхний 8 тэмдэгт. Аль нэг нь өөрчлөгдөхөд өөрөө өөрчлөгдөнө. |
 | `tariff_edition` | Тарифын өгөгдлийн хувилбарын нэр. Default `HS 2022 / БТКУС (gaali.mn)`. Өгөгдлийг шинэчлэхдээ `JINCHIN_TARIFF_EDITION`-ийг гараар солино. |
 | `nat_codes` | gaali.mn-ийн 8 оронтой үндэсний кодууд: `code`, `mn`, `en`, `tax_types`, `pref_countries`, `lab_required`, `gs_required`, `gs_license`, `measure`, `gaali_id`. `tax_types` дотор онцгой (`IMPORT_EXCISE_DUTY`), түлшний (`IMPORT_FORMULA_TAX`) татвар зөвхөн бодит хувь хэмжээтэй кодод байна. 7 оронтой бүлгийн гарчигтай бол `group`-т бичиж, `mn`-ий өмнө залгана. |
 | `nat_code`, `nat_basis` | Хэд хэдэн 8 оронтой кодоос агентын сонгосон нь ба мөрийн аль үгэнд тулгуурласан. Мөрийн үгээр шийдэгдэхгүй, эсвэл кодууд нь зөвхөн тоогоор (он, багтаамж) ялгагддаг бол байхгүй. |
@@ -136,6 +138,7 @@ LLM бараг бүх бараанд 0.95–0.98 гэж хариулдаг. Ти
 | `search_rank` | Сонгосон кодын эхний жагсаалт дахь байр. `null` бол дараа нь нэмж хайхад олдсон. | `null`: 0.75 |
 | `same_heading_as_search` | Эхний 4 орон нь жагсаалтын 1-р кодтой ижил эсэх. | `false`: 0.85 |
 | `agrees_with_search` | Жагсаалтын 1-р кодтой бүтэн ижил эсэх. | `false`: 0.92 |
+| `line_rank`, `wording_rank` | Сонгосон кодын байр: мөрөөр нь хайсан ба тарифын нэрээр хайсан жагсаалтад. Эхнийх нь 3, хоёр дахь нь 2 дотор бол `same_heading_as_search` `false` байсан ч 0.85-аар хязгаарлахгүй. | |
 | `search_margin` | 1 ба 2-р нэр дэвшигчийн `similarity`-ийн зөрүү. Нэг нэр дэвшигчтэй бол `null`. Мэдээлэл төдий. | |
 
 Сүүлийн гурван хязгаараас (0.75, 0.85, 0.92) зөвхөн хамгийн багыг нь хэрэглэнэ. "Жагсаалт" гэдэг нь агентад өгсөн эхний жагсаалт. Монгол тайлбарт орчуулгын хайлтыг нэгтгэдэг тул 1-р код нь `search_top`-оос өөр байж болно.
@@ -165,7 +168,7 @@ Gemini ажиллахгүй үед манай E5 загварын хайлт д�
   "needs_review": true,
   "decided_by": "retrieval",
   "model": null,
-  "prompt_version": "gir-63e7de96",
+  "prompt_version": "gir-e5477667",
   "tariff_edition": "HS 2022 / БТКУС (gaali.mn)",
   "nat_codes": ["..."],
   "candidates": ["..."]

@@ -131,6 +131,15 @@ class Agent(unittest.TestCase):
         same, _, _ = run("Digital camera", CAMERA, "Digital camera", decision("900659"))
         self.assertEqual(same["confidence"], 0.98)
 
+    def test_near_the_top_of_both_searches_counts_as_agreement(self):
+        pool = [cand(1, "732393", "Table articles"), cand(2, "732410", "Sinks")]
+        score = lambda line, wording: agent.score_confidence(0.95, "732410", pool, True, None, None, "760000", line, wording)[0]  # noqa: E731
+        self.assertEqual(score(2, 1), 0.92)
+        self.assertEqual(score(3, 2), 0.92)
+        self.assertEqual(score(4, 1), 0.85)
+        self.assertEqual(score(2, 3), 0.85)
+        self.assertEqual(score(2, None), 0.85)
+
     def test_no_second_search_when_the_wording_is_the_same(self):
         out, _, searcher = run("Smartphone 5G, 20 pcs/ctn", CAMERA, "Smartphone 5G.", decision("900659"))
         self.assertEqual(searcher.queries, [])

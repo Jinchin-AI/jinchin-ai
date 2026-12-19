@@ -1,6 +1,7 @@
 """GIR 1-6 агентын модуль: e5_jinchin_ft_v3 + gaali.mn бүлгийн тайлбар + Gemini."""
 import hashlib
 import http.client
+import inspect
 import json
 import os
 import re
@@ -89,17 +90,16 @@ Which 8-digit code does the line itself decide?
 
 Return ONLY JSON: {{"code": "8-digit code or empty", "basis": "words copied from the line or empty"}}"""
 
-# Saved with every decision so an approval can be traced to the exact prompt and tariff data.
-PROMPT_VERSION = "gir-" + hashlib.sha256((SYSTEM_PROMPT + WORDING_PROMPT + NAT_PROMPT).encode("utf-8")).hexdigest()[:8]
 TARIFF_EDITION = os.getenv("JINCHIN_TARIFF_EDITION", "HS 2022 / БТКУС (gaali.mn)")
 
 
-def score_confidence(llm_conf, chosen, initial_candidates, verified, clarify, self_check=None, top=None):
+def score_confidence(llm_conf, chosen, initial_candidates, verified, clarify, self_check=None, top=None, line_rank=None, wording_rank=None):
     """Confidence from observable signals, capped by the LLM's own estimate.
 
     The LLM alone says 0.95-0.98 for almost everything, so each signal that something is
     off lowers the ceiling. The caps are hand-set, not calibrated on a labelled set yet.
     `top`: the search's own first code, when it is not the first of `initial_candidates`.
+    `line_rank`, `wording_rank`: place of the chosen code in the search with the line itself and with the tariff's words.
     """
     top = top or (initial_candidates[0]["hs6"] if initial_candidates else None)
     rank = next((c["rank"] for c in initial_candidates if c["hs6"] == chosen), None)
@@ -110,6 +110,8 @@ def score_confidence(llm_conf, chosen, initial_candidates, verified, clarify, se
         "agrees_with_search": chosen == top,
         "same_heading_as_search": bool(top) and chosen[:4] == top[:4],
         "search_margin": round(sims[0] - sims[1], 3) if len(sims) == 2 else None,
+        "line_rank": line_rank,
+        "wording_rank": wording_rank,
         "asked_question": bool(clarify),
         "in_candidates": verified,
         "self_check": self_check,  # None: not run; True/False: a 2nd run picked the same code
@@ -121,13 +123,21 @@ def score_confidence(llm_conf, chosen, initial_candidates, verified, clarify, se
         caps.append(0.55)
     if self_check is False:
         caps.append(0.6)
+    # Near the top of both searches: right 13 times in 14, like the rows that start in the same heading.
+    near = (line_rank or 99) <= 3 and (wording_rank or 99) <= 2
     if rank is None:
         caps.append(0.75)
-    elif not signals["same_heading_as_search"]:
+    elif not signals["same_heading_as_search"] and not near:
         caps.append(0.85)
     elif not signals["agrees_with_search"]:
         caps.append(0.92)
     return round(min([llm_conf] + caps), 2), signals
+
+
+# Saved with every decision so an approval can be traced to the exact prompts and confidence rule.
+PROMPT_VERSION = "gir-" + hashlib.sha256(
+    "".join((SYSTEM_PROMPT, WORDING_PROMPT, NAT_PROMPT, inspect.getsource(score_confidence).replace("\r\n", "\n"))).encode("utf-8")
+).hexdigest()[:8]
 
 
 def _gemini_json(api_key, model, user_text, system_text=None, json_mode=True, timeout=25, thinking=0, temperature=0.0):
@@ -354,10 +364,11 @@ class GIRAgent:
         try:
             # 1. Search again in the tariff's own words, and fuse the two lists
             cyrillic = bool(CYRILLIC_RE.search(description))
-            wording = self._wording(description)
+            wording, by_wording = self._wording(description), []
             if wording.lower() not in ("", description.lower(), clean_query(description).lower()):
                 steps.append({"tool": "translate" if FOREIGN_RE.search(description) else "wording", "summary": f"«{wording}»"})
-                candidates = self._merge_candidates(candidates, self.searcher.search(wording, k=k), k=k + 5)
+                by_wording = self.searcher.search(wording, k=k)
+                candidates = self._merge_candidates(candidates, by_wording, k=k + 5)
             # The LLM wrote the wording, so agreeing with it proves little: on 60 marketplace titles that
             # rule made 8 wrong codes ready instead of 3. A translation did not have this problem.
             top = candidates[0]["hs6"] if cyrillic else initial_candidates[0]["hs6"]
@@ -432,7 +443,10 @@ class GIRAgent:
                 quick = []
 
             check = self._self_check(prompt, chosen["hs6"]) if self.self_check else None
-            conf, signals = score_confidence(llm_conf, chosen["hs6"], first_pool, verified, clarify, check, top)
+            line_rank, wording_rank = (
+                next((i for i, c in enumerate(cands, start=1) if c["hs6"] == chosen["hs6"]), None) for cands in (initial_candidates, by_wording)
+            )
+            conf, signals = score_confidence(llm_conf, chosen["hs6"], first_pool, verified, clarify, check, top, line_rank, wording_rank)
 
             fmt_code = f"{chosen['hs6'][:4]}.{chosen['hs6'][4:]}" if len(chosen["hs6"]) == 6 else chosen["hs6"]
             steps.append({
