@@ -103,6 +103,7 @@ export function addCostSheet(wb: Workbook, name: string, rows: Row[], { settings
   ]);
 
   style(ws, total.number);
+  wb.calcProperties.fullCalcOnLoad = true; // a result of 0 is stored without a value
   return ws;
 }
 

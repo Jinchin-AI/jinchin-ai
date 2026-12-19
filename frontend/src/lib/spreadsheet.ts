@@ -40,6 +40,7 @@ export type ParsedSheet = {
 
 import { extractRows, MAX_LINES } from "./api";
 import { checkFile, decodeText, FileError, hasBrokenLetters, numberList, orCorrupt, UNREADABLE } from "./file-check";
+import { factsFromText } from "./line-facts";
 import { maskText } from "./mask";
 import { supplierHs6 } from "./hs";
 import { currencyIn, parseAmount } from "./money";
@@ -256,8 +257,13 @@ async function readTable(file: File, onProgress?: ReadProgress): Promise<RawTabl
   onProgress?.("Барааны мөрүүдийг ялгаж байна…");
   const items = await extractRows(text);
   if (items.length === 0) throw new FileError("Файлаас барааны мөр олдсонгүй. Илүү тод скан эсвэл Excel хувилбар оруулна уу.");
+  const facts = factsFromText(raw, items.map((r) => r.description));
+  const currency = currencyIn(raw);
   return {
-    rows: [["Барааны тайлбар", "Материал, найрлага", "HS код"], ...items.map((r) => [r.description, r.material, r.hs_code])],
+    rows: [
+      ["Барааны тайлбар", "Материал, найрлага", "БТКУС код", "Гарал үүсэл", "Тоо хэмжээ", "Нэгж", `Нийт үнэ${currency ? ` (${currency})` : ""}`],
+      ...items.map((r, i) => [r.description, r.material, r.hs_code, facts[i].origin, facts[i].qty, facts[i].unit, facts[i].amount]),
+    ],
     numbered: false,
     pages,
   };
