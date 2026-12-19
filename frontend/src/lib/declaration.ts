@@ -2,15 +2,13 @@
 import { answersOf } from "./clarify";
 import type { Workbook, Worksheet } from "exceljs";
 import type { AgentStep } from "./api";
-import { FLAG_LABEL, unitBy, unitLabel, type Flag } from "./border";
+import { FLAG_LABEL, FLAGS, unitBy, unitLabel } from "./border";
 import { rowOrigin } from "./cost";
 import { addCostSheet, type CostSheetInput } from "./cost-sheet";
 import { codePath, formatCode, gaaliUrl } from "./hs";
 import { percent } from "./money";
 import { countryName, preferences } from "./origin";
 import { checkReason, codeFlags, declQuantity, natsFor, READY_LABEL, STATE_LABEL, type Row } from "./rows";
-
-const FLAGS: Flag[] = ["licence", "barcode", "lab", "excise"];
 
 export type Source = {
   fileName: string;
@@ -156,7 +154,7 @@ export async function buildWorkbook(
     ]);
   });
   decl.getColumn(4).numFmt = "@";
-  styleHeader(decl, [5, 10, 42, 14, 40, 14, 11, 16, 12, 9, 9, 12, 13, 20, 16, 48]);
+  styleHeader(decl, [5, 10, 42, 14, 40, 14, 11, 16, 12, 9, 9, 12, 13, 13, 20, 16, 48]);
 
   if (costs) addCostSheet(wb, sheetName(wb, "Татварын тооцоо"), rows, costs);
 

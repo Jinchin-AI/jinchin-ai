@@ -113,7 +113,7 @@
 | `model` | Тохируулсан LLM-ийн нэр. Түлхүүргүй бол `null`. |
 | `prompt_version` | Агентын зааврын (system prompt) хувилбар: `gir-` ба текстийн SHA-256-ийн эхний 8 тэмдэгт. Заавар өөрчлөгдөхөд өөрөө өөрчлөгдөнө. |
 | `tariff_edition` | Тарифын өгөгдлийн хувилбарын нэр. Default `HS 2022 / БТКУС (gaali.mn)`. Өгөгдлийг шинэчлэхдээ `JINCHIN_TARIFF_EDITION`-ийг гараар солино. |
-| `nat_codes` | gaali.mn-ийн 8 оронтой үндэсний кодууд: `code`, `mn`, `en`, `tax_types`, `pref_countries`, `lab_required`, `gs_required`, `gs_license`, `measure`, `gaali_id`. 7 оронтой бүлгийн гарчигтай бол `group`-т бичиж, `mn`-ий өмнө залгана. |
+| `nat_codes` | gaali.mn-ийн 8 оронтой үндэсний кодууд: `code`, `mn`, `en`, `tax_types`, `pref_countries`, `lab_required`, `gs_required`, `gs_license`, `measure`, `gaali_id`. `tax_types` дотор онцгой (`IMPORT_EXCISE_DUTY`), түлшний (`IMPORT_FORMULA_TAX`) татвар зөвхөн бодит хувь хэмжээтэй кодод байна. 7 оронтой бүлгийн гарчигтай бол `group`-т бичиж, `mn`-ий өмнө залгана. |
 | `candidates` | Нэр дэвшигчид: `rank`, `hs6`, `text`, `text_mn`, `similarity`, `nat_codes`. Ихэвчлэн `k` ширхэг. `lookup_heading`, `re_search` алхамтай бол түүнээс олон. |
 
 `model`, `prompt_version`, `tariff_edition`-ийг шийдвэр бүртэй хамт хадгалдаг. Ингэснээр батлагдсан кодыг ямар загвар, заавар, тарифаар гаргасныг хожим мэдэж болно.

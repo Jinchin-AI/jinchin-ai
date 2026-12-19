@@ -1,5 +1,7 @@
 """gaali.mn-ийн татварын хувь хэмжээ ба гаалийн ханшийг татаж frontend/src/lib/tariff.json болгоно.
 
+Мөн outputs/gaali_btkus_meta.json доторх татварын жагсаалтыг энэ хүснэгттэй тулгаж засна.
+
 Эх сурвалж (нийтэд нээлттэй API, нэвтрэхгүй):
     /tariff    - код бүрийн гааль, НӨАТ, онцгой, түлшний татвар, хөнгөлөлттэй тариф
     /exchange  - тухайн өдрийн гаалийн ханш
@@ -127,6 +129,22 @@ def build(today=None):
     }, codes
 
 
+def correct_tax_types(data):
+    """gaali.mn's code list names an excise for hundreds of codes that have none. Keep per-unit taxes only where there is a rate."""
+    kinds = {c[i:i + 8]: {r[0] for r in rates} for rates, c in data["groups"] for i in range(0, len(c), 8)}
+    meta = json.loads(META.read_text(encoding="utf-8"))
+    changed = 0
+    for n in (n for m in meta.values() for n in m["nat"] if len(n["code"]) == 8):
+        has = kinds.get(n["code"], set())
+        types = [t for t in n["tax_types"] if t not in PER_UNIT] + [t for t, kind in PER_UNIT.items() if kind in has]
+        if set(types) != set(n["tax_types"]):
+            n["tax_types"] = types
+            changed += 1
+    if changed:
+        META.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    return changed
+
+
 def main():
     data, codes = build()
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
@@ -134,6 +152,7 @@ def main():
     kinds = Counter(k for rates, c in data["groups"] for k in {r[0] for r in rates} for _ in range(len(c) // 8))
     print(f"{OUT.relative_to(ROOT)}: {data['date']}, {found}/{len(codes)} code, {len(data['groups'])} group, {OUT.stat().st_size // 1024} KB")
     print("codes per tax:", dict(kinds))
+    print(f"{META.relative_to(ROOT)}: {correct_tax_types(data)} code-ийн татварын жагсаалт засав")
 
 
 if __name__ == "__main__":

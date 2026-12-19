@@ -1,5 +1,5 @@
 import type { Batch } from "@/lib/batch";
-import { FLAG_HINT, FLAG_LABEL } from "@/lib/border";
+import { FLAG_HINT, FLAG_LABEL, FLAGS } from "@/lib/border";
 import { codeFlags, declQuantity, type Row } from "@/lib/rows";
 import { AlertIcon, CheckIcon } from "../icons";
 import { outline, pill } from "./styles";
@@ -58,9 +58,7 @@ export function ExportStatus({ excel, history, onRetry }: { excel: ExcelMessage 
 
 /** What the border needs for these products, and how many quantities have to be converted. */
 export function BorderSummary({ rows }: { rows: Row[] }) {
-  const flagCount = (["licence", "barcode", "lab", "excise"] as const)
-    .map((f) => ({ f, n: rows.filter((r) => codeFlags(r.result, r.code, r.nat).includes(f)).length }))
-    .filter((x) => x.n > 0);
+  const flagCount = FLAGS.map((f) => ({ f, n: rows.filter((r) => codeFlags(r.result, r.code, r.nat).includes(f)).length })).filter((x) => x.n > 0);
   const toConvert = rows.filter((r) => declQuantity(r).needsInput).length;
   if (flagCount.length === 0 && toConvert === 0) return null;
   return (

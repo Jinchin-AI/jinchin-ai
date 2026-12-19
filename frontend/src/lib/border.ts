@@ -1,39 +1,44 @@
 // What an 8-digit code means at the border (from gaali.mn's declaration form) and the unit it is declared in.
 import type { NatCode } from "./api";
+import { rateOf } from "./tariff";
 
-export type Flag = "licence" | "barcode" | "lab" | "excise";
+export type Flag = "licence" | "barcode" | "lab" | "excise" | "fuel";
 
-const ORDER: Flag[] = ["licence", "barcode", "lab", "excise"];
+/** In the order they are shown. */
+export const FLAGS: Flag[] = ["licence", "barcode", "lab", "excise", "fuel"];
 
 export const FLAG_LABEL: Record<Flag, string> = {
   licence: "Лиценз",
   barcode: "Бар код",
   lab: "Лаб. дүгнэлт",
   excise: "Онцгой татвар",
+  fuel: "Түлшний татвар",
 };
 
 export const FLAG_HINT: Record<Flag, string> = {
   licence: "Мэдүүлэгт лицензийн дугаар бичнэ",
   barcode: "Мэдүүлэгт барааны бар код бичнэ",
   lab: "Гаалийн лабораторийн дүгнэлт шаардлагатай",
-  excise: "Онцгой албан татвар ногдуулна",
+  excise: "Онцгой албан татвар ногдоно",
+  fuel: "Автобензин, дизелийн түлшний албан татвар ногдоно",
 };
 
 function has(n: NatCode, f: Flag): boolean {
   if (f === "licence") return n.gs_license;
   if (f === "barcode") return n.gs_required;
   if (f === "lab") return n.lab_required;
-  return (n.tax_types ?? []).includes("IMPORT_EXCISE_DUTY");
+  // Not from `tax_types`: gaali.mn's list names an excise for 393 codes that have none, e.g. smartphones.
+  return !!rateOf(n.code, f);
 }
 
 /** Flags of the given 8-digit codes; with several codes, any that one of them carries. */
 export function flagsOf(nats: NatCode[]): Flag[] {
-  return ORDER.filter((f) => nats.some((n) => has(n, f)));
+  return FLAGS.filter((f) => nats.some((n) => has(n, f)));
 }
 
 /** Flags that only one of the two codes carries. */
 export function flagDiff(a: Flag[], b: Flag[]): Flag[] {
-  return ORDER.filter((f) => a.includes(f) !== b.includes(f));
+  return FLAGS.filter((f) => a.includes(f) !== b.includes(f));
 }
 
 const UNIT_LABEL: Record<string, string> = {

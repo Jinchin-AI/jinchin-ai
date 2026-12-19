@@ -28,10 +28,13 @@ def _fetch_json(url, timeout=30):
         return json.loads(r.read().decode("utf-8"))
 
 
+OLD_LETTERS = str.maketrans("ЄєЇї", "ӨөҮү")  # хуучин монгол фонтын үсэг
+
+
 def _clean_text(s):
     if not s:
         return ""
-    s = re.sub(r"^\s*[-–—•]+\s*", "", str(s))
+    s = re.sub(r"^\s*[-–—•]+\s*", "", str(s).translate(OLD_LETTERS))
     s = re.sub(r"\s+", " ", s).strip()
     return s.rstrip(":")
 
