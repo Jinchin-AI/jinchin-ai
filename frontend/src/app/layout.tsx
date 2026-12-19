@@ -24,7 +24,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           {THEME_SCRIPT}
         </Script>
         <TopBar />
-        <main className="flex flex-1 flex-col items-center px-6 py-8">{children}</main>
+        <main className="flex flex-1 flex-col items-center px-4 py-8 sm:px-6">{children}</main>
       </body>
     </html>
   );

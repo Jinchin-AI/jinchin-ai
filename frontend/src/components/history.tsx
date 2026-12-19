@@ -29,20 +29,22 @@ export function History() {
   const rows = all.filter(
     (d) =>
       (filter === "all" || d.status === filter) &&
-      (!needle || d.description.toLowerCase().includes(needle) || d.chosen_code.startsWith(needle.replace(".", ""))),
+      (!needle || d.description.toLowerCase().includes(needle) || d.chosen_code.startsWith(needle.replaceAll(".", ""))),
   );
   const changed = all.filter((d) => d.changed).length;
 
   function downloadCsv() {
     const esc = (v: string) => `"${(/^[=+\-@]/.test(v) ? `'${v}` : v).replaceAll('"', '""')}"`;
+    // Written as ="090121" so Excel keeps it as text and does not drop the leading zero.
+    const code = (v: string) => (/^\d+$/.test(v) ? `"=""${v}"""` : esc(v));
     const csv = [
       ["created_at", "description", "chosen_btkus6", "ai_btkus6", "changed", "status", "note"].join(","),
       ...rows.map((d) =>
         [
           d.created_at,
           esc(d.description),
-          d.chosen_code,
-          d.suggested_code,
+          code(d.chosen_code),
+          code(d.suggested_code),
           d.changed ? "yes" : "no",
           d.status,
           esc(d.note ?? ""),
@@ -96,7 +98,7 @@ export function History() {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Тайлбар эсвэл код…"
-          className="ml-auto w-full rounded-full border border-ink/20 bg-paper px-4 py-2 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25 md:w-64"
+          className="ml-auto w-full rounded-full border border-ink/20 bg-paper px-4 py-2 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25 md:w-40 md:max-w-64 md:flex-1"
         />
         {rows.length > 0 && (
           <button

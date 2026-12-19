@@ -31,10 +31,6 @@ export function flagsOf(nats: NatCode[]): Flag[] {
   return ORDER.filter((f) => nats.some((n) => has(n, f)));
 }
 
-export function sameFlags(a: Flag[], b: Flag[]): boolean {
-  return a.length === b.length && a.every((f) => b.includes(f));
-}
-
 /** Flags that only one of the two codes carries. */
 export function flagDiff(a: Flag[], b: Flag[]): Flag[] {
   return ORDER.filter((f) => a.includes(f) !== b.includes(f));

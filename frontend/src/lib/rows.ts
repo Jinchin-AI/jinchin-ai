@@ -1,10 +1,14 @@
 // When an invoice row is "Бэлэн" (ready) and which codes the clerk can pick when it is not.
 import type { Candidate, ClassifyResult, NatCode } from "./api";
+import type { ClarifyStep } from "./clarify";
 import { FLAG_LABEL, flagDiff, flagsOf, type Flag } from "./border";
+import { isNatOf, REVIEW_THRESHOLD } from "./hs";
 import type { MemoryHit } from "./memory";
 import type { LineInfo } from "./spreadsheet";
 
 export type RowState = "ready" | "check" | "senior";
+/** The same status words on every page and in the Excel file. */
+export const STATE_LABEL: Record<RowState, string> = { ready: "Бэлэн", check: "Шалгах", senior: "Ахлахад илгээсэн" };
 export type ReadyBy = "memory" | "similar" | "supplier" | "sure" | "clarified";
 
 export type Row = {
@@ -18,7 +22,8 @@ export type Row = {
   nat: string | null;
   state: RowState;
   edited: boolean;
-  clarified?: { answer: string; prevCode: string };
+  /** The AI's questions the clerk answered, oldest first. */
+  clarified?: ClarifyStep[];
   /** Quantity, unit and origin from the invoice row, when uploaded. */
   line?: LineInfo | null;
   /** Quantity in the declaration unit, typed by the clerk when the invoice counts in another unit. */
@@ -35,9 +40,18 @@ export const SURE_MN = 0.8;
 
 const fmt = (hs6: string) => (hs6.length === 6 ? `${hs6.slice(0, 4)}.${hs6.slice(4)}` : hs6);
 
+/** The 8-digit codes that can be declared under a 6-digit code. Anything else the server sends is left out. */
 export function natsFor(result: ClassifyResult, hs6: string): NatCode[] {
   const cand = result.candidates.find((c) => c.hs6 === hs6);
-  return cand?.nat_codes ?? (hs6 === result.code ? result.nat_codes ?? [] : []);
+  const list = cand?.nat_codes ?? (hs6 === result.code ? result.nat_codes ?? [] : []);
+  return list.filter((n) => isNatOf(n.code, hs6));
+}
+
+/** The 8-digit code to use: the picked one if it belongs to this 6-digit code, or the only one there is. */
+export function natOf(result: ClassifyResult, hs6: string, picked?: string | null): string | null {
+  const nats = natsFor(result, hs6);
+  if (nats.length === 1) return nats[0].code;
+  return nats.find((n) => n.code === picked)?.code ?? null;
 }
 
 export function searchTop(result: ClassifyResult): string | undefined {
@@ -69,18 +83,31 @@ export function borderRival(result: ClassifyResult, code: string, nat?: string |
   return flags.length ? { code: top, flags } : null;
 }
 
+/** Warnings that always stop automatic approval, whatever was approved before. */
+function blocked(result: ClassifyResult, memory: MemoryHit | null, supplierHs: string | null): boolean {
+  return (
+    result.decided_by !== "agent" || // Gemini unavailable: only the search's guess
+    result.needs_review ||
+    !!result.clarifying_question?.trim() ||
+    (result.confidence ?? 0) < REVIEW_THRESHOLD ||
+    memoryConflict(memory, result.code) ||
+    (!!supplierHs && supplierHs !== result.code) ||
+    !natOf(result, result.code) // none, or several to pick from
+  );
+}
+
 /** Why the agent's own code can be trusted without the clerk, or null if it cannot. */
 function readyReason(result: ClassifyResult, source: string, memory: MemoryHit | null, supplierHs: string | null, clarified: boolean): ReadyBy | null {
-  if (result.decided_by !== "agent" || result.needs_review) return null;
-  if (memoryConflict(memory, result.code)) return null;
-  const code = result.code;
+  if (blocked(result, memory, supplierHs)) return null;
+  // Past a conflict check, so any past approval or supplier code here names the same code.
   if (clarified) return "clarified";
-  if (memory?.similar && memory.code === code) return "similar";
-  if (supplierHs) return supplierHs === code ? "supplier" : null;
+  if (memory && !memory.similar) return "memory";
+  if (memory) return "similar";
+  if (supplierHs) return "supplier";
   const conf = result.confidence ?? 0;
   const sure = CYRILLIC.test(source) ? SURE_MN : SURE_EN;
   // A code that changes the border paperwork versus the search's pick is worth one click.
-  if (conf >= 0.9 || (conf >= sure && code === searchTop(result))) return borderRival(result, code) ? null : "sure";
+  if (conf >= 0.9 || (conf >= sure && result.code === searchTop(result))) return borderRival(result, result.code) ? null : "sure";
   return null;
 }
 
@@ -94,19 +121,44 @@ export function newRow(
     line?: LineInfo | null;
   } = {},
 ): Row {
-  const base = { result, source, memory, supplierHs, line, edited: false };
-  // Same item approved before and the AI agrees now: ready without the clerk.
-  if (memory && !memory.similar && memory.code === result.code) {
-    const nats = natsFor(result, memory.code);
-    const nat = nats.length === 1 ? nats[0].code : null;
-    const resolved = nat || nats.length === 0;
-    return { ...base, fromMemory: true, readyBy: resolved ? "memory" : null, code: memory.code, nat, state: resolved ? "ready" : "check" };
-  }
-  // Otherwise the AI's code stays; a past approval that disagrees is a second opinion the clerk must settle.
-  const nats = natsFor(result, result.code);
-  const nat = nats.length === 1 ? nats[0].code : null;
-  const readyBy = nat || nats.length === 0 ? readyReason(result, source, memory, supplierHs, clarified) : null;
-  return { ...base, readyBy, code: result.code, nat, state: readyBy ? "ready" : "check" };
+  // The AI's code stays. A past approval is a recommendation: it can support that code, never override a warning.
+  const nat = natOf(result, result.code);
+  const readyBy = readyReason(result, source, memory, supplierHs, clarified);
+  return {
+    result,
+    source,
+    memory,
+    supplierHs,
+    line,
+    edited: false,
+    fromMemory: readyBy === "memory",
+    readyBy,
+    code: result.code,
+    nat,
+    state: readyBy ? "ready" : "check",
+  };
+}
+
+/** No 8-digit code yet: the clerk has not picked one of several, or the code has none. Such a row is never ready. */
+export function needsNat(row: Row): boolean {
+  return !natOf(row.result, row.code, row.nat);
+}
+
+/** The clerk accepts the current code. */
+export function confirmRow(row: Row): Row {
+  return needsNat(row) ? row : { ...row, nat: natOf(row.result, row.code, row.nat), state: "ready" };
+}
+
+/** The clerk picks an 8-digit code. One that is not under the row's 6-digit code is ignored. */
+export function pickNat(row: Row, nat: string): Row {
+  if (!natsFor(row.result, row.code).some((n) => n.code === nat)) return row;
+  return { ...row, nat, state: row.state === "senior" ? "senior" : "ready" };
+}
+
+/** The clerk picks another 6-digit code. The old 8-digit code never carries over. */
+export function pickCode(row: Row, hs6: string): Row {
+  const nat = natOf(row.result, hs6);
+  return { ...row, code: hs6, nat, edited: true, state: nat ? "ready" : "check" };
 }
 
 /** A past approval of this exact item (or a similar one) names a different code. */
@@ -116,7 +168,7 @@ function memoryConflict(memory: MemoryHit | null | undefined, code: string): boo
 
 /** Codes worth offering side by side on a yellow row: the agent's and any other source that disagrees. */
 export function choices(row: Row): Choice[] {
-  if (row.state !== "check" || row.edited || row.fromMemory) return [];
+  if (row.state !== "check" || row.edited) return [];
   const r = row.result;
   const list: Choice[] = [{ code: row.code, who: "AI" }];
   const add = (code: string | null | undefined, who: string) => {
@@ -128,13 +180,16 @@ export function choices(row: Row): Choice[] {
   return list.length > 1 ? list : [];
 }
 
+export const PICK_NAT = "Энэ ангилалд 8 оронтой хэд хэдэн дэд код байна. Тохирохыг нь сонгоно уу.";
+export const NO_NAT = "Энэ кодод 8 оронтой үндэсний код олдсонгүй. Өөр код сонгох эсвэл ахлахад илгээнэ үү.";
+
 /** Why a row needs the clerk, in plain words. */
 export function checkReason(row: Row): string {
   if (row.state !== "check") return "";
   if (!row.edited && !row.memory?.similar && memoryConflict(row.memory, row.code))
     return `Энэ барааг өмнө ${fmt(row.memory!.code)} гэж баталсан, AI одоо ${fmt(row.code)} гэж санал болгож байна. Аль нь зөвийг сонгоно уу.`;
   if (row.result.clarifying_question && !row.edited) return row.result.clarifying_question;
-  if (natsFor(row.result, row.code).length > 1 && !row.nat) return "Энэ ангилалд 8 оронтой хэд хэдэн дэд код байна. Тохирохыг нь сонгоно уу.";
+  if (needsNat(row)) return natsFor(row.result, row.code).length ? PICK_NAT : NO_NAT;
   if (row.result.decided_by !== "agent") return "Кодыг нягталж баталгаажуулна уу.";
   const rival = row.edited ? null : borderRival(row.result, row.code, row.nat);
   if (rival)

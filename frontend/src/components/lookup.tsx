@@ -1,8 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ApiError, classify, type ClassifyResult } from "@/lib/api";
+import { ApiError, canRetry, classify, errorText, type ClassifyResult } from "@/lib/api";
+import { codeLabel, reclassify, type ClarifyStep } from "@/lib/clarify";
+import { natOf } from "@/lib/rows";
 import { AgentStages } from "./agent-stages";
+import type { ClarifyFailure } from "./clarify-steps";
 import { ResultCard } from "./result-card";
 import { AlertIcon } from "./icons";
 
@@ -16,7 +19,16 @@ const EXAMPLES = [
 type State =
   | { status: "idle" }
   | { status: "loading" }
-  | { status: "done"; result: ClassifyResult; key: number }
+  | {
+      status: "done";
+      result: ClassifyResult;
+      key: number;
+      /** What the user searched for, without the answers. */
+      source: string;
+      steps: ClarifyStep[];
+      answering: string | null;
+      failure: ClarifyFailure | null;
+    }
   | { status: "error"; error: ApiError };
 
 export function Lookup() {
@@ -24,20 +36,47 @@ export function Lookup() {
   const [state, setState] = useState<State>({ status: "idle" });
   const inputRef = useRef<HTMLInputElement>(null);
 
+  /** The latest request. An older one that answers late is ignored. */
+  const latest = useRef(0);
+  /** The result whose question is being answered: a ref, because a second click can come before the buttons update. */
+  const answeringKey = useRef<number | null>(null);
+
   async function run(text: string) {
     const q = text.trim();
     if (!q || state.status === "loading") return;
+    const id = ++latest.current;
     setQuery(q);
     setState({ status: "loading" });
     try {
       const result = await classify(q);
-      setState({ status: "done", result, key: Date.now() });
+      if (id === latest.current) setState({ status: "done", result, key: id, source: q, steps: [], answering: null, failure: null });
     } catch (e) {
-      setState({ status: "error", error: e instanceof ApiError ? e : new ApiError(String(e), "server") });
+      if (id === latest.current) setState({ status: "error", error: e instanceof ApiError ? e : new ApiError(errorText(e), "server") });
+    }
+  }
+
+  /** Answer the AI's question. The current result stays on screen until the new one is ready. */
+  async function clarify(answer: string, nat: string | null) {
+    if (state.status !== "done" || answeringKey.current === state.key) return;
+    answeringKey.current = state.key;
+    const { result, source, steps } = state;
+    const question = result.clarifying_question ?? "";
+    const id = ++latest.current;
+    setState({ ...state, answering: answer, failure: null });
+    try {
+      const next = await reclassify(source, steps, question, answer);
+      if (id !== latest.current) return;
+      const step = { question, answer, from: codeLabel(result, result.code, nat), to: codeLabel(next, next.code, natOf(next, next.code)) };
+      setState({ status: "done", result: next, key: id, source, steps: [...steps, step], answering: null, failure: null });
+    } catch (e) {
+      if (id !== latest.current) return;
+      answeringKey.current = null;
+      setState({ ...state, answering: null, failure: { answer, message: errorText(e), canRetry: canRetry(e) } });
     }
   }
 
   function reset() {
+    latest.current++;
     setQuery("");
     setState({ status: "idle" });
     inputRef.current?.focus();
@@ -49,7 +88,7 @@ export function Lookup() {
 
       <form
         role="search"
-        className="flex items-center gap-3"
+        className="flex flex-col gap-3 sm:flex-row sm:items-center"
         onSubmit={(e) => {
           e.preventDefault();
           run(query);
@@ -66,7 +105,7 @@ export function Lookup() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Барааны тайлбар, жишээ нь: эрэгтэй хөвөн сүлжмэл футболк"
-          className="min-w-0 flex-1 rounded-full border border-ink/20 bg-paper px-[18px] py-[14px] text-[15px] placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
+          className="w-full min-w-0 rounded-full border sm:flex-1 border-ink/20 bg-paper px-[18px] py-[14px] text-[15px] placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
         />
         <button
           type="submit"
@@ -107,7 +146,10 @@ export function Lookup() {
             key={state.key}
             result={state.result}
             onNewSearch={reset}
-            onClarify={(answer) => run(`${state.result.description} (${answer})`)}
+            onClarify={clarify}
+            steps={state.steps}
+            answering={state.answering}
+            failure={state.failure}
           />
         )}
       </div>
@@ -138,15 +180,15 @@ function ErrorCard({ error, onRetry }: { error: ApiError; onRetry: () => void })
     <div role="alert" className="flex flex-col gap-3 rounded-3xl bg-warn/[0.06] p-5 md:p-8">
       <p className="flex items-center gap-2 font-semibold text-warn">
         <AlertIcon className="size-4" />
-        {error.kind === "invalid" ? "Тайлбар буруу байна" : "Код олж чадсангүй"}
+        {error.status === 422 ? "Тайлбар буруу байна" : "Код олж чадсангүй"}
       </p>
       <p className="text-[15px]">{error.message}</p>
-      {error.kind === "offline" && (
+      {error.kind === "offline" && error.status && (
         <p className="text-sm text-ink/75">
           Сервер түр амралтын горимд байж магадгүй. 15–30 секундийн дараа дахин оролдоно уу.
         </p>
       )}
-      {error.kind !== "invalid" && (
+      {canRetry(error) && (
         <button
           type="button"
           onClick={onRetry}

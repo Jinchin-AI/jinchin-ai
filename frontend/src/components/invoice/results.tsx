@@ -1,0 +1,275 @@
+import { useRef, useState } from "react";
+import { canRetry, errorText } from "@/lib/api";
+import type { Batch } from "@/lib/batch";
+import { buildWorkbook, type Source } from "@/lib/declaration";
+import { saveDecisions } from "@/lib/decisions";
+import { toSave, type Unsaved } from "@/lib/export-history";
+import { confirmRow, pickCode, pickNat, type Row } from "@/lib/rows";
+import type { ClarifyFailure } from "../clarify-steps";
+import { GoodsRow } from "./goods-row";
+import { PendingRow } from "./pending-row";
+import { BorderSummary, ExportStatus, IncompleteNotice, type ExcelMessage, type HistoryState } from "./results-notices";
+import { ResultsToolbar, type Filter, type Progress } from "./results-toolbar";
+import { BusyNotice } from "./status";
+
+/** backend/agent.py runs 6 rows in parallel per request. */
+export const CHUNK = 6;
+
+function download(name: string, blob: Blob) {
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** The classified products: the toolbar, the messages and the table. */
+export function Results({
+  rows,
+  pending,
+  progress,
+  waitUntil,
+  source,
+  sourceData,
+  batch,
+  warning,
+  setRow,
+  onClarify,
+  onRetry,
+  onStop,
+  onNew,
+}: {
+  rows: Row[];
+  pending: string[];
+  progress: Progress | null;
+  waitUntil: number | null;
+  source: string;
+  sourceData: Source;
+  batch: Batch;
+  warning?: string;
+  setRow: (i: number, next: (r: Row) => Row) => void;
+  onClarify: (i: number, answer: string) => Promise<void>;
+  onRetry: () => void;
+  onStop: () => void;
+  onNew: () => void;
+}) {
+  const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState<Record<number, boolean>>({});
+  const [answer, setAnswer] = useState<Record<number, string>>({});
+  const [busy, setBusy] = useState<{ index: number; answer: string } | null>(null);
+  const [rowError, setRowError] = useState<Record<number, ClarifyFailure | null>>({});
+  const [copied, setCopied] = useState(false);
+  const [saved, setSaved] = useState<Record<number, string>>({});
+  /** The Excel download and the history save succeed or fail separately, so each has its own message. */
+  const [excel, setExcel] = useState<ExcelMessage | null>(null);
+  const [history, setHistory] = useState<HistoryState>({ state: "idle" });
+  /** Rows of the last download that are not in the history yet, with their record ids. */
+  const [unsaved, setUnsaved] = useState<Unsaved[]>([]);
+  /** True while a download or save runs: a ref, because a second click can come before the buttons update. */
+  const lock = useRef(false);
+  /** True while an answer is processed, for the same reason. */
+  const replying = useRef(false);
+  const [jump, setJump] = useState(-1);
+  const [exporting, setExporting] = useState(false);
+
+  const ready = rows.filter((r) => r.state === "ready").length;
+  const check = rows.filter((r) => r.state === "check").length;
+  const senior = rows.filter((r) => r.state === "senior").length;
+  const noNat = rows.filter((r) => !r.nat).length;
+
+  const needle = query.trim().toLowerCase();
+  const shown = rows
+    .map((row, index) => ({ row, index }))
+    .filter(
+      ({ row }) =>
+        (filter === "all" || (filter === "check" ? row.state !== "ready" : row.state === "ready")) &&
+        (!needle || row.result.description.toLowerCase().includes(needle) || (row.nat ?? row.code).startsWith(needle.replaceAll(".", ""))),
+    );
+
+  async function reply(i: number, text: string) {
+    const a = text.trim();
+    if (!a || replying.current) return;
+    replying.current = true;
+    setBusy({ index: i, answer: a });
+    setRowError((prev) => ({ ...prev, [i]: null }));
+    try {
+      await onClarify(i, a);
+      setAnswer((prev) => ({ ...prev, [i]: "" }));
+    } catch (e) {
+      setRowError((prev) => ({ ...prev, [i]: { answer: a, message: errorText(e), canRetry: canRetry(e) } }));
+    } finally {
+      replying.current = false;
+      setBusy(null);
+    }
+  }
+
+  function nextCheck() {
+    const idx = rows.map((r, i) => (r.state === "check" ? i : -1)).filter((i) => i >= 0);
+    if (idx.length === 0) return;
+    const target = idx.find((i) => i > jump) ?? idx[0];
+    setJump(target);
+    if (filter === "ready") setFilter("all");
+    requestAnimationFrame(() => {
+      document.getElementById(`row-${target}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+      document.getElementById(`work-${target}`)?.querySelector<HTMLElement>("button, input, select")?.focus({ preventScroll: true });
+    });
+  }
+
+  async function exportExcel() {
+    if (!batch.complete || lock.current) return;
+    lock.current = true;
+    await downloadAndSave();
+    lock.current = false;
+  }
+
+  async function retrySave() {
+    if (lock.current) return;
+    lock.current = true;
+    await saveHistory(unsaved);
+    lock.current = false;
+  }
+
+  async function downloadAndSave() {
+    setExporting(true);
+    setExcel(null);
+    try {
+      const { blob, fileName, keptOriginal } = await buildWorkbook(sourceData, rows);
+      download(fileName, blob);
+      const copied = /\.xlsx$/i.test(sourceData.file?.name ?? "") && !keptOriginal ? " Эх файлыг хуулж чадсангүй, нэхэмжлэхийг шинэ хуудсанд хууллаа." : "";
+      setExcel({ ok: true, text: `Excel файл амжилттай татагдлаа.${copied}` });
+    } catch {
+      setExcel({ ok: false, text: "Excel файл үүсгэж чадсангүй." });
+      return;
+    } finally {
+      setExporting(false);
+    }
+    await saveHistory(toSave(rows, saved, unsaved));
+  }
+
+  /** Keep a history of what the clerk exported. After an error the same rows, with the same ids, are sent again. */
+  async function saveHistory(list: Unsaved[]) {
+    setUnsaved(list);
+    if (list.length === 0) {
+      setHistory((prev) => (prev.state === "error" ? { state: "idle" } : prev));
+      return;
+    }
+    setHistory({ state: "saving" });
+    try {
+      await saveDecisions(list.map((u) => u.decision));
+      setSaved((prev) => ({ ...prev, ...Object.fromEntries(list.map((u) => [u.index, u.sig])) }));
+      setUnsaved([]);
+      setHistory({ state: "saved" });
+    } catch (e) {
+      setHistory({ state: "error", message: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
+  async function copyCodes() {
+    try {
+      await navigator.clipboard.writeText(rows.map((r) => r.nat ?? "").join("\n"));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {}
+  }
+
+  return (
+    <section aria-label="Үр дүн" className="flex flex-col gap-3 rounded-3xl bg-ink/[0.03] p-3 md:p-4">
+      <ResultsToolbar
+        source={source}
+        progress={progress}
+        batch={batch}
+        rowCount={rows.length}
+        ready={ready}
+        check={check}
+        senior={senior}
+        noNat={noNat}
+        filter={filter}
+        setFilter={setFilter}
+        query={query}
+        setQuery={setQuery}
+        copied={copied}
+        exporting={exporting}
+        saving={history.state === "saving"}
+        onNext={nextCheck}
+        onCopy={copyCodes}
+        onExport={exportExcel}
+        onStop={onStop}
+        onNew={onNew}
+      />
+
+      {progress && waitUntil && <BusyNotice key={waitUntil} until={waitUntil} />}
+
+      {!progress && !batch.complete && <IncompleteNotice batch={batch} warning={warning} onRetry={onRetry} />}
+
+      {!progress && batch.complete && check > 0 && (
+        <p className="px-2 text-xs text-ink/65">
+          {check} барааг нягтлах шаардлагатай. Баталгаажуулаагүй мөрүүд Excel-д «Шалгах» төлөвтэй гарна.
+        </p>
+      )}
+
+      <ExportStatus excel={excel} history={history} onRetry={retrySave} />
+
+      {!progress && <BorderSummary rows={rows} />}
+
+      <div className="overflow-hidden rounded-2xl bg-paper">
+        {/* Phones: each row becomes a small grid (number · description over code · toggle) so nothing is cut off. */}
+        <table className="w-full border-collapse text-left text-sm max-sm:block max-sm:[&_td[colspan='4']]:col-span-2 max-sm:[&_td[colspan='5']]:col-span-full max-sm:[&_tr]:grid max-sm:[&_tr]:grid-cols-[44px_minmax(0,1fr)_44px]">
+          <thead className="max-sm:sr-only border-b border-ink/10 text-xs text-ink/60">
+            <tr>
+              <th scope="col" className="w-12 px-4 py-2.5 font-medium">
+                #
+              </th>
+              <th scope="col" className="px-2 py-2.5 font-medium">
+                Барааны тайлбар
+              </th>
+              <th scope="col" className="w-[230px] px-2 py-2.5 font-medium">
+                БТКУС код
+              </th>
+              <th scope="col" className="hidden w-[120px] px-2 py-2.5 font-medium md:table-cell">
+                Төлөв
+              </th>
+              <th scope="col" className="w-12 px-2 py-2.5">
+                <span className="sr-only">Дэлгэрэнгүй</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody className="max-sm:block">
+            {shown.map(({ row: r, index: i }) => (
+              <GoodsRow
+                key={`${i}:${r.state}:${r.code}:${r.nat}`}
+                i={i}
+                r={r}
+                open={!!open[i]}
+                onToggle={() => setOpen((prev) => ({ ...prev, [i]: !prev[i] }))}
+                answer={answer[i] ?? ""}
+                onAnswer={(v) => setAnswer((prev) => ({ ...prev, [i]: v }))}
+                onReply={(v) => reply(i, v)}
+                busy={busy}
+                error={rowError[i]}
+                onConfirm={() => setRow(i, confirmRow)}
+                onNat={(code) => setRow(i, (row) => pickNat(row, code))}
+                onCode={(hs6) => setRow(i, (row) => pickCode(row, hs6))}
+                onSenior={(to) => setRow(i, (row) => ({ ...row, state: to ? "senior" : "check" }))}
+                onQty={(v) => setRow(i, (row) => ({ ...row, declQty: v }))}
+              />
+            ))}
+            {filter === "all" &&
+              !needle &&
+              pending.map((desc, k) => {
+                // The backend works on one chunk of rows at a time; the rest wait their turn.
+                const active = !!progress && !waitUntil && k < CHUNK;
+                return <PendingRow key={`p${rows.length + k}`} number={rows.length + k + 1} desc={desc} active={active} running={!!progress} />;
+              })}
+            {shown.length === 0 && pending.length === 0 && (
+              <tr>
+                <td colSpan={5} className="px-4 py-10 text-center text-ink/60">
+                  Энэ шүүлтэд бараа алга. «Бүгд»-ийг сонгоно уу.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}

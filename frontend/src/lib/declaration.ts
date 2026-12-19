@@ -1,14 +1,14 @@
 // Declaration-ready workbook: the broker's own invoice sheet untouched, plus "Мэдүүлэг" and "Үндэслэл" sheets.
+import { answersOf } from "./clarify";
 import type { Workbook, Worksheet } from "exceljs";
 import type { AgentStep } from "./api";
 import { aptaApplies, FLAG_LABEL, requiredUnit, unitBy, unitLabel, unitStatus, type Flag } from "./border";
 import { codePath, formatCode, gaaliUrl } from "./hs";
-import { checkReason, codeFlags, natsFor, READY_LABEL, type Row, type RowState } from "./rows";
+import { checkReason, codeFlags, natsFor, READY_LABEL, STATE_LABEL, type Row } from "./rows";
 
-const STATE_LABEL: Record<RowState, string> = { ready: "Бэлэн", check: "Шалгах", senior: "Ахлахад илгээсэн" };
 const FLAGS: Flag[] = ["licence", "barcode", "lab", "excise"];
 
-export type Source = { fileName: string; file: File | null; rows: string[][] };
+export type Source = { fileName: string; file: File | null; rows: string[][]; /** Excel sheet with the products. */ sheetName?: string | null };
 
 /** Quantity to declare: the clerk's figure, or the invoice's when it already counts in the declaration unit. */
 export function declQuantity(row: Row): { unit: string | null; qty: string; needsInput: boolean } {
@@ -19,6 +19,12 @@ export function declQuantity(row: Row): { unit: string | null; qty: string; need
   if (row.declQty) return { unit, qty: row.declQty, needsInput: false };
   if (status === "ok") return { unit, qty: row.line?.qty ?? "", needsInput: false };
   return { unit, qty: "", needsInput: status === "convert" && !!row.line?.qty };
+}
+
+/** A real number for Excel so quantities can be summed; anything unclear ("1.200,5", "2-3") stays as typed. */
+function qtyCell(qty: string): number | string {
+  const plain = /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(qty) ? qty.replaceAll(",", "") : qty;
+  return /^\d+(\.\d+)?$/.test(plain) ? Number(plain) : qty;
 }
 
 /** The 8-digit name with its heading, since leaves alone are often just "Бусад". */
@@ -32,7 +38,7 @@ function natName(row: Row): string {
 
 function decidedBy(row: Row): string {
   if (row.edited) return "Зуучлагч гараар сонгосон";
-  if (row.clarified) return `AI, тодруулгын дараа («${row.clarified.answer}»)`;
+  if (row.clarified?.length) return `AI, тодруулгын дараа (${answersOf(row.clarified).map((a) => `«${a}»`).join(", ")})`;
   if (row.readyBy && READY_LABEL[row.readyBy]) return READY_LABEL[row.readyBy] as string;
   if (row.state === "ready") return row.result.decided_by === "agent" ? "AI" : "Хайлт";
   return "Шийдээгүй";
@@ -108,7 +114,7 @@ export async function buildWorkbook(source: Source, rows: Row[]): Promise<{ blob
     const inv = wb.addWorksheet("Нэхэмжлэх");
     source.rows.forEach((r) => inv.addRow(r));
   }
-  const rowNo = matchRows(wb.worksheets[0], rows);
+  const rowNo = matchRows((keptOriginal && source.sheetName && wb.getWorksheet(source.sheetName)) || wb.worksheets[0], rows);
 
   const decl = wb.addWorksheet(sheetName(wb, "Мэдүүлэг"));
   decl.addRow([
@@ -121,7 +127,7 @@ export async function buildWorkbook(source: Source, rows: Row[]): Promise<{ blob
     const q = declQuantity(r);
     const notes = [
       r.state === "check" ? checkReason(r) : "",
-      r.nat ? "" : nats.length > 1 ? "8 оронтой дэд кодоо сонгоно" : "",
+      r.nat ? "" : nats.length ? "8 оронтой дэд кодоо сонгоно" : "8 оронтой код олдсонгүй",
       q.needsInput ? `Тоог ${unitBy(q.unit)} оруулна` : "",
     ].filter(Boolean);
     const invoiceQty = [r.line?.qty, r.line?.unit].filter(Boolean).join(" ");
@@ -129,10 +135,10 @@ export async function buildWorkbook(source: Source, rows: Row[]): Promise<{ blob
       i + 1,
       rowNo[i] ?? "",
       r.source,
-      r.nat ?? r.code,
+      r.nat ?? `${r.code} (8 орон дутуу)`,
       natName(r),
       q.unit ? `${unitLabel(q.unit)} (${q.unit})` : "",
-      q.qty,
+      qtyCell(q.qty),
       invoiceQty,
       r.line?.origin ?? "",
       ...FLAGS.map((f) => (flags.includes(f) ? "Тийм" : "")),
@@ -142,7 +148,7 @@ export async function buildWorkbook(source: Source, rows: Row[]): Promise<{ blob
     ]);
   });
   decl.getColumn(4).numFmt = "@";
-  styleHeader(decl, [5, 10, 42, 12, 40, 14, 11, 16, 11, 9, 9, 12, 13, 13, 16, 48]);
+  styleHeader(decl, [5, 10, 42, 14, 40, 14, 11, 16, 11, 9, 9, 12, 13, 13, 16, 48]);
 
   const audit = wb.addWorksheet(sheetName(wb, "Үндэслэл"));
   audit.addRow([

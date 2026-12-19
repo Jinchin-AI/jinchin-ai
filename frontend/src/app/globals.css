@@ -77,16 +77,6 @@ body {
     background-color: transparent;
   }
 }
-@keyframes digit-in {
-  from {
-    opacity: 0;
-    transform: translateY(5px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -100,10 +90,6 @@ body {
 }
 .anim-land-ok {
   animation: land-ok 1400ms ease-out both;
-}
-.anim-digit {
-  display: inline-block;
-  animation: digit-in 260ms ease-out both;
 }
 .anim-fade-in {
   animation: fade-in 300ms ease-out both;

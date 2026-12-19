@@ -1,0 +1,215 @@
+{
+  "status": 200,
+  "body": {
+    "ms": 850,
+    "results": [
+      {
+        "description": "Plastic phone holder toy",
+        "code": "950300",
+        "code_text": "Toys, games and sports requisites; parts and accessories thereof > Tricycles, scooters, pedal cars and similar wheeled toys; dolls' carriages; dolls; other toys; reduced-size (scale) models and similar recreational models, working or not; puzzles of all kinds > Tricycles, scooters, pedal cars and similar wheeled toys; dolls' carriages; dolls; other toys; reduced-size (scale) models and similar recreational models, working or not; puzzles of all kinds",
+        "reason": "Туршилтын хариу. Тайлбар тодорхойгүй тул тоглоом гэж таамаглав.",
+        "gir_rule": "GIR 1, 6",
+        "notes_used": [],
+        "confidence": 0.45,
+        "llm_confidence": 0.45,
+        "confidence_signals": {
+          "llm": 0.45,
+          "search_rank": 2,
+          "agrees_with_search": false,
+          "same_heading_as_search": false,
+          "search_margin": 0.03,
+          "asked_question": false,
+          "in_candidates": true,
+          "self_check": null
+        },
+        "needs_review": true,
+        "decided_by": "agent",
+        "search_top": "851713",
+        "steps": [
+          {
+            "tool": "search_btkus",
+            "summary": "5,613 кодоос ойролцоо 3 код шүүсэн"
+          },
+          {
+            "tool": "gir_decide",
+            "summary": "9503.00 · GIR 1, 6"
+          }
+        ],
+        "candidates": [
+          {
+            "rank": 1,
+            "hs6": "851713",
+            "text": "Electrical machinery and equipment and parts thereof; sound recorders and reproducers; television image and sound recorders and reproducers, parts and accessories of such articles > Telephone sets, including smartphones and other telephones for cellular/wireless networks; other apparatus for the transmission or reception of voice, images or other data (including wired/wireless networks), excluding items of 8443, 8525, 8527, or 8528 > Telephone sets; smartphones for cellular or other wireless networks",
+            "similarity": 0.58,
+            "text_mn": "Цахилгаан машин, тоног төхөөрөмж, хэрэгсэл болон тэдгээрийн эд анги; дуу бичих, сэргээх төхөөрөмж, телевизийн дүрс, дуу бичих ба сэргээх төхөөрөмж, тэдгээрийн эд анги, тоног хэрэгсэл. > Телефон аппарат (үүрэн сүлжээ эсвэл утасгүй бусад сүлжээний зориулалтын телефон орно); Зүйл 84.43, 85.25, 85.27 буюу 85.28-ын дамжуулах эсвэл хүлээн авах аппаратаас бусад, дуу, дүрс буюу бусад мэдээллийг дамжуулах эсвэл хүлээн авах төхөөрөмж (утсан буюу утасгүй сүлжээ (жишээ нь: дотоод сүлжээ /LAN/, гадаад сүлжээ /WAN/- ний төхөөрөмж орно)). > Телефон аппарат (үүрэн сүлжээ эсвэл утасгүй бусад сүлжээний зориулалтын телефон орно) > Ухаалаг утас",
+            "nat_codes": [
+              {
+                "code": "85171300",
+                "mn": "Ухаалаг утас",
+                "en": "Smartphones",
+                "tax_types": [
+                  "IMPORT_VAT",
+                  "FAVORITE_DUTY",
+                  "IMPORT_EXCISE_DUTY",
+                  "PREFERENTIAL_TAX"
+                ],
+                "pref_countries": [
+                  "JP"
+                ],
+                "lab_required": false,
+                "gs_required": false,
+                "gs_license": false,
+                "measure": "U",
+                "gaali_id": "61d2d65e322ef9185596614a"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "hs6": "950300",
+            "text": "Toys, games and sports requisites; parts and accessories thereof > Tricycles, scooters, pedal cars and similar wheeled toys; dolls' carriages; dolls; other toys; reduced-size (scale) models and similar recreational models, working or not; puzzles of all kinds > Tricycles, scooters, pedal cars and similar wheeled toys; dolls' carriages; dolls; other toys; reduced-size (scale) models and similar recreational models, working or not; puzzles of all kinds",
+            "similarity": 0.55,
+            "text_mn": "Тоглоом, наадгай болон спортын хэрэглэл; тэдгээрийн эд анги ба тоног хэрэглэл. > Унадаг гурван дугуйт, скүүтэр, гишгүүрт машин болон эдгээртэй төстэй дугуйт тоглоом; хүүхэлдэйн тэрэг; хүүхэлдэй; бусад тоглоом; хэмжээ (“масштаб”)-г багасгасан загвар болон түүнтэй төстэй, зугаа цэнгээний хөдөлгөөнт эсвэл хөдөлгөөнт биш загвар; бүх төрлийн эвлүүлдэг оньсон тоглоом (puzzle). > Унадаг гурван дугуйт, скүүтэр, гишгүүрт машин болон эдгээртэй төстэй дугуйт тоглоом; хүүхэлдэйн тэрэг; хүүхэлдэй; бусад тоглоом; хэмжээ (масштаб)-г нь багасгасан загвар болон түүнтэй төстэй, зугаа цэнгээний хөдөлгөөнт эсвэл хөдөлгөөнт биш загвар; бүх төрлийн эвлүүлдэг оньсон тоглоом (puzzle).",
+            "nat_codes": [
+              {
+                "code": "95030000",
+                "mn": "Унадаг гурван дугуйт, скүүтэр, гишгүүрт машин болон эдгээртэй төстэй дугуйт тоглоом; хүүхэлдэйн тэрэг; хүүхэлдэй; бусад тоглоом; хэмжээ (масштаб)-г нь багасгасан загвар болон түүнтэй төстэй, зугаа цэнгээний хөдөлгөөнт эсвэл хөдөлгөөнт биш загвар; бүх төрлийн эвлүүлдэг оньсон тоглоом (puzzle).",
+                "en": "Tricycles, scooters, pedal cars and similar wheeled toys; dolls' carriages; dolls; other toys; reduced-size (\"scale\") models and similar recreational models, working or not; puzzles of all kinds.",
+                "tax_types": [
+                  "IMPORT_VAT",
+                  "FAVORITE_DUTY",
+                  "EXPORT_DUTY",
+                  "EXPORT_VAT",
+                  "PREFERENTIAL_TAX"
+                ],
+                "pref_countries": [
+                  "JP"
+                ],
+                "lab_required": false,
+                "gs_required": false,
+                "gs_license": false,
+                "measure": "U",
+                "gaali_id": "606fd1b277d1433ac0916794"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "hs6": "610990",
+            "text": "Apparel and clothing accessories; knitted or crocheted > T-shirts, singlets and other vests; knitted or crocheted > T-shirts, singlets and other vests; of textile materials (other than cotton), knitted or crocheted",
+            "similarity": 0.31,
+            "text_mn": "Сүлжмэл хувцас болон хувцасны сүлжмэл тоног хэрэгсэл. > Сүлжмэл футболка, майк болон бусад дотуур цамц. > Нэхмэлийн бусад материалан",
+            "nat_codes": [
+              {
+                "code": "61099010",
+                "mn": "Хонины ноосон",
+                "en": "Of wool",
+                "tax_types": [
+                  "IMPORT_VAT",
+                  "FAVORITE_DUTY",
+                  "EXPORT_DUTY",
+                  "EXPORT_VAT",
+                  "PREFERENTIAL_TAX"
+                ],
+                "pref_countries": [
+                  "JP"
+                ],
+                "lab_required": false,
+                "gs_required": false,
+                "gs_license": false,
+                "measure": "U",
+                "gaali_id": "606fd1b277d1433ac0915ae8"
+              },
+              {
+                "code": "61099020",
+                "mn": "Ямааны ноолууран",
+                "en": "Of cashmere",
+                "tax_types": [
+                  "IMPORT_VAT",
+                  "FAVORITE_DUTY",
+                  "EXPORT_DUTY",
+                  "EXPORT_VAT",
+                  "PREFERENTIAL_TAX"
+                ],
+                "pref_countries": [
+                  "JP"
+                ],
+                "lab_required": false,
+                "gs_required": false,
+                "gs_license": false,
+                "measure": "U",
+                "gaali_id": "606fd1b277d1433ac0915ae9"
+              },
+              {
+                "code": "61099030",
+                "mn": "Тэмээний ноосон",
+                "en": "Of camel wool",
+                "tax_types": [
+                  "IMPORT_VAT",
+                  "FAVORITE_DUTY",
+                  "EXPORT_DUTY",
+                  "EXPORT_VAT",
+                  "PREFERENTIAL_TAX"
+                ],
+                "pref_countries": [
+                  "JP"
+                ],
+                "lab_required": false,
+                "gs_required": false,
+                "gs_license": false,
+                "measure": "U",
+                "gaali_id": "606fd1b277d1433ac0915aea"
+              },
+              {
+                "code": "61099090",
+                "mn": "Бусад",
+                "en": "Other",
+                "tax_types": [
+                  "IMPORT_VAT",
+                  "FAVORITE_DUTY",
+                  "EXPORT_DUTY",
+                  "EXPORT_VAT",
+                  "PREFERENTIAL_TAX"
+                ],
+                "pref_countries": [
+                  "JP"
+                ],
+                "lab_required": false,
+                "gs_required": false,
+                "gs_license": false,
+                "measure": "U",
+                "gaali_id": "606fd1b277d1433ac0915aeb"
+              }
+            ]
+          }
+        ],
+        "model": "mock",
+        "prompt_version": "gir-210a4d61",
+        "tariff_edition": "HS 2022 / БТКУС (gaali.mn)",
+        "code_text_mn": "Тоглоом, наадгай болон спортын хэрэглэл; тэдгээрийн эд анги ба тоног хэрэглэл. > Унадаг гурван дугуйт, скүүтэр, гишгүүрт машин болон эдгээртэй төстэй дугуйт тоглоом; хүүхэлдэйн тэрэг; хүүхэлдэй; бусад тоглоом; хэмжээ (“масштаб”)-г багасгасан загвар болон түүнтэй төстэй, зугаа цэнгээний хөдөлгөөнт эсвэл хөдөлгөөнт биш загвар; бүх төрлийн эвлүүлдэг оньсон тоглоом (puzzle). > Унадаг гурван дугуйт, скүүтэр, гишгүүрт машин болон эдгээртэй төстэй дугуйт тоглоом; хүүхэлдэйн тэрэг; хүүхэлдэй; бусад тоглоом; хэмжээ (масштаб)-г нь багасгасан загвар болон түүнтэй төстэй, зугаа цэнгээний хөдөлгөөнт эсвэл хөдөлгөөнт биш загвар; бүх төрлийн эвлүүлдэг оньсон тоглоом (puzzle).",
+        "nat_codes": [
+          {
+            "code": "95030000",
+            "mn": "Унадаг гурван дугуйт, скүүтэр, гишгүүрт машин болон эдгээртэй төстэй дугуйт тоглоом; хүүхэлдэйн тэрэг; хүүхэлдэй; бусад тоглоом; хэмжээ (масштаб)-г нь багасгасан загвар болон түүнтэй төстэй, зугаа цэнгээний хөдөлгөөнт эсвэл хөдөлгөөнт биш загвар; бүх төрлийн эвлүүлдэг оньсон тоглоом (puzzle).",
+            "en": "Tricycles, scooters, pedal cars and similar wheeled toys; dolls' carriages; dolls; other toys; reduced-size (\"scale\") models and similar recreational models, working or not; puzzles of all kinds.",
+            "tax_types": [
+              "IMPORT_VAT",
+              "FAVORITE_DUTY",
+              "EXPORT_DUTY",
+              "EXPORT_VAT",
+              "PREFERENTIAL_TAX"
+            ],
+            "pref_countries": [
+              "JP"
+            ],
+            "lab_required": false,
+            "gs_required": false,
+            "gs_license": false,
+            "measure": "U",
+            "gaali_id": "606fd1b277d1433ac0916794"
+          }
+        ]
+      }
+    ]
+  }
+}

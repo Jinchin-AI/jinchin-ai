@@ -2,17 +2,16 @@
 // Text PDFs are read with pdf.js; scanned pages and images go through Tesseract OCR.
 // The file itself never leaves the user's computer.
 
+import { CORRUPT, FileError } from "./file-check";
+
 /** A page with fewer characters than this is treated as a scan and sent to OCR. */
 const MIN_TEXT_CHARS = 30;
 /** Render scale for OCR: 2 = about 150-200 dpi, enough for invoice print. */
 const OCR_SCALE = 2;
 const MAX_PAGES = 20;
 
+export type DocumentText = { text: string; /** [read, total] when the PDF has more pages than are read. */ pages: [number, number] | null };
 export type ReadProgress = (message: string) => void;
-
-export function isPdfOrImage(name: string): boolean {
-  return /\.(pdf|png|jpe?g|webp)$/i.test(name);
-}
 
 async function loadPdfjs() {
   const pdfjs = await import("pdfjs-dist");
@@ -49,13 +48,14 @@ async function ocr(image: HTMLCanvasElement | File): Promise<string> {
   if (!ocrWorker) {
     // Downloads the Mongolian + English language models once (a few MB); the invoice is not uploaded.
     ocrWorker = import("tesseract.js").then((t) => t.createWorker(["mon", "eng"]));
+    ocrWorker.catch(() => (ocrWorker = null)); // download again next time
   }
   const worker = await ocrWorker;
   const { data } = await worker.recognize(image);
   return data.text;
 }
 
-async function readPdf(file: File, onProgress?: ReadProgress): Promise<string> {
+async function readPdf(file: File, onProgress?: ReadProgress): Promise<DocumentText> {
   const pdfjs = await loadPdfjs();
   const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
   const doc = await task.promise;
@@ -81,17 +81,28 @@ async function readPdf(file: File, onProgress?: ReadProgress): Promise<string> {
     }
     pages.push(text);
   }
+  const total = doc.numPages;
   await task.destroy();
-  return pages.join("\n\n");
+  return { text: pages.join("\n\n"), pages: total > count ? [count, total] : null };
+}
+
+async function readImage(file: File, onProgress?: ReadProgress): Promise<DocumentText> {
+  // A picture the browser cannot open would only fail later, inside the OCR library.
+  await createImageBitmap(file).then(
+    (b) => b.close(),
+    () => {
+      throw new FileError(CORRUPT);
+    },
+  );
+  onProgress?.("Зургийг OCR-оор уншиж байна…");
+  return { text: await ocr(file), pages: null };
 }
 
 /** Plain text of a PDF or an image; throws a Mongolian message when nothing readable is found. */
-export async function readDocumentText(file: File, onProgress?: ReadProgress): Promise<string> {
-  const text = /\.pdf$/i.test(file.name)
-    ? await readPdf(file, onProgress)
-    : (onProgress?.("Зургийг OCR-оор уншиж байна…"), await ocr(file));
-  if (text.replace(/\s/g, "").length < MIN_TEXT_CHARS) {
-    throw new Error("Файлаас текст уншиж чадсангүй. Илүү тод скан эсвэл Excel хувилбар оруулна уу.");
+export async function readDocumentText(file: File, onProgress?: ReadProgress): Promise<DocumentText> {
+  const doc = await (/\.pdf$/i.test(file.name) ? readPdf : readImage)(file, onProgress);
+  if (doc.text.replace(/\s/g, "").length < MIN_TEXT_CHARS) {
+    throw new FileError("Файлаас текст уншиж чадсангүй. Илүү тод скан эсвэл Excel хувилбар оруулна уу.");
   }
-  return text;
+  return doc;
 }
