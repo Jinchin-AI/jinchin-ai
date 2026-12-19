@@ -44,16 +44,6 @@ export function leafText(text: string): string {
   return parts[parts.length - 1];
 }
 
-export const TAX_LABEL: Record<string, string> = {
-  IMPORT_VAT: "НӨАТ",
-  FAVORITE_DUTY: "Нэн тааламжтай",
-  IMPORT_EXCISE_DUTY: "Онцгой татвар",
-  PREFERENTIAL_TAX: "Хөнгөлөлттэй",
-  APTA: "APTA",
-  EXPORT_DUTY: "Экспортын татвар",
-  EXPORT_VAT: "Экспортын НӨАТ",
-};
-
 export function gaaliUrl(gaaliId: string | null | undefined): string {
   return gaaliId ? `https://gaali.mn/hscode/detail/mn/${gaaliId}` : "https://gaali.mn/hscode/mn";
 }

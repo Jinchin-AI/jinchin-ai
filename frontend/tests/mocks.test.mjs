@@ -81,7 +81,7 @@ test("a misspelled name is an error, never the real backend", async () => {
 
 test("the route uses mocks only in development", () => {
   const route = readFileSync(new URL("../src/app/api/[...path]/route.ts", import.meta.url), "utf8");
-  assert.match(route, /if \(process\.env\.NODE_ENV === "development" && process\.env\.JINCHIN_MOCK\) \{\n.*import\("@\/lib\/mocks"\)/);
+  assert.match(route, /if \(process\.env\.NODE_ENV === "development" && process\.env\.JINCHIN_MOCK\) \{\r?\n.*import\("@\/lib\/mocks"\)/);
   assert.equal(route.match(/mocks"/g).length, 1);
 });
 

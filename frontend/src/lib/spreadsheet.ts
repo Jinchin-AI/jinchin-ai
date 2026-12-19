@@ -31,16 +31,29 @@ export type ParsedSheet = {
   qtyColumn: number | null;
   unitColumn: number | null;
   originColumn: number | null;
+  /** Line total, or the unit price when there is no total: for the cost estimate, kept in the browser. */
+  amountColumn: number | null;
+  priceColumn: number | null;
+  /** ISO code of the prices, when the file says it. */
+  currency: string | null;
 };
 
 import { extractRows, MAX_LINES } from "./api";
 import { checkFile, decodeText, FileError, hasBrokenLetters, numberList, orCorrupt, UNREADABLE } from "./file-check";
 import { maskText } from "./mask";
 import { supplierHs6 } from "./hs";
+import { currencyIn, parseAmount } from "./money";
 import { readDocumentText, type ReadProgress } from "./pdf";
 
-/** What the declaration needs from an invoice row besides the description. */
-export type LineInfo = { cell: string; qty: string | null; unit: string | null; origin: string | null };
+/** What the declaration and the cost estimate need from an invoice row besides the description. Never sent. */
+export type LineInfo = {
+  cell: string;
+  qty: string | null;
+  unit: string | null;
+  origin: string | null;
+  /** Total of the line in the invoice currency. */
+  amount?: string | null;
+};
 
 export type InvoiceItem = { line: string; hs: string | null; info: LineInfo };
 
@@ -54,6 +67,9 @@ const DETAIL_HEADER_RE = /(material|composition|fabric|spec|specification|model|
 const QTY_HEADER_RE = /(qty|q'ty|quantity|тоо хэмжээ|^тоо$|тоо ширхэг|количество|数量)/i;
 const UNIT_HEADER_RE = /^(unit|units|uom|u\/m|нэгж|хэмжих нэгж|ед\.? ?изм\.?|单位)$/i;
 const ORIGIN_HEADER_RE = /(origin|country|гарал|улс|产地|原产)/i;
+const COUNT_HEADER = "qty|quantity|weight|kgs?\\b|pcs|тоо|ширхэг|жин|колич|вес|数量|重量";
+const AMOUNT_HEADER_RE = new RegExp(`^(?!.*(${COUNT_HEADER})).*(amount|total|value|нийт|дүн|сумма|стоимость|金额|总价|总额|合计)`, "i");
+const PRICE_HEADER_RE = new RegExp(`^(?!.*(${COUNT_HEADER})).*(price|үнэ|цена|单价)`, "i");
 // Never offered as extra columns: money, quantities, parties, document numbers.
 const PRIVATE_HEADER_RE =
   /(үнэ|дүн|тоо|ширхэг|жин|огноо|дугаар|price|amount|total|qty|quantity|weight|date|invoice|no\.?$|#|id|sku|unit|currency|supplier|buyer|seller|company|vendor|consignee|shipper|address|phone|email|нийлүүлэгч|худалдан|компани|хаяг|утас)/i;
@@ -325,6 +341,13 @@ export async function parseInvoiceFile(file: File, onProgress?: ReadProgress): P
   const qtyColumn = findColumn(QTY_HEADER_RE, (vals) => vals.filter((v) => /\d/.test(v)).length / vals.length >= 0.6);
   const unitColumn = findColumn(UNIT_HEADER_RE, (vals) => vals.every((v) => v.length <= 12));
   const originColumn = findColumn(ORIGIN_HEADER_RE, (vals) => vals.every((v) => v.length <= 24));
+  const isMoney = (vals: string[]) => vals.filter((v) => parseAmount(v) != null).length / vals.length >= 0.6;
+  const amountColumn = findColumn(AMOUNT_HEADER_RE, isMoney);
+  const priceColumn = findColumn(PRICE_HEADER_RE, isMoney);
+  const moneyColumns = [amountColumn, priceColumn].filter((i) => i != null);
+  const currency = moneyColumns.length
+    ? currencyIn([...moneyColumns.map(headerOf), ...moneyColumns.flatMap((i) => valuesOf(i).slice(0, 5)), ...all.slice(0, start).flat()].join("\n"))
+    : null;
 
   const sheet: ParsedSheet = {
     fileName: name,
@@ -344,6 +367,9 @@ export async function parseInvoiceFile(file: File, onProgress?: ReadProgress): P
     qtyColumn,
     unitColumn,
     originColumn,
+    amountColumn,
+    priceColumn,
+    currency,
   };
   const count = rowKinds(sheet, defaultColumn, hasHeader).filter((k) => k === "item").length;
   if (count === 0) throw new FileError("Файлаас барааны тайлбар олдсонгүй.");
@@ -408,11 +434,14 @@ export function extractItems(
     let qty = cell(sheet.qtyColumn);
     let unit = cell(sheet.unitColumn);
     if (qty && !unit) [qty, unit] = splitQty(qty);
+    const price = parseAmount(cell(sheet.priceColumn));
+    const count = parseAmount(qty);
+    const amount = cell(sheet.amountColumn) ?? (price != null && count != null ? String(Math.round(price * count * 100) / 100) : null);
     return [
       {
         line: extra.length ? `${desc} (${extra.join(", ")})` : desc,
         hs: hsColumn == null ? null : supplierHs6(r[hsColumn] ?? ""),
-        info: { cell: desc, qty, unit, origin: cell(sheet.originColumn) },
+        info: { cell: desc, qty, unit, origin: cell(sheet.originColumn), amount },
       },
     ];
   });

@@ -1,7 +1,7 @@
 // When an invoice row is "Бэлэн" (ready) and which codes the clerk can pick when it is not.
 import type { Candidate, ClassifyResult, NatCode } from "./api";
 import type { ClarifyStep } from "./clarify";
-import { FLAG_LABEL, flagDiff, flagsOf, type Flag } from "./border";
+import { FLAG_LABEL, flagDiff, flagsOf, requiredUnit, unitStatus, type Flag } from "./border";
 import { isNatOf, REVIEW_THRESHOLD } from "./hs";
 import type { MemoryHit } from "./memory";
 import type { LineInfo } from "./spreadsheet";
@@ -28,6 +28,10 @@ export type Row = {
   line?: LineInfo | null;
   /** Quantity in the declaration unit, typed by the clerk when the invoice counts in another unit. */
   declQty?: string;
+  /** Typed by the clerk for the cost estimate. Like `line`, these stay in the browser. */
+  value?: string;
+  /** "" when the clerk says the country is unknown. */
+  origin?: string;
 };
 
 export type Choice = { code: string; who: string };
@@ -164,6 +168,17 @@ export function pickCode(row: Row, hs6: string): Row {
 /** A past approval of this exact item (or a similar one) names a different code. */
 function memoryConflict(memory: MemoryHit | null | undefined, code: string): boolean {
   return !!memory && memory.code !== code;
+}
+
+/** Quantity to declare: the clerk's figure, or the invoice's when it already counts in the declaration unit. */
+export function declQuantity(row: Row): { unit: string | null; qty: string; needsInput: boolean } {
+  const nats = natsFor(row.result, row.code);
+  const picked = row.nat ? nats.filter((n) => n.code === row.nat) : nats;
+  const unit = requiredUnit(picked.length ? picked : nats);
+  const status = unitStatus(unit, row.line?.unit);
+  if (row.declQty) return { unit, qty: row.declQty, needsInput: false };
+  if (status === "ok") return { unit, qty: row.line?.qty ?? "", needsInput: false };
+  return { unit, qty: "", needsInput: status === "convert" && !!row.line?.qty };
 }
 
 /** Codes worth offering side by side on a yellow row: the agent's and any other source that disagrees. */

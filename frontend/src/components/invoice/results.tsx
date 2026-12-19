@@ -1,11 +1,14 @@
 import { useRef, useState } from "react";
 import { canRetry, errorText } from "@/lib/api";
 import type { Batch } from "@/lib/batch";
+import { rowCosts, type CostSettings } from "@/lib/cost";
 import { buildWorkbook, type Source } from "@/lib/declaration";
 import { saveDecisions } from "@/lib/decisions";
 import { toSave, type Unsaved } from "@/lib/export-history";
 import { confirmRow, pickCode, pickNat, type Row } from "@/lib/rows";
 import type { ClarifyFailure } from "../clarify-steps";
+import { NO_SETTINGS, useFx } from "../cost-fields";
+import { CostPanel } from "./cost-panel";
 import { GoodsRow } from "./goods-row";
 import { PendingRow } from "./pending-row";
 import { BorderSummary, ExportStatus, IncompleteNotice, type ExcelMessage, type HistoryState } from "./results-notices";
@@ -71,6 +74,12 @@ export function Results({
   const replying = useRef(false);
   const [jump, setJump] = useState(-1);
   const [exporting, setExporting] = useState(false);
+  const [settings, setSettings] = useState<CostSettings>({ ...NO_SETTINGS, currency: sourceData.currency ?? null });
+  /** Null until the clerk opens or closes the cost panel: it opens by itself when the invoice has prices. */
+  const [costOpen, setCostOpen] = useState<boolean | null>(null);
+  const fx = useFx();
+  const costs = rowCosts(rows, settings, fx.rates);
+  const showCost = costOpen ?? rows.some((r) => r.line?.amount);
 
   const ready = rows.filter((r) => r.state === "ready").length;
   const check = rows.filter((r) => r.state === "check").length;
@@ -133,7 +142,7 @@ export function Results({
     setExporting(true);
     setExcel(null);
     try {
-      const { blob, fileName, keptOriginal } = await buildWorkbook(sourceData, rows);
+      const { blob, fileName, keptOriginal } = await buildWorkbook(sourceData, rows, { settings, fx });
       download(fileName, blob);
       const copied = /\.xlsx$/i.test(sourceData.file?.name ?? "") && !keptOriginal ? " Эх файлыг хуулж чадсангүй, нэхэмжлэхийг шинэ хуудсанд хууллаа." : "";
       setExcel({ ok: true, text: `Excel файл амжилттай татагдлаа.${copied}` });
@@ -209,12 +218,16 @@ export function Results({
 
       <ExportStatus excel={excel} history={history} onRetry={retrySave} />
 
+      {!progress && rows.length > 0 && (
+        <CostPanel s={settings} set={(patch) => setSettings((prev) => ({ ...prev, ...patch }))} fx={fx} list={costs} open={showCost} setOpen={setCostOpen} />
+      )}
+
       {!progress && <BorderSummary rows={rows} />}
 
       <div className="overflow-hidden rounded-2xl bg-paper">
-        {/* Phones: each row becomes a small grid (number · description over code · toggle) so nothing is cut off. */}
-        <table className="w-full border-collapse text-left text-sm max-sm:block max-sm:[&_td[colspan='4']]:col-span-2 max-sm:[&_td[colspan='5']]:col-span-full max-sm:[&_tr]:grid max-sm:[&_tr]:grid-cols-[44px_minmax(0,1fr)_44px]">
-          <thead className="max-sm:sr-only border-b border-ink/10 text-xs text-ink/60">
+        {/* Phones and tablets: each row becomes a small grid (number · description, code, taxes · toggle) so nothing is cut off. */}
+        <table className="w-full border-collapse text-left text-sm max-lg:block max-lg:[&_td[colspan='5']]:col-span-2 max-lg:[&_td[colspan='6']]:col-span-full max-lg:[&_tr]:grid max-lg:[&_tr]:grid-cols-[44px_minmax(0,1fr)_44px]">
+          <thead className="max-lg:sr-only border-b border-ink/10 text-xs text-ink/60">
             <tr>
               <th scope="col" className="w-12 px-4 py-2.5 font-medium">
                 #
@@ -222,10 +235,13 @@ export function Results({
               <th scope="col" className="px-2 py-2.5 font-medium">
                 Барааны тайлбар
               </th>
-              <th scope="col" className="w-[230px] px-2 py-2.5 font-medium">
+              <th scope="col" className="w-[220px] px-2 py-2.5 font-medium">
                 БТКУС код
               </th>
-              <th scope="col" className="hidden w-[120px] px-2 py-2.5 font-medium md:table-cell">
+              <th scope="col" className="w-[190px] px-2 py-2.5 font-medium">
+                Татвар (тооцоо)
+              </th>
+              <th scope="col" className="hidden w-[112px] px-2 py-2.5 font-medium lg:table-cell">
                 Төлөв
               </th>
               <th scope="col" className="w-12 px-2 py-2.5">
@@ -233,12 +249,15 @@ export function Results({
               </th>
             </tr>
           </thead>
-          <tbody className="max-sm:block">
+          <tbody className="max-lg:block">
             {shown.map(({ row: r, index: i }) => (
               <GoodsRow
                 key={`${i}:${r.state}:${r.code}:${r.nat}`}
                 i={i}
                 r={r}
+                cost={costs[i]}
+                currency={settings.currency}
+                showCost={showCost}
                 open={!!open[i]}
                 onToggle={() => setOpen((prev) => ({ ...prev, [i]: !prev[i] }))}
                 answer={answer[i] ?? ""}
@@ -251,6 +270,8 @@ export function Results({
                 onCode={(hs6) => setRow(i, (row) => pickCode(row, hs6))}
                 onSenior={(to) => setRow(i, (row) => ({ ...row, state: to ? "senior" : "check" }))}
                 onQty={(v) => setRow(i, (row) => ({ ...row, declQty: v }))}
+                onValue={(v) => setRow(i, (row) => ({ ...row, value: v }))}
+                onOrigin={(v) => setRow(i, (row) => ({ ...row, origin: v }))}
               />
             ))}
             {filter === "all" &&
@@ -262,7 +283,7 @@ export function Results({
               })}
             {shown.length === 0 && pending.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-4 py-10 text-center text-ink/60">
+                <td colSpan={6} className="px-4 py-10 text-center text-ink/60">
                   Энэ шүүлтэд бараа алга. «Бүгд»-ийг сонгоно уу.
                 </td>
               </tr>

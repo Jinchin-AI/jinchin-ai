@@ -1,7 +1,6 @@
 import type { Batch } from "@/lib/batch";
 import { FLAG_HINT, FLAG_LABEL } from "@/lib/border";
-import { declQuantity } from "@/lib/declaration";
-import { codeFlags, type Row } from "@/lib/rows";
+import { codeFlags, declQuantity, type Row } from "@/lib/rows";
 import { AlertIcon, CheckIcon } from "../icons";
 import { outline, pill } from "./styles";
 

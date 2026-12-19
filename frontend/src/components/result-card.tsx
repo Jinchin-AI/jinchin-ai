@@ -4,12 +4,16 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import type { AgentStep, ClassifyResult } from "@/lib/api";
 import type { ClarifyStep } from "@/lib/clarify";
+import { rateLabels } from "@/lib/cost";
 import { auditOf, newId, saveDecision } from "@/lib/decisions";
-import { codePath, formatCode, formatNatCode, gaaliUrl, leafText, TAX_LABEL } from "@/lib/hs";
+import { codePath, formatCode, formatNatCode, gaaliUrl, leafText } from "@/lib/hs";
+import { percent } from "@/lib/money";
+import { preferences } from "@/lib/origin";
 import { natOf, natsFor, NO_NAT } from "@/lib/rows";
 import { Answering, ClarifyError, ClarifySteps, type ClarifyFailure } from "./clarify-steps";
 import { ConfidenceBadge } from "./confidence-badge";
 import { AlertIcon, ArrowIcon, CheckIcon, CopyIcon } from "./icons";
+import { LookupCost } from "./lookup-cost";
 
 type Decision = "accepted" | "review";
 type Save = { state: "idle" } | { state: "saving"; decision: Decision } | { state: "saved"; decision: Decision; code: string } | { state: "error"; message: string };
@@ -271,21 +275,25 @@ export function ResultCard({
                 </a>
                 <label
                   htmlFor={pickNat ? `nat-${n.code}` : undefined}
-                  className={`min-w-0 flex-1 text-sm text-ink/80 ${pickNat ? "cursor-pointer" : ""}`}
+                  className={`min-w-[min(220px,100%)] flex-1 text-sm text-ink/80 ${pickNat ? "cursor-pointer" : ""}`}
                 >
                   {n.mn || n.en}
                 </label>
                 <div className="flex flex-wrap gap-1">
-                  {n.tax_types.slice(0, 3).map((t) => (
-                    <span key={t} className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-medium text-ink/75">
-                      {TAX_LABEL[t] ?? t}
+                  {rateLabels(n.code, n.measure).map((t) => (
+                    <span key={t.name} className="tabular rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-medium text-ink/75">
+                      {t.name} {t.rate}
                     </span>
                   ))}
-                  {n.pref_countries.length > 0 && (
-                    <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">
-                      EPA: {n.pref_countries.join(", ")}
+                  {preferences(n.code, null).map((p) => (
+                    <span
+                      key={p.kind}
+                      title={`${p.name} гарал үүслийн гэрчилгээтэй бол гааль ${percent(p.rate)}`}
+                      className="tabular rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand"
+                    >
+                      {p.name} {percent(p.rate)}
                     </span>
-                  )}
+                  ))}
                   {n.lab_required && (
                     <span className="rounded-full bg-warn/10 px-2 py-0.5 text-[11px] font-semibold text-warn">
                       Лаборатори
@@ -302,6 +310,8 @@ export function ResultCard({
           </ul>
         </div>
       )}
+
+      {nats.length > 0 && <LookupCost nats={nats} nat8={nat8} />}
 
       <div className="grid grid-cols-1 gap-4 wrap-anywhere md:grid-cols-2">
         {/* Reason */}

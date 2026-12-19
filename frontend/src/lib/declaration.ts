@@ -1,25 +1,26 @@
-// Declaration-ready workbook: the broker's own invoice sheet untouched, plus "Мэдүүлэг" and "Үндэслэл" sheets.
+// Declaration-ready workbook: the broker's own invoice sheet untouched, plus "Мэдүүлэг", "Татварын тооцоо" and "Үндэслэл" sheets.
 import { answersOf } from "./clarify";
 import type { Workbook, Worksheet } from "exceljs";
 import type { AgentStep } from "./api";
-import { aptaApplies, FLAG_LABEL, requiredUnit, unitBy, unitLabel, unitStatus, type Flag } from "./border";
+import { FLAG_LABEL, unitBy, unitLabel, type Flag } from "./border";
+import { rowOrigin } from "./cost";
+import { addCostSheet, type CostSheetInput } from "./cost-sheet";
 import { codePath, formatCode, gaaliUrl } from "./hs";
-import { checkReason, codeFlags, natsFor, READY_LABEL, STATE_LABEL, type Row } from "./rows";
+import { percent } from "./money";
+import { countryName, preferences } from "./origin";
+import { checkReason, codeFlags, declQuantity, natsFor, READY_LABEL, STATE_LABEL, type Row } from "./rows";
 
 const FLAGS: Flag[] = ["licence", "barcode", "lab", "excise"];
 
-export type Source = { fileName: string; file: File | null; rows: string[][]; /** Excel sheet with the products. */ sheetName?: string | null };
-
-/** Quantity to declare: the clerk's figure, or the invoice's when it already counts in the declaration unit. */
-export function declQuantity(row: Row): { unit: string | null; qty: string; needsInput: boolean } {
-  const nats = natsFor(row.result, row.code);
-  const picked = row.nat ? nats.filter((n) => n.code === row.nat) : nats;
-  const unit = requiredUnit(picked.length ? picked : nats);
-  const status = unitStatus(unit, row.line?.unit);
-  if (row.declQty) return { unit, qty: row.declQty, needsInput: false };
-  if (status === "ok") return { unit, qty: row.line?.qty ?? "", needsInput: false };
-  return { unit, qty: "", needsInput: status === "convert" && !!row.line?.qty };
-}
+export type Source = {
+  fileName: string;
+  file: File | null;
+  rows: string[][];
+  /** Excel sheet with the products. */
+  sheetName?: string | null;
+  /** Currency of the prices, when the invoice says it. */
+  currency?: string | null;
+};
 
 /** A real number for Excel so quantities can be summed; anything unclear ("1.200,5", "2-3") stays as typed. */
 function qtyCell(qty: string): number | string {
@@ -96,7 +97,12 @@ function steps(list: AgentStep[] | undefined): string {
   return (list ?? []).map((s, k) => `${k + 1}. ${typeof s === "string" ? s : s.summary}`).join("\n");
 }
 
-export async function buildWorkbook(source: Source, rows: Row[]): Promise<{ blob: Blob; fileName: string; keptOriginal: boolean }> {
+/** `costs`: currency, exchange rate and origin for the tax sheet. Without prices there is no such sheet. */
+export async function buildWorkbook(
+  source: Source,
+  rows: Row[],
+  costs?: CostSheetInput,
+): Promise<{ blob: Blob; fileName: string; keptOriginal: boolean }> {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
   wb.creator = "Жинчин AI";
@@ -119,7 +125,7 @@ export async function buildWorkbook(source: Source, rows: Row[]): Promise<{ blob
   const decl = wb.addWorksheet(sheetName(wb, "Мэдүүлэг"));
   decl.addRow([
     "№", "Нэхэмжлэхийн мөр", "Барааны тайлбар", "БТКУС код", "Барааны нэр (gaali.mn)", "Хэмжих нэгж", "Тоо хэмжээ",
-    "Нэхэмжлэх дээр", "Гарал үүсэл", ...FLAGS.map((f) => FLAG_LABEL[f]), "APTA", "Төлөв", "Тэмдэглэл",
+    "Нэхэмжлэх дээр", "Гарал үүсэл", ...FLAGS.map((f) => FLAG_LABEL[f]), "Хөнгөлөлттэй гааль", "Төлөв", "Тэмдэглэл",
   ]);
   rows.forEach((r, i) => {
     const flags = codeFlags(r.result, r.code, r.nat);
@@ -131,6 +137,8 @@ export async function buildWorkbook(source: Source, rows: Row[]): Promise<{ blob
       q.needsInput ? `Тоог ${unitBy(q.unit)} оруулна` : "",
     ].filter(Boolean);
     const invoiceQty = [r.line?.qty, r.line?.unit].filter(Boolean).join(" ");
+    const origin = rowOrigin(r, costs?.settings.origin);
+    const deals = preferences(r.nat ?? nats[0]?.code ?? "", origin);
     decl.addRow([
       i + 1,
       rowNo[i] ?? "",
@@ -140,15 +148,17 @@ export async function buildWorkbook(source: Source, rows: Row[]): Promise<{ blob
       q.unit ? `${unitLabel(q.unit)} (${q.unit})` : "",
       qtyCell(q.qty),
       invoiceQty,
-      r.line?.origin ?? "",
+      origin ? countryName(origin) : (r.line?.origin ?? ""),
       ...FLAGS.map((f) => (flags.includes(f) ? "Тийм" : "")),
-      aptaApplies(nats, r.line?.origin) ? "Хөнгөлөлттэй" : "",
+      deals.map((d) => `${d.name} ${percent(d.rate)}`).join(", "),
       STATE_LABEL[r.state],
       notes.join(" "),
     ]);
   });
   decl.getColumn(4).numFmt = "@";
-  styleHeader(decl, [5, 10, 42, 14, 40, 14, 11, 16, 11, 9, 9, 12, 13, 13, 16, 48]);
+  styleHeader(decl, [5, 10, 42, 14, 40, 14, 11, 16, 12, 9, 9, 12, 13, 20, 16, 48]);
+
+  if (costs) addCostSheet(wb, sheetName(wb, "Татварын тооцоо"), rows, costs);
 
   const audit = wb.addWorksheet(sheetName(wb, "Үндэслэл"));
   audit.addRow([

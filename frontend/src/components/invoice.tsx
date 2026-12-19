@@ -203,7 +203,8 @@ export function Invoice() {
       });
       const from = codeLabel(prevRow.result, prevRow.code, prevRow.nat);
       const to = codeLabel(row.result, row.code, row.nat);
-      return { ...row, declQty: r.declQty, clarified: [...steps, { question, answer, from, to }] };
+      const { declQty, value, origin } = r;
+      return { ...row, declQty, value, origin, clarified: [...steps, { question, answer, from, to }] };
     });
   }
 
@@ -275,7 +276,7 @@ export function Invoice() {
           source={upload ? upload.sheet.fileName : "Хуулж тавьсан жагсаалт"}
           sourceData={
             upload
-              ? { fileName: upload.sheet.fileName, file: upload.file, rows: [...upload.sheet.before, ...upload.sheet.rows], sheetName: upload.sheet.sheetName }
+              ? { fileName: upload.sheet.fileName, file: upload.file, rows: [...upload.sheet.before, ...upload.sheet.rows], sheetName: upload.sheet.sheetName, currency: upload.sheet.currency }
               : { fileName: "nekhemjlekh", file: null, rows: [["Барааны тайлбар"], ...items.map((l) => [l])] }
           }
           warning={state.status === "done" ? state.warning : undefined}

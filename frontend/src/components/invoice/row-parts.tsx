@@ -1,8 +1,10 @@
 import type { AgentStep } from "@/lib/api";
-import { aptaApplies, FLAG_HINT, FLAG_LABEL, unitBy, unitLabel } from "@/lib/border";
-import { declQuantity } from "@/lib/declaration";
+import { FLAG_HINT, FLAG_LABEL, unitBy, unitLabel } from "@/lib/border";
+import { rowOrigin } from "@/lib/cost";
 import { codePath, formatCode, formatNatCode, gaaliUrl, leafText } from "@/lib/hs";
-import { codeFlags, natsFor, type Row } from "@/lib/rows";
+import { percent } from "@/lib/money";
+import { preferences } from "@/lib/origin";
+import { codeFlags, declQuantity, natsFor, type Row } from "@/lib/rows";
 
 const TOOL_LABEL: Record<string, string> = {
   translate: "Орчуулга",
@@ -20,28 +22,30 @@ export function stepOf(raw: AgentStep): { tool?: string; summary: string } {
 /** Border paperwork for the chosen code, and the quantity in the unit the declaration needs. */
 export function Border({ r, i, onQty }: { r: Row; i: number; onQty: (v: string) => void }) {
   const flags = codeFlags(r.result, r.code, r.nat);
-  const apta = aptaApplies(natsFor(r.result, r.code), r.line?.origin);
+  const origin = rowOrigin(r);
+  const deals = origin ? preferences(r.nat ?? natsFor(r.result, r.code)[0]?.code ?? "", origin) : [];
   const q = declQuantity(r);
   const invoiceQty = [r.line?.qty, r.line?.unit].filter(Boolean).join(" ");
   const ask = q.unit && invoiceQty && (q.needsInput || r.declQty !== undefined);
-  if (!flags.length && !apta && !ask) return null;
+  if (!flags.length && !deals.length && !ask) return null;
   return (
     <div className="mt-1.5 flex flex-col gap-1.5">
-      {(flags.length > 0 || apta) && (
+      {(flags.length > 0 || deals.length > 0) && (
         <div className="flex flex-wrap gap-1">
           {flags.map((f) => (
             <span key={f} title={FLAG_HINT[f]} className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-semibold text-ink/75">
               {FLAG_LABEL[f]}
             </span>
           ))}
-          {apta && (
+          {deals.map((d) => (
             <span
-              title="Гарал үүслийн гэрчилгээтэй бол APTA-ийн хөнгөлөлттэй тариф"
-              className="rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand"
+              key={d.kind}
+              title={`Гарал үүслийн гэрчилгээтэй бол гааль ${percent(d.rate)}`}
+              className="tabular rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand"
             >
-              APTA
+              {d.name} {percent(d.rate)}
             </span>
-          )}
+          ))}
         </div>
       )}
       {ask && (

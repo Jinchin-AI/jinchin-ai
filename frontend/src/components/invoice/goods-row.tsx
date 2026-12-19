@@ -1,8 +1,10 @@
 import { FLAG_LABEL } from "@/lib/border";
+import type { RowCost } from "@/lib/cost";
 import { formatCode, formatNatCode } from "@/lib/hs";
 import { borderRival, checkReason, choices, codeFlags, natsFor, needsNat, READY_LABEL, type Row } from "@/lib/rows";
 import { Answering, ClarifyError, ClarifySteps, type ClarifyFailure } from "../clarify-steps";
 import { AlertIcon, ChevronIcon } from "../icons";
+import { CostCell, RowLedger } from "./cost-cell";
 import { Border, CodePicker, NatPicker, stepOf, Why } from "./row-parts";
 import { CodeReveal, StatusChip } from "./status";
 import { replyChip, replyChosen } from "./styles";
@@ -29,6 +31,9 @@ function declCode(row: Row): string {
 export function GoodsRow({
   i,
   r,
+  cost,
+  currency,
+  showCost,
   open,
   onToggle,
   answer,
@@ -41,9 +46,15 @@ export function GoodsRow({
   onCode,
   onSenior,
   onQty,
+  onValue,
+  onOrigin,
 }: {
   i: number;
   r: Row;
+  cost: RowCost;
+  currency: string | null;
+  /** The cost panel is open. */
+  showCost: boolean;
   open: boolean;
   onToggle: () => void;
   answer: string;
@@ -56,6 +67,8 @@ export function GoodsRow({
   onCode: (hs6: string) => void;
   onSenior: (to: boolean) => void;
   onQty: (v: string) => void;
+  onValue: (v: string) => void;
+  onOrigin: (code: string) => void;
 }) {
   const nats = natsFor(r.result, r.code);
   const askNat = r.state === "check" && needsNat(r);
@@ -82,11 +95,11 @@ export function GoodsRow({
         id={`row-${i}`}
         className={`anim-row-in ${r.state === "ready" ? "anim-land-ok" : tint} ${needsWork || open ? "" : "border-b border-ink/10"} align-top`}
       >
-        <td className={`tabular px-4 py-3 text-ink/45 max-sm:row-span-2 max-sm:px-3 ${edge}`}>{i + 1}</td>
+        <td className={`tabular px-4 py-3 text-ink/45 max-lg:row-span-3 max-lg:px-3 ${edge}`}>{i + 1}</td>
         <td className="px-2 py-3">
           <p className="text-[15px] leading-snug font-medium">{r.source}</p>
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink/60">
-            <span className="md:hidden">
+            <span className="lg:hidden">
               <StatusChip state={r.state} />
             </span>
             {r.state === "ready" && r.edited && <span>Гараар сонгосон</span>}
@@ -105,7 +118,7 @@ export function GoodsRow({
             </div>
           )}
         </td>
-        <td className="px-2 py-3 max-sm:col-start-2 max-sm:row-start-2 max-sm:pt-0">
+        <td className="px-2 py-3 max-lg:col-start-2 max-lg:row-start-2 max-lg:pt-0">
           <CodeReveal code={declCode(r)} />
           <p className="mt-0.5 line-clamp-2 text-xs text-ink/60" title={name}>
             {name}
@@ -117,10 +130,13 @@ export function GoodsRow({
           )}
           <Border r={r} i={i} onQty={onQty} />
         </td>
-        <td className="hidden px-2 py-3 md:table-cell">
+        <td className="px-2 py-3 max-lg:col-start-2 max-lg:row-start-3 max-lg:pt-0">
+          <CostCell r={r} i={i} c={cost} currency={currency} editable={showCost} onValue={onValue} onQty={onQty} />
+        </td>
+        <td className="hidden px-2 py-3 lg:table-cell">
           <StatusChip state={r.state} stamp />
         </td>
-        <td className="px-2 py-2.5 text-right max-sm:col-start-3 max-sm:row-start-1">
+        <td className="px-2 py-2.5 text-right max-lg:col-start-3 max-lg:row-start-1">
           <button
             type="button"
             onClick={onToggle}
@@ -137,7 +153,7 @@ export function GoodsRow({
       {needsWork && (
         <tr id={`work-${i}`} className={`${tint} ${open ? "" : "border-b border-ink/10"}`}>
           <td className={edge} />
-          <td colSpan={4} className="anim-expand px-2 pb-3">
+          <td colSpan={5} className="anim-expand px-2 pb-3">
             <p className="flex items-start gap-1.5 text-warn">
               <AlertIcon className="mt-0.5 size-3.5 shrink-0" />
               <span>
@@ -262,8 +278,9 @@ export function GoodsRow({
       {open && (
         <tr className="border-b border-ink/10 bg-ink/[0.02]">
           <td />
-          <td colSpan={4} className="anim-expand px-2 pt-1 pb-4">
+          <td colSpan={5} className="anim-expand px-2 pt-1 pb-4">
             <Why row={r} />
+            {showCost && <RowLedger r={r} c={cost} onOrigin={onOrigin} />}
             {!needsWork && (
               <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
                 <CodePicker r={r} i={i} onCode={onCode} />

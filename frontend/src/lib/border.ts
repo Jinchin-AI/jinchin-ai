@@ -36,22 +36,6 @@ export function flagDiff(a: Flag[], b: Flag[]): Flag[] {
   return ORDER.filter((f) => a.includes(f) !== b.includes(f));
 }
 
-// Asia-Pacific Trade Agreement members (preferential duty with a certificate of origin).
-const APTA_MEMBERS = new Set(["BD", "CN", "IN", "KR", "LA", "LK", "MN"]);
-const COUNTRY_ALIAS: Record<string, string> = {
-  CHINA: "CN", "КНР": "CN", "ХЯТАД": "CN", "中国": "CN",
-  KOREA: "KR", "SOUTH KOREA": "KR", "СОЛОНГОС": "KR", "БНСУ": "KR",
-  INDIA: "IN", "ЭНЭТХЭГ": "IN", BANGLADESH: "BD", LAOS: "LA", "SRI LANKA": "LK",
-};
-
-/** True when the code has APTA preference and the origin (if known) is a member. */
-export function aptaApplies(nats: NatCode[], origin: string | null | undefined): boolean {
-  if (!nats.some((n) => (n.tax_types ?? []).includes("APTA"))) return false;
-  if (!origin) return true;
-  const o = origin.trim().toUpperCase();
-  return APTA_MEMBERS.has(COUNTRY_ALIAS[o] ?? o);
-}
-
 const UNIT_LABEL: Record<string, string> = {
   KG: "кг", KGM: "кг", U: "ширхэг", "2U": "хос", PR: "хос", M2: "м²", M3: "м³", L: "литр", mL: "мл", M: "метр",
   DTM: "центнер", NX: "мянган ширхэг",
