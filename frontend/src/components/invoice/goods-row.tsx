@@ -3,22 +3,13 @@ import { FLAG_LABEL } from "@/lib/border";
 import type { RowCost } from "@/lib/cost";
 import { narrowNats } from "@/lib/details";
 import { formatCode, formatNatCode } from "@/lib/hs";
-import { borderRival, checkReason, choices, codeFlags, natsFor, needsNat, READY_LABEL, type Row } from "@/lib/rows";
+import { borderRival, checkReason, choices, codeFlags, codeName, natsFor, needsNat, READY_LABEL, type Row } from "@/lib/rows";
 import { Answering, ClarifyError, ClarifySteps, type ClarifyFailure } from "../clarify-steps";
 import { AlertIcon, ChevronIcon } from "../icons";
 import { CostCell, RowLedger } from "./cost-cell";
 import { Border, CodePicker, NatPicker, stepOf, Why } from "./row-parts";
 import { CodeReveal, StatusChip } from "./status";
 import { replyChip, replyChosen } from "./styles";
-
-/** Short code name a clerk can read: national leaf, then its heading ("Хөвөн · … цамц"). */
-function codeName(r: Row): string {
-  const cand = r.result.candidates.find((c) => c.hs6 === r.code);
-  const path = (cand?.text_mn || cand?.text || r.result.code_text).split(" > ");
-  const heading = (path[1] ?? "").replace(/\.$/, "");
-  const leaf = natsFor(r.result, r.code).find((n) => n.code === r.nat)?.mn || path[path.length - 1];
-  return heading && leaf.length < 40 ? `${leaf} · ${heading}` : leaf;
-}
 
 /** GIR 1 and 6 apply to nearly every item; only show the rule when it is a less common one. */
 function notableRule(rule: string | null): string | null {

@@ -11,6 +11,7 @@ import { NO_SETTINGS, useFx } from "../cost-fields";
 import { CostPanel } from "./cost-panel";
 import { GoodsRow } from "./goods-row";
 import { PendingRow } from "./pending-row";
+import { Report } from "./report";
 import { BorderSummary, ExportStatus, IncompleteNotice, RunStats, type ExcelMessage, type HistoryState } from "./results-notices";
 import { ResultsToolbar, type Filter, type Progress } from "./results-toolbar";
 import { BusyNotice } from "./status";
@@ -205,6 +206,7 @@ export function Results({
         onNext={nextCheck}
         onCopy={copyCodes}
         onExport={exportExcel}
+        onReport={() => window.print()}
         onStop={onStop}
         onNew={onNew}
       />
@@ -296,6 +298,8 @@ export function Results({
           </tbody>
         </table>
       </div>
+
+      {batch.complete && <Report source={source} rows={rows} costs={costs} settings={settings} fx={fx} />}
     </section>
   );
 }

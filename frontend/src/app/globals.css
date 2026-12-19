@@ -184,3 +184,32 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Printing an invoice: its report alone, black on white in both themes. */
+.print-report {
+  --ink: #000;
+  color: var(--ink);
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 16mm 14mm;
+    @bottom-right {
+      content: counter(page) " / " counter(pages);
+      font: 9pt sans-serif;
+    }
+  }
+  body:has(.print-report) {
+    background: #fff;
+  }
+  body:has(.print-report) :not(:has(.print-report), .print-report, .print-report *) {
+    display: none !important;
+  }
+  body:has(.print-report) :has(.print-report) {
+    display: block;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    background: none;
+  }
+}

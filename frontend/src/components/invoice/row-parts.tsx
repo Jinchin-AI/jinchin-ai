@@ -20,6 +20,12 @@ export function stepOf(raw: AgentStep): { tool?: string; summary: string } {
   return typeof raw === "string" ? { summary: raw } : raw;
 }
 
+/** "Хайлт: 5,613 кодоос ойролцоо 18 код шүүсэн" */
+export function stepText(raw: AgentStep): string {
+  const s = stepOf(raw);
+  return s.tool ? `${TOOL_LABEL[s.tool] ?? s.tool}: ${s.summary}` : s.summary;
+}
+
 /** Border paperwork for the chosen code, and the quantity in the unit the declaration needs. */
 export function Border({ r, i, onQty }: { r: Row; i: number; onQty: (v: string) => void }) {
   const flags = codeFlags(r.result, r.code, r.nat);
@@ -140,15 +146,11 @@ export function Why({ row }: { row: Row }) {
       </p>
       {r.steps && r.steps.length > 0 && (
         <ol className="flex flex-wrap gap-x-3 gap-y-1 border-t border-ink/10 pt-2 text-xs text-ink/65">
-          {r.steps.map((raw, k) => {
-            const s = stepOf(raw);
-            return (
-              <li key={k}>
-                {k + 1}. {s.tool ? `${TOOL_LABEL[s.tool] ?? s.tool}: ` : ""}
-                {s.summary}
-              </li>
-            );
-          })}
+          {r.steps.map((s, k) => (
+            <li key={k}>
+              {k + 1}. {stepText(s)}
+            </li>
+          ))}
         </ol>
       )}
     </div>

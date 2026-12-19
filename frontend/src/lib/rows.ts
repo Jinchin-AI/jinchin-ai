@@ -75,6 +75,15 @@ export function natFromLine(result: ClassifyResult, hs6: string): { code: string
   return narrowNats(result.description, nats).fits.some((n) => n.code === code) ? { code, by: basis } : null;
 }
 
+/** A short official name: the 8-digit code's, with its heading when that is as brief as "Бусад". */
+export function codeName(row: Row): string {
+  const cand = row.result.candidates.find((c) => c.hs6 === row.code);
+  const path = (cand?.text_mn || cand?.text || row.result.code_text).split(" > ");
+  const heading = (path[1] ?? "").replace(/\.$/, "");
+  const leaf = natsFor(row.result, row.code).find((n) => n.code === row.nat)?.mn || path[path.length - 1];
+  return heading && leaf.length < 40 ? `${leaf} · ${heading}` : leaf;
+}
+
 export function searchTop(result: ClassifyResult): string | undefined {
   return result.search_top ?? result.candidates[0]?.hs6;
 }

@@ -26,6 +26,7 @@ export function ResultsToolbar({
   onNext,
   onCopy,
   onExport,
+  onReport,
   onStop,
   onNew,
 }: {
@@ -48,6 +49,7 @@ export function ResultsToolbar({
   onNext: () => void;
   onCopy: () => void;
   onExport: () => void;
+  onReport: () => void;
   onStop: () => void;
   onNew: () => void;
 }) {
@@ -125,6 +127,16 @@ export function ResultsToolbar({
             <button type="button" onClick={onCopy} disabled={!batch.complete} aria-describedby={batch.complete ? undefined : "batch-left"} className={outline} title={noNat > 0 ? `8 оронтой кодуудыг хуулах. ${noNat} мөрөнд код сонгоогүй тул хоосон үлдэнэ.` : "8 оронтой кодуудыг хуулах"}>
               <CopyIcon className="size-3.5" />
               {copied ? (noNat > 0 ? `Хуулсан · ${noNat} дутуу` : "Хуулсан") : "Кодууд"}
+            </button>
+            <button
+              type="button"
+              onClick={onReport}
+              disabled={!batch.complete}
+              aria-describedby={batch.complete ? undefined : "batch-left"}
+              title="Код, үндэслэл, татварын тайланг хэвлэх эсвэл PDF болгож хадгалах"
+              className={outline}
+            >
+              Тайлан
             </button>
             <button
               type="button"

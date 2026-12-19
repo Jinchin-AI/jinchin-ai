@@ -27,6 +27,13 @@ function rateNote(t: Tax, qty: number | null, measure: string | null | undefined
   return qty == null ? `${each}/${unit}` : `${each} × ${qty.toLocaleString("en-US")} ${unit}`;
 }
 
+/** What a certificate of origin saves, or would save. */
+export function dealText(deal: NonNullable<Cost["deal"]>): string {
+  return deal.applied
+    ? `${deal.name} гарал үүслийн гэрчилгээгээр гааль ${percent(deal.rate)}. ${mnt(deal.saves)} хэмнэв.`
+    : `${deal.name} гарал үүслийн гэрчилгээтэй бол гааль ${percent(deal.rate)}, ${mnt(deal.saves)} хэмнэнэ.`;
+}
+
 /** The taxes of one product, from its customs value to the total. */
 export function CostLedger({ cost, qty, measure }: { cost: Cost; qty: number | null; measure: string | null | undefined }) {
   return (
@@ -41,13 +48,7 @@ export function CostLedger({ cost, qty, measure }: { cost: Cost; qty: number | n
           <LedgerLine name="Импортын нийт өртөг" amount={cost.landed} strong />
         </div>
       </dl>
-      {cost.deal && (
-        <p className="text-[13px] text-brand">
-          {cost.deal.applied
-            ? `${cost.deal.name} гарал үүслийн гэрчилгээгээр гааль ${percent(cost.deal.rate)}. ${mnt(cost.deal.saves)} хэмнэв.`
-            : `${cost.deal.name} гарал үүслийн гэрчилгээтэй бол гааль ${percent(cost.deal.rate)}, ${mnt(cost.deal.saves)} хэмнэнэ.`}
-        </p>
-      )}
+      {cost.deal && <p className="text-[13px] text-brand">{dealText(cost.deal)}</p>}
       {cost.notes.map((n) => (
         <p key={n} className="text-[13px] text-warn">
           {n}

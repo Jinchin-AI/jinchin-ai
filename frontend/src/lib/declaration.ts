@@ -8,7 +8,7 @@ import { addCostSheet, type CostSheetInput } from "./cost-sheet";
 import { codePath, formatCode, gaaliUrl } from "./hs";
 import { percent } from "./money";
 import { countryName, preferences } from "./origin";
-import { checkReason, codeFlags, declQuantity, natsFor, READY_LABEL, STATE_LABEL, type Row } from "./rows";
+import { checkReason, codeFlags, codeName, declQuantity, natsFor, READY_LABEL, STATE_LABEL, type Row } from "./rows";
 
 export type Source = {
   fileName: string;
@@ -26,20 +26,12 @@ function qtyCell(qty: string): number | string {
   return /^\d+(\.\d+)?$/.test(plain) ? Number(plain) : qty;
 }
 
-/** The 8-digit name with its heading, since leaves alone are often just "Бусад". */
-function natName(row: Row): string {
-  const cand = row.result.candidates.find((c) => c.hs6 === row.code);
-  const path = (cand?.text_mn || cand?.text || row.result.code_text).split(" > ");
-  const heading = (path[1] ?? "").replace(/\.$/, "");
-  const leaf = natsFor(row.result, row.code).find((n) => n.code === row.nat)?.mn || path[path.length - 1];
-  return heading && leaf.length < 40 ? `${leaf} · ${heading}` : leaf;
-}
-
-function decidedBy(row: Row): string {
+/** Who settled the code: for the "Үндэслэл" sheet and the printed report. */
+export function decidedBy(row: Row): string {
   if (row.edited) return "Зуучлагч гараар сонгосон";
   if (row.clarified?.length) return `AI, тодруулгын дараа (${answersOf(row.clarified).map((a) => `«${a}»`).join(", ")})`;
   if (row.readyBy && READY_LABEL[row.readyBy]) return READY_LABEL[row.readyBy] as string;
-  if (row.state === "ready") return row.result.decided_by === "agent" ? "AI" : "Хайлт";
+  if (row.state === "ready") return `${row.result.decided_by === "agent" ? "AI" : "Хайлт"}${row.auto ? "" : ", зуучлагч баталгаажуулсан"}`;
   return "Шийдээгүй";
 }
 
@@ -143,7 +135,7 @@ export async function buildWorkbook(
       rowNo[i] ?? "",
       r.source,
       r.nat ?? `${r.code} (8 орон дутуу)`,
-      natName(r),
+      codeName(r),
       q.unit ? `${unitLabel(q.unit)} (${q.unit})` : "",
       qtyCell(q.qty),
       invoiceQty,

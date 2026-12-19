@@ -91,7 +91,7 @@ Backend-ийг өөрийн компьютер дээр ажиллуулах: [R
 | `backend/query.py`, `facts.py` | Хайлтын өмнөх цэвэрлэгээ; заавал асуух баримт. Тест: `python -m unittest discover backend/tests` |
 | `frontend/src/components/invoice.tsx` | Нэхэмжлэх хуудас: төлөв, ангилал ажиллуулах |
 | `frontend/src/components/invoice/` | Нэхэмжлэх хуудасны хэсгүүд: файл оруулах, үр дүнгийн хүснэгт, барааны мөр |
-| `frontend/src/lib/spreadsheet.ts` | Excel, CSV унших, багана таних |
+| `frontend/src/lib/spreadsheet.ts` | Excel, CSV, PDF, зураг унших, багана таних |
 | `frontend/src/lib/api.ts` | Backend руу 10 мөрөөр хүсэлт илгээх |
 | `frontend/src/lib/rows.ts` | «Бэлэн» / «Шалгах» дүрэм |
 | `frontend/scripts/eval.mjs`, `src/lib/eval-results.json` | Нарийвчлалыг вэбийн дүрмээр хэмжиж, хуудсанд харуулах үр дүн. Серверийн `prompt_version` хэмжсэн хувилбараас өөр бол хуудсанд харагдахгүй |
@@ -100,4 +100,5 @@ Backend-ийг өөрийн компьютер дээр ажиллуулах: [R
 | `frontend/src/lib/tariff.ts`, `origin.ts` | Гааль, НӨАТ, онцгой, түлшний татварын хувь хэмжээ, гарал үүслийн хөнгөлөлт. Өгөгдлийг шинэчлэх: `python -m training.tariff` |
 | `frontend/src/lib/cost.ts`, `cost-sheet.ts` | Татвар, импортын өртгийн тооцоо, Excel-ийн «Татварын тооцоо» хуудас |
 | `frontend/src/lib/declaration.ts` | Мэдүүлэгт бэлэн Excel: эх хуудас + «Мэдүүлэг» + «Татварын тооцоо» + «Үндэслэл» |
+| `frontend/src/components/invoice/report.tsx` | Хэвлэх, PDF болгох тайлан: код, үндэслэл, татвар, тодруулах асуулт |
 | `frontend/src/lib/memory.ts`, `decisions.ts` | Өмнөх шийдвэр, Supabase |

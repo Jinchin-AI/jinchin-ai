@@ -8,7 +8,7 @@ registerHooks({
   resolve: (spec, ctx, next) => next(ctx.parentURL?.includes("/src/") && !ctx.parentURL.includes("/node_modules/") && /^\.\.?\//.test(spec) && !/\.\w+$/.test(spec) ? `${spec}.ts` : spec, ctx),
 });
 const { buildWorkbook } = await import("../src/lib/declaration.ts");
-const { newRow } = await import("../src/lib/rows.ts");
+const { confirmRow, newRow, pickCode } = await import("../src/lib/rows.ts");
 
 const nat = (code, measure) => ({
   code, mn: code, en: code, tax_types: [], pref_countries: [], measure, gaali_id: null, lab_required: false, gs_required: false, gs_license: false,
@@ -97,6 +97,16 @@ test("codes are text and what is missing is written next to the product", async 
   assert.match(ws.getCell("P11").value, /8 оронтой код/);
   assert.match(ws.getCell("P12").value, /үнэ дутуу/);
   assert.match(ws.getCell("P8").value, /Япон .*гэрчилгээтэй бол гааль 0%/);
+});
+
+test("the reasons sheet says who settled each code", async () => {
+  const sure = row("Smartphone", ["85171300"], "U", {});
+  const unsure = { ...sure, state: "check", auto: false };
+  const ws = (await open(null, [sure, confirmRow(unsure), pickCode(unsure, "851713"), unsure])).getWorksheet("Үндэслэл");
+  assert.deepEqual(
+    [2, 3, 4, 5].map((n) => ws.getCell(`D${n}`).value),
+    ["AI", "AI, зуучлагч баталгаажуулсан", "Зуучлагч гараар сонгосон", "Шийдээгүй"],
+  );
 });
 
 test("no prices: no tax sheet", async () => {
