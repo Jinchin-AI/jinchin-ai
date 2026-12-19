@@ -18,10 +18,12 @@ try:
     from .agent import PROMPT_VERSION, TARIFF_EDITION, GIRAgent
     from .extract import MAX_TEXT, extract_rows
     from .jinchin_search import Searcher
+    from .query import clean_query
 except ImportError:
     from agent import PROMPT_VERSION, TARIFF_EDITION, GIRAgent
     from extract import MAX_TEXT, extract_rows
     from jinchin_search import Searcher
+    from query import clean_query
 
 ROOT = Path(__file__).resolve().parents[1]
 try:
@@ -182,6 +184,11 @@ def _clean(items):
     return texts
 
 
+def _search(texts, k):
+    """The closest codes for each line, searched without its packing and quantities."""
+    return state["searcher"].search_batch([clean_query(t) for t in texts], k=k)
+
+
 def choose(description, candidates):
     top = candidates[0]
     out = {
@@ -221,7 +228,7 @@ def chapter_notes(chapter: str):
 def search(req: Items):
     texts = _clean(req.items)
     t = time.perf_counter()
-    res = state["searcher"].search_batch(texts, k=req.k)
+    res = _search(texts, req.k)
     return {"ms": round((time.perf_counter() - t) * 1000),
             "results": [{"description": d, "candidates": c} for d, c in zip(texts, res)]}
 
@@ -241,7 +248,7 @@ def codes(req: Codes):
 def classify(req: Items):
     texts = _clean(req.items)
     t = time.perf_counter()
-    res = state["searcher"].search_batch(texts, k=req.k)
+    res = _search(texts, req.k)
     agent = state.get("agent")
     if agent and agent.enabled:
         decided = agent.classify_batch(texts, res, k=req.k)

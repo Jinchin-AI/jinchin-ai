@@ -8,6 +8,7 @@ import { codeFlags, declQuantity, natsFor, type Row } from "@/lib/rows";
 
 const TOOL_LABEL: Record<string, string> = {
   translate: "Орчуулга",
+  wording: "Тарифын нэр",
   search_btkus: "Хайлт",
   gaali_notes: "gaali.mn тайлбар",
   lookup_heading: "Зүйл шүүлт",

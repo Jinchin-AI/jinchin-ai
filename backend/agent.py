@@ -9,7 +9,13 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+try:
+    from .query import clean_query
+except ImportError:
+    from query import clean_query
+
 CYRILLIC_RE = re.compile(r"[\u0400-\u04FF]")
+FOREIGN_RE = re.compile(r"[\u0400-\u04FF\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]")  # Cyrillic, Chinese, Japanese, Korean
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 RETRY_CODES = {429, 500, 502, 503, 504}
 NOTE_CHARS = 900  # per chapter; the same excerpt is returned as `notes_used` for the broker to check
@@ -33,9 +39,11 @@ HARD RULES:
    - `lookup_headings`: list of 1-2 official 4-digit HS headings (e.g. ["0814"] or ["3924", "8516"]) to fetch ALL verified 6-digit subheadings and their official gaali.mn Chapter Notes.
    - `retry_query`: optional concise 3-8 word English customs query to search the vector index again.
    You may set `lookup_headings`, `retry_query`, or both. If a candidate already fits accurately, leave `lookup_headings` as [] and `retry_query` as "".
-5. GROUNDING: Use ONLY facts stated in PRODUCT and text shown in this message. Never add material,
-   construction, use or other product facts that the description does not state; if the choice rests on
-   an assumption, say so in `reason` ("... гэж үзвэл") and ask a `clarifying_question`. Cite a Chapter Note
+5. GROUNDING: Product facts come ONLY from the `Original` line of PRODUCT. `Translation` was written by a
+   machine; take no fact from it that `Original` does not state. A brand or model name tells you
+   what the product is (iPhone = smartphone), but not its material, battery chemistry or composition. Never add
+   material, construction, use or other product facts that `Original` does not state; if the choice rests on an
+   assumption, say so in `reason` ("... гэж үзвэл") and ask a `clarifying_question`. Cite a Chapter Note
    only if its text appears in the OFFICIAL MONGOLIAN CHAPTER NOTES section below; otherwise cite the heading text.
 6. Write `reason` in natural, concise Mongolian (2 sentences max) using official Mongolian БТКУС terminology:
    - Use "бүлэг" (chapter), "зүйл" (4-digit heading, e.g. 85.17 зүйл), "дэд зүйл" (6-digit subheading, e.g. 8517.13 дэд зүйл).
@@ -55,18 +63,31 @@ Return ONLY valid JSON matching this exact schema:
   "retry_query": "optional English customs query if none of the candidates fit, else empty string"
 }"""
 
+WORDING_PROMPT = """Describe this invoice line the way the Harmonized System (HS) tariff itself names such goods, in English, at most 20 words.
+First the tariff's own term for the goods, then a semicolon and the everyday name. Examples:
+instant coffee -> Extracts, essences and concentrates of coffee; instant coffee
+petrol RON 95 -> Petroleum oils, light oils and preparations; motor gasoline
+iPhone 15 Pro 256GB -> Telephone sets, smartphones for cellular networks; smartphone
+baby diapers -> Sanitary towels, napkins and napkin liners for babies; diapers
+Replace brand and model names with the kind of product they are. Keep stated material, composition, knitted/woven, \
+state (fresh, dried, frozen), power, capacity and age. Leave out packing, quantities and marketing words. \
+Do not add facts that are not stated. Reply with the description only.
+
+Invoice line: """
+
 # Saved with every decision so an approval can be traced to the exact prompt and tariff data.
-PROMPT_VERSION = "gir-" + hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest()[:8]
+PROMPT_VERSION = "gir-" + hashlib.sha256((SYSTEM_PROMPT + WORDING_PROMPT).encode("utf-8")).hexdigest()[:8]
 TARIFF_EDITION = os.getenv("JINCHIN_TARIFF_EDITION", "HS 2022 / БТКУС (gaali.mn)")
 
 
-def score_confidence(llm_conf, chosen, initial_candidates, verified, clarify, self_check=None):
+def score_confidence(llm_conf, chosen, initial_candidates, verified, clarify, self_check=None, top=None):
     """Confidence from observable signals, capped by the LLM's own estimate.
 
     The LLM alone says 0.95-0.98 for almost everything, so each signal that something is
     off lowers the ceiling. The caps are hand-set, not calibrated on a labelled set yet.
+    `top`: the search's own first code, when it is not the first of `initial_candidates`.
     """
-    top = initial_candidates[0]["hs6"] if initial_candidates else None
+    top = top or (initial_candidates[0]["hs6"] if initial_candidates else None)
     rank = next((c["rank"] for c in initial_candidates if c["hs6"] == chosen), None)
     sims = [c.get("similarity", 0.0) for c in initial_candidates[:2]]
     signals = {
@@ -153,12 +174,10 @@ class GIRAgent:
     def enabled(self):
         return bool(self.api_key)
 
-    def _translate_en(self, text):
-        prompt = (
-            "Translate this product description into precise English customs/HS tariff terms "
-            "(1 short phrase, no extra facts, no commentary):\n" + text
-        )
-        return _gemini_json(self.api_key, self.model, prompt, json_mode=False, timeout=15)
+    def _wording(self, text):
+        """The line in the tariff's own words, in English whatever its language. They are closer to the codes' texts."""
+        out = _gemini_json(self.api_key, self.model, WORDING_PROMPT + text, json_mode=False, timeout=15)
+        return re.sub(r"\s+", " ", out).strip(" .\"'«»")[:300]
 
     def _merge_candidates(self, base_cands, extra_cands, k):
         # Fuse by rank (RRF) so cross-lingual cosine scale differences cannot evict native-script hits.
@@ -208,7 +227,7 @@ class GIRAgent:
                 merged.append(c)
         return [dict(c, rank=i) for i, c in enumerate(merged, start=1)]
 
-    def _build_prompt(self, description, query_en, candidates, allow_retry, priority_chapters=None):
+    def _build_prompt(self, description, translation, candidates, allow_retry, priority_chapters=None):
         ch_order = list(priority_chapters or []) + [c["hs6"][:2] for c in candidates[:6]]
         top_chapters = list(dict.fromkeys(ch for ch in ch_order if ch))[:3]
         notes_blocks = []
@@ -234,7 +253,7 @@ class GIRAgent:
 
         sections = [
             f"## PRODUCT\nOriginal: {description}"
-            + (f"\nCustoms English: {query_en}" if query_en and query_en.lower() != description.lower() else ""),
+            + (f"\nTranslation: {translation}" if translation else ""),
             "## CANDIDATES (choose ONLY from these 6-digit codes)\n" + "\n".join(cand_lines),
         ]
         if siblings:
@@ -246,8 +265,11 @@ class GIRAgent:
 
     def _decide(self, prompt, temperature=0.0):
         timeout = 60 if self.thinking else 25
-        return _gemini_json(self.api_key, self.model, prompt, system_text=SYSTEM_PROMPT,
-                            timeout=timeout, thinking=self.thinking, temperature=temperature)
+        res = _gemini_json(self.api_key, self.model, prompt, system_text=SYSTEM_PROMPT,
+                           timeout=timeout, thinking=self.thinking, temperature=temperature)
+        if not isinstance(res, dict):  # a list here used to fail the whole request, not only this line
+            raise ValueError("LLM reply is not an object")
+        return res
 
     def _self_check(self, prompt, code):
         try:
@@ -287,16 +309,17 @@ class GIRAgent:
 
         steps = []
         candidates = list(initial_candidates)
-        query_en = None
 
         try:
-            # 1. Translate Cyrillic input to customs English for stronger cross-lingual recall
-            if CYRILLIC_RE.search(description):
-                query_en = self._translate_en(description)
-                if query_en:
-                    steps.append({"tool": "translate", "summary": f"«{query_en}»"})
-                    en_cands = self.searcher.search(query_en, k=k)
-                    candidates = self._merge_candidates(candidates, en_cands, k=k)
+            # 1. Search again in the tariff's own words, and fuse the two lists
+            cyrillic = bool(CYRILLIC_RE.search(description))
+            wording = self._wording(description)
+            if wording.lower() not in ("", description.lower(), clean_query(description).lower()):
+                steps.append({"tool": "translate" if FOREIGN_RE.search(description) else "wording", "summary": f"«{wording}»"})
+                candidates = self._merge_candidates(candidates, self.searcher.search(wording, k=k), k=k + 5)
+            # The LLM wrote the wording, so agreeing with it proves little: on 60 marketplace titles that
+            # rule made 8 wrong codes ready instead of 3. A translation did not have this problem.
+            top = candidates[0]["hs6"] if cyrillic else initial_candidates[0]["hs6"]
 
             steps.append({
                 "tool": "search_btkus",
@@ -305,11 +328,14 @@ class GIRAgent:
 
             # 2. First GIR decision pass (with gaali.mn chapter notes)
             first_pool = list(candidates)  # what search gave the LLM, before any lookup or re-search
-            prompt, chs = self._build_prompt(description, query_en, candidates, allow_retry=True)
-            if chs:
+            # The LLM reads an English line itself; only a translation is worth showing to it.
+            shown = wording if FOREIGN_RE.search(description) else None
+            prompt, chs = self._build_prompt(description, shown, candidates, allow_retry=True)
+            noted = [ch for ch in chs if self.notes.get(ch)]
+            if noted:
                 steps.append({
                     "tool": "gaali_notes",
-                    "summary": f"{', '.join(chs)}-р бүлгийн тайлбар шалгасан",
+                    "summary": f"{', '.join(noted)}-р бүлгийн тайлбар шалгасан",
                 })
             res = self._decide(prompt)
 
@@ -333,7 +359,7 @@ class GIRAgent:
                 candidates = self._combine_retry_pool(candidates, heading_cands, retry_cands)
                 priority_chs = [h[:2] for h in valid_headings] + [c["hs6"][:2] for c in retry_cands[:3]]
                 prompt2, chs = self._build_prompt(
-                    description, retry_q or query_en, candidates, allow_retry=False, priority_chapters=priority_chs
+                    description, shown, candidates, allow_retry=False, priority_chapters=priority_chs
                 )
                 res = self._decide(prompt2)
                 prompt = prompt2
@@ -361,7 +387,7 @@ class GIRAgent:
                 quick = []
 
             check = self._self_check(prompt, chosen["hs6"]) if self.self_check else None
-            conf, signals = score_confidence(llm_conf, chosen["hs6"], first_pool, verified, clarify, check)
+            conf, signals = score_confidence(llm_conf, chosen["hs6"], first_pool, verified, clarify, check, top)
 
             fmt_code = f"{chosen['hs6'][:4]}.{chosen['hs6'][4:]}" if len(chosen["hs6"]) == 6 else chosen["hs6"]
             steps.append({

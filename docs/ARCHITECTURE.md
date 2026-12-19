@@ -25,6 +25,8 @@
 
 <p align="center"><img src="diagrams/agent.png" alt="Агентын алхмууд" width="420"></p>
 
+- Хайлтаас өмнө савлагаа, тоо хэмжээ, цэвэр жинг хасна ([`backend/query.py`](../backend/query.py)): «Fuji apple 10kg/ctn» → «Fuji apple». Агент эх мөрийг бүтнээр нь хардаг.
+- Мөр бүрийг Gemini тарифын өөрийнх нь англи нэрээр бичиж (`wording`, гадаад хэлний мөрт `translate`), дахин хайгаад хоёр жагсаалтыг нэгтгэнэ: «instant coffee» → «Extracts, essences and concentrates of coffee». Туршсан 100 англи мөрт зөв код эхэнд гарах нь 27%-иас 41%, эхний 15–20 дотор байх нь 80%-иас 86% болсон.
 - Агент зөвхөн албан ёсны 5,613 кодын жагсаалтаас баталгаажсан кодыг сонгоно, тиймээс байхгүй код зохиохгүй.
 - Эхний 15 хайлтын үр дүн таарахгүй бол агент албан ёсны жагсаалтаас 4 оронтой зүйлийн бүх дэд кодыг `gaali.mn`-ийн бүлгийн тайлбартай нь татаж шүүх (`lookup_heading`) эсвэл түлхүүр үг өөрчилж дахин хайна (`re_search`).
 - Gemini алдаа өгвөл эсвэл түлхүүр байхгүй бол хайлтын 1-р кодыг буцаана (`decided_by: "retrieval"`), мөр «Шалгах» болно.
@@ -83,6 +85,7 @@ Backend-ийг өөрийн компьютер дээр ажиллуулах: [R
 | `backend/app.py` | FastAPI endpoint-ууд, загвар ачаалах |
 | `backend/jinchin_search.py` | Англи ба монгол вектороор хайх, 8 оронтой кодыг хавсаргах |
 | `backend/agent.py` | GIR агент, Gemini дуудлага |
+| `backend/query.py` | Хайлтын өмнөх цэвэрлэгээ. Тест: `python -m unittest discover backend/tests` |
 | `frontend/src/components/invoice.tsx` | Нэхэмжлэх хуудас: төлөв, ангилал ажиллуулах |
 | `frontend/src/components/invoice/` | Нэхэмжлэх хуудасны хэсгүүд: файл оруулах, үр дүнгийн хүснэгт, барааны мөр |
 | `frontend/src/lib/spreadsheet.ts` | Excel, CSV унших, багана таних |

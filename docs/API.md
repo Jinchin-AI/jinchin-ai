@@ -69,7 +69,7 @@
         {"tool": "gir_decide", "summary": "6105.10 · GIR 1, GIR 6"}
       ],
       "model": "gemini-3.8-flash",
-      "prompt_version": "gir-210a4d61",
+      "prompt_version": "gir-9664f1b8",
       "tariff_edition": "HS 2022 / БТКУС (gaali.mn)",
       "nat_codes": [
         {
@@ -108,7 +108,7 @@
 | `needs_review` | `true` бол зуучлагч заавал шалгана (итгэл < 0.70, асуулттай эсвэл агентгүй). |
 | `decided_by` | `agent` эсвэл `retrieval` ([зөвхөн хайлтын горим](#зөвхөн-хайлтын-горим-ml-only-fallback)). |
 | `search_top` | Хайлтын анхны 1-р код, агент шийдэхээс өмнөх. |
-| `steps` | Агентын алхмууд: `translate`, `search_btkus`, `gaali_notes`, `lookup_heading`, `re_search`, `gir_decide`. |
+| `steps` | Агентын алхмууд: `translate` (гадаад хэлний мөр) эсвэл `wording` (англи мөрийг тарифын нэрээр бичих), `search_btkus`, `gaali_notes`, `lookup_heading`, `re_search`, `gir_decide`. |
 | `clarifying_question`, `quick_replies` | Мэдээлэл дутуу үед л байна: монгол асуулт ба 4 хүртэл хариултын сонголт. `quick_replies` байхгүй байж болно. Хариултыг тайлбарт нэмж дахин илгээнэ, сервер өмнөх хүсэлтийг санахгүй. |
 | `model` | Тохируулсан LLM-ийн нэр. Түлхүүргүй бол `null`. |
 | `prompt_version` | Агентын зааврын (system prompt) хувилбар: `gir-` ба текстийн SHA-256-ийн эхний 8 тэмдэгт. Заавар өөрчлөгдөхөд өөрөө өөрчлөгдөнө. |
@@ -164,7 +164,7 @@ Gemini ажиллахгүй үед манай E5 загварын хайлт д�
   "needs_review": true,
   "decided_by": "retrieval",
   "model": null,
-  "prompt_version": "gir-210a4d61",
+  "prompt_version": "gir-9664f1b8",
   "tariff_edition": "HS 2022 / БТКУС (gaali.mn)",
   "nat_codes": ["..."],
   "candidates": ["..."]
@@ -306,7 +306,7 @@ Content-Type: application/json
 }
 ```
 
-`/classify` дээр LLM-ийн хязгаар, интернэтийн алдаа хүсэлтийг унагахгүй, [зөвхөн хайлтын горим](#зөвхөн-хайлтын-горим-ml-only-fallback) руу шилжинэ. Мэдэгдэж буй үл хамаарах зүйл: LLM JSON объектын оронд жагсаалт буцаавал бүх хүсэлт `500` болно.
+`/classify` дээр LLM-ийн хязгаар, интернэтийн алдаа хүсэлтийг унагахгүй, [зөвхөн хайлтын горим](#зөвхөн-хайлтын-горим-ml-only-fallback) руу шилжинэ. LLM JSON объектын оронд өөр зүйл буцаавал ч зөвхөн тэр мөр шилжинэ.
 
 ## Жишээ
 

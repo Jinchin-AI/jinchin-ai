@@ -23,6 +23,7 @@ const pill =
 
 const TOOL_LABEL: Record<string, string> = {
   translate: "Орчуулга",
+  wording: "Тарифын нэр",
   search_btkus: "БТКУС хайлт",
   gaali_notes: "gaali.mn тайлбар",
   lookup_heading: "Зүйл шүүлт",
