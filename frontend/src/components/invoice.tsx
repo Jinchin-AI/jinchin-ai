@@ -669,7 +669,7 @@ function Results({
 
   return (
     <section aria-label="Үр дүн" className="flex flex-col gap-3 rounded-3xl bg-ink/[0.03] p-3 md:p-4">
-      <div className="sticky top-2 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-paper/95 px-4 py-3 shadow-sm backdrop-blur">
+      <div className="sticky top-2 z-10 flex flex-wrap max-sm:static items-center gap-x-3 gap-y-2 rounded-2xl bg-paper/95 px-4 py-3 shadow-sm backdrop-blur">
         <div className="mr-1 min-w-0">
           <p className="truncate text-sm font-semibold">{source}</p>
           <p className="text-xs text-ink/60">
@@ -801,8 +801,9 @@ function Results({
       )}
 
       <div className="overflow-hidden rounded-2xl bg-paper">
-        <table className="w-full border-collapse text-left text-sm">
-          <thead className="border-b border-ink/10 text-xs text-ink/60">
+        {/* Phones: each row becomes a small grid (number · description over code · toggle) so nothing is cut off. */}
+        <table className="w-full border-collapse text-left text-sm max-sm:block max-sm:[&_td[colspan='4']]:col-span-2 max-sm:[&_td[colspan='5']]:col-span-full max-sm:[&_tr]:grid max-sm:[&_tr]:grid-cols-[44px_minmax(0,1fr)_44px]">
+          <thead className="max-sm:sr-only border-b border-ink/10 text-xs text-ink/60">
             <tr>
               <th scope="col" className="w-12 px-4 py-2.5 font-medium">
                 #
@@ -821,7 +822,7 @@ function Results({
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="max-sm:block">
             {shown.map(({ row: r, index: i }) => (
               <GoodsRow
                 key={`${i}:${r.state}:${r.code}:${r.nat}`}
@@ -848,14 +849,14 @@ function Results({
                 const active = k < CHUNK;
                 return (
                   <tr key={`p${rows.length + k}`} className="border-b border-ink/10 align-top last:border-b-0">
-                    <td className="tabular px-4 py-3 text-ink/45">{rows.length + k + 1}</td>
+                    <td className="tabular px-4 py-3 text-ink/45 max-sm:row-span-2 max-sm:px-3">{rows.length + k + 1}</td>
                     <td className="px-2 py-3">
                       <p className={`text-[15px] leading-snug ${active ? "font-medium text-ink/85" : "text-ink/45"}`}>{desc}</p>
                       <div className="mt-1.5">
                         {active ? <AgentStages text={desc} /> : <span className="text-xs text-ink/40">Дараалалд</span>}
                       </div>
                     </td>
-                    <td className="px-2 py-3">
+                    <td className="px-2 py-3 max-sm:col-start-2 max-sm:row-start-2 max-sm:pt-0">
                       {active && <span className="inline-block h-5 w-28 animate-pulse rounded-full bg-ink/10" aria-hidden />}
                     </td>
                     <td className="hidden px-2 py-3 md:table-cell">{active && <StatusChip state="pending" />}</td>
@@ -929,7 +930,7 @@ function GoodsRow({
         id={`row-${i}`}
         className={`anim-row-in ${r.state === "ready" ? "anim-land-ok" : tint} ${needsWork || open ? "" : "border-b border-ink/10"} align-top`}
       >
-        <td className={`tabular px-4 py-3 text-ink/45 ${edge}`}>{i + 1}</td>
+        <td className={`tabular px-4 py-3 text-ink/45 max-sm:row-span-2 max-sm:px-3 ${edge}`}>{i + 1}</td>
         <td className="px-2 py-3">
           <p className="text-[15px] leading-snug font-medium">{r.result.description}</p>
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink/60">
@@ -953,7 +954,7 @@ function GoodsRow({
             {!r.edited && retried && <span className="rounded-full bg-ink/[0.05] px-2 py-0.5">Дахин хайж зассан</span>}
           </div>
         </td>
-        <td className="px-2 py-3">
+        <td className="px-2 py-3 max-sm:col-start-2 max-sm:row-start-2 max-sm:pt-0">
           <CodeReveal code={declCode(r)} />
           <p className="mt-0.5 line-clamp-2 text-xs text-ink/60" title={name}>
             {name}
@@ -968,7 +969,7 @@ function GoodsRow({
         <td className="hidden px-2 py-3 md:table-cell">
           <StatusChip state={r.state} stamp />
         </td>
-        <td className="px-2 py-2.5 text-right">
+        <td className="px-2 py-2.5 text-right max-sm:col-start-3 max-sm:row-start-1">
           <button
             type="button"
             onClick={onToggle}
@@ -1167,13 +1168,13 @@ function Border({ r, i, onQty }: { r: Row; i: number; onQty: (v: string) => void
 
 function CodePicker({ r, i, onCode }: { r: Row; i: number; onCode: (hs6: string) => void }) {
   return (
-    <label className="inline-flex items-center gap-1.5 text-ink/70">
+    <label className="inline-flex max-w-full flex-wrap items-center gap-1.5 text-ink/70">
       <span>Өөр код:</span>
       <select
         aria-label={`${i + 1}-р барааны код солих`}
         value={r.code}
         onChange={(e) => onCode(e.target.value)}
-        className="tabular max-w-[280px] truncate rounded-lg border border-ink/20 bg-paper px-2 py-1 text-sm focus:border-brand focus:outline-2 focus:outline-brand/25"
+        className="tabular max-w-[min(280px,100%)] truncate rounded-lg border border-ink/20 bg-paper px-2 py-1 text-sm focus:border-brand focus:outline-2 focus:outline-brand/25"
       >
         {r.result.candidates.map((c) => (
           <option key={c.hs6} value={c.hs6}>

@@ -96,7 +96,7 @@ export function History() {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Тайлбар эсвэл код…"
-          className="ml-auto w-full rounded-full border border-ink/20 bg-paper px-4 py-2 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25 md:w-64"
+          className="ml-auto w-full rounded-full border border-ink/20 bg-paper px-4 py-2 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25 md:w-40 md:max-w-64 md:flex-1"
         />
         {rows.length > 0 && (
           <button

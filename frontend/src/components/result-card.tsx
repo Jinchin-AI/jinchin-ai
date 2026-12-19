@@ -12,7 +12,7 @@ type Decision = "accepted" | "review";
 type Save = { state: "idle" } | { state: "saving"; decision: Decision } | { state: "saved"; decision: Decision; code: string } | { state: "error"; message: string };
 
 const pill =
-  "rounded-full px-2 py-[11px] text-[13px] font-semibold sm:px-[22px] sm:text-sm transition-colors outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50";
+  "rounded-full px-1 py-[11px] text-[13px] font-semibold sm:px-[22px] sm:text-sm transition-colors outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50";
 
 const TOOL_LABEL: Record<string, string> = {
   translate: "Орчуулга",
@@ -92,7 +92,7 @@ export function ResultCard({
                 } catch {}
               }}
               title="Кодыг хуулах"
-              className="group inline-flex items-center gap-2 rounded-xl text-left transition-colors hover:text-brand focus-visible:outline-2 focus-visible:outline-brand"
+              className="group inline-flex flex-wrap items-center gap-2 rounded-xl text-left transition-colors hover:text-brand focus-visible:outline-2 focus-visible:outline-brand"
             >
               <span className="tabular text-[40px] leading-none font-bold tracking-[-0.8px] sm:text-[48px]">
                 {nat8 ? formatNatCode(nat8) : formatCode(chosen.hs6)}
@@ -250,7 +250,7 @@ export function ResultCard({
         </div>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 wrap-anywhere md:grid-cols-2">
         {/* Reason */}
         <div className="flex flex-col gap-1.5 self-start rounded-2xl bg-paper p-5">
           <p className="text-xs font-medium text-ink/70">Үндэслэл</p>

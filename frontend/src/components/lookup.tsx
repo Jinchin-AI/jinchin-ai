@@ -49,7 +49,7 @@ export function Lookup() {
 
       <form
         role="search"
-        className="flex items-center gap-3"
+        className="flex flex-col gap-3 sm:flex-row sm:items-center"
         onSubmit={(e) => {
           e.preventDefault();
           run(query);
@@ -66,7 +66,7 @@ export function Lookup() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Барааны тайлбар, жишээ нь: эрэгтэй хөвөн сүлжмэл футболк"
-          className="min-w-0 flex-1 rounded-full border border-ink/20 bg-paper px-[18px] py-[14px] text-[15px] placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
+          className="w-full min-w-0 rounded-full border sm:flex-1 border-ink/20 bg-paper px-[18px] py-[14px] text-[15px] placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
         />
         <button
           type="submit"
