@@ -31,10 +31,13 @@ export function ResultCard({
   result,
   onNewSearch,
   onClarify,
+  clarified,
 }: {
   result: ClassifyResult;
   onNewSearch: () => void;
   onClarify?: (answer: string) => void;
+  /** This result already includes an answer to the AI's question. */
+  clarified?: boolean;
 }) {
   const [selected, setSelected] = useState(result.code);
   const [editing, setEditing] = useState(false);
@@ -81,7 +84,7 @@ export function ResultCard({
           <p className="text-xs font-medium text-ink/70">
             {changed ? "Таны сонгосон код" : "Мэдүүлэгт бичих код"}
           </p>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="relative flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={async () => {
@@ -107,7 +110,7 @@ export function ResultCard({
                 Гараар сонгосон
               </span>
             ) : (
-              <ConfidenceBadge confidence={result.confidence} needsReview={result.needs_review} />
+              <ConfidenceBadge result={result} clarified={clarified} />
             )}
           </div>
         </div>

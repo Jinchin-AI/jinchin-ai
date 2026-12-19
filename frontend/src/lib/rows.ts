@@ -1,10 +1,13 @@
 // When an invoice row is "Бэлэн" (ready) and which codes the clerk can pick when it is not.
 import type { Candidate, ClassifyResult, NatCode } from "./api";
 import { FLAG_LABEL, flagDiff, flagsOf, type Flag } from "./border";
+import { REVIEW_THRESHOLD } from "./hs";
 import type { MemoryHit } from "./memory";
 import type { LineInfo } from "./spreadsheet";
 
 export type RowState = "ready" | "check" | "senior";
+/** The same status words on every page and in the Excel file. */
+export const STATE_LABEL: Record<RowState, string> = { ready: "Бэлэн", check: "Шалгах", senior: "Ахлахад илгээсэн" };
 export type ReadyBy = "memory" | "similar" | "supplier" | "sure" | "clarified";
 
 export type Row = {
@@ -32,8 +35,6 @@ const CYRILLIC = /[Ѐ-ӿ]/;
 // Measured on the agent eval (README "Нарийвчлал"): MN holds ~96-98% at 0.8, EN drops below 0.9.
 export const SURE_EN = 0.9;
 export const SURE_MN = 0.8;
-/** Below this the agent's code always needs the clerk (same floor as backend/agent.py). */
-export const LOW_CONFIDENCE = 0.7;
 
 const fmt = (hs6: string) => (hs6.length === 6 ? `${hs6.slice(0, 4)}.${hs6.slice(4)}` : hs6);
 
@@ -77,7 +78,7 @@ function blocked(result: ClassifyResult, memory: MemoryHit | null, supplierHs: s
     result.decided_by !== "agent" || // Gemini unavailable: only the search's guess
     result.needs_review ||
     !!result.clarifying_question?.trim() ||
-    (result.confidence ?? 0) < LOW_CONFIDENCE ||
+    (result.confidence ?? 0) < REVIEW_THRESHOLD ||
     memoryConflict(memory, result.code) ||
     (!!supplierHs && supplierHs !== result.code) ||
     natsFor(result, result.code).length > 1

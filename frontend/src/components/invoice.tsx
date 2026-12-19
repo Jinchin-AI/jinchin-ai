@@ -6,7 +6,7 @@ import { auditOf, loadMemory, saveDecisions } from "@/lib/decisions";
 import { findMemory, type MemoryEntry } from "@/lib/memory";
 import { aptaApplies, FLAG_HINT, FLAG_LABEL, unitBy, unitLabel } from "@/lib/border";
 import { buildWorkbook, declQuantity, type Source } from "@/lib/declaration";
-import { borderRival, checkReason, choices, codeFlags, natsFor, needsNat, newRow, READY_LABEL, withCandidate, type Row, type RowState } from "@/lib/rows";
+import { borderRival, checkReason, choices, codeFlags, natsFor, needsNat, newRow, READY_LABEL, STATE_LABEL, withCandidate, type Row, type RowState } from "@/lib/rows";
 import { codePath, formatCode, formatNatCode, gaaliUrl, leafText } from "@/lib/hs";
 import { sampleLines } from "@/lib/samples";
 import { extractItems, parseInvoiceFile, type LineInfo, type ParsedSheet } from "@/lib/spreadsheet";
@@ -524,13 +524,13 @@ function StatusChip({ state, stamp }: { state: RowState | "pending"; stamp?: boo
   if (state === "ready")
     return (
       <span className={`${s}inline-flex items-center gap-1 rounded-full bg-brand/10 px-2.5 py-1 text-xs font-semibold text-brand`}>
-        <CheckIcon className="size-3.5" /> Бэлэн
+        <CheckIcon className="size-3.5" /> {STATE_LABEL.ready}
       </span>
     );
   if (state === "check")
     return (
       <span className={`${s}inline-flex items-center gap-1 rounded-full bg-warn/10 px-2.5 py-1 text-xs font-semibold text-warn`}>
-        <AlertIcon className="size-3.5" /> Шалгах
+        <AlertIcon className="size-3.5" /> {STATE_LABEL.check}
       </span>
     );
   return <span className="inline-flex rounded-full bg-ink/[0.06] px-2.5 py-1 text-xs font-semibold text-ink/70">Ахлахад</span>;
@@ -677,8 +677,8 @@ function Results({
 
   const filters = [
     { id: "all", label: "Бүгд", n: rows.length },
-    { id: "check", label: "Шалгах", n: check + senior },
-    { id: "ready", label: "Бэлэн", n: ready },
+    { id: "check", label: STATE_LABEL.check, n: check + senior },
+    { id: "ready", label: STATE_LABEL.ready, n: ready },
   ] as const;
 
   return (

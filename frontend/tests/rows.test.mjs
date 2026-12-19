@@ -8,6 +8,7 @@ registerHooks({
   resolve: (spec, ctx, next) => next(/^\.\.?\//.test(spec) && !/\.\w+$/.test(spec) ? `${spec}.ts` : spec, ctx),
 });
 const { checkReason, choices, needsNat, newRow } = await import("../src/lib/rows.ts");
+const { badgeInfo } = await import("../src/lib/confidence.ts");
 
 const CODE = "610910";
 const OTHER = "620520";
@@ -98,4 +99,26 @@ test("every combination: any warning means check", () => {
                   assert.equal(row.code, CODE, label);
                 }
   assert.equal(n, 4320);
+});
+
+for (const [name, over, label, why] of [
+  ["sure and clean", {}, "Бэлэн", /Анхааруулга алга/],
+  ["needs_review with high confidence", { needs_review: true }, "Шалгах", /тэмдэглэсэн/],
+  ["null confidence", { confidence: null }, "Шалгах", /тооцоогдоогүй/],
+  ["low confidence", { confidence: 0.5, needs_review: true }, "Шалгах", /70%-иас бага/],
+  ["question", { confidence: 0.55, needs_review: true, clarifying_question: "Сүлжмэл үү?" }, "Шалгах", /асуултад/],
+  ["Gemini unavailable", { decided_by: "retrieval", confidence: null, needs_review: true }, "Шалгах", /AI ажиллаагүй/],
+  ["several national codes", { natCount: 2 }, "Шалгах", /дэд код/],
+  ["medium confidence", { confidence: 0.75 }, "Шалгах", /хүрэлцэхгүй/],
+])
+  test(`badge: ${name}`, () => {
+    const b = badgeInfo(result(over));
+    assert.equal(b.label, label);
+    assert.equal(b.ready, label === "Бэлэн");
+    assert.match(b.why, why);
+    assert.doesNotMatch(b.confidence, /NaN|null| 0%/);
+  });
+
+test("badge: an answered question is ready, the same as on an invoice", () => {
+  assert.equal(badgeInfo(result({ confidence: 0.75 }), true).ready, true);
 });

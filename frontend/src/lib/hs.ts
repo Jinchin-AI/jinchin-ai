@@ -40,4 +40,5 @@ export function gaaliUrl(gaaliId: string | null | undefined): string {
   return gaaliId ? `https://gaali.mn/hscode/detail/mn/${gaaliId}` : "https://gaali.mn/hscode/mn";
 }
 
+/** Below this the code always needs the clerk (same floor as backend/agent.py). */
 export const REVIEW_THRESHOLD = 0.7;

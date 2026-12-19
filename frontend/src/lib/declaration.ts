@@ -3,9 +3,8 @@ import type { Workbook, Worksheet } from "exceljs";
 import type { AgentStep } from "./api";
 import { aptaApplies, FLAG_LABEL, requiredUnit, unitBy, unitLabel, unitStatus, type Flag } from "./border";
 import { codePath, formatCode, gaaliUrl } from "./hs";
-import { checkReason, codeFlags, natsFor, READY_LABEL, type Row, type RowState } from "./rows";
+import { checkReason, codeFlags, natsFor, READY_LABEL, STATE_LABEL, type Row } from "./rows";
 
-const STATE_LABEL: Record<RowState, string> = { ready: "Бэлэн", check: "Шалгах", senior: "Ахлахад илгээсэн" };
 const FLAGS: Flag[] = ["licence", "barcode", "lab", "excise"];
 
 export type Source = { fileName: string; file: File | null; rows: string[][] };

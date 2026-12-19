@@ -16,7 +16,7 @@ const EXAMPLES = [
 type State =
   | { status: "idle" }
   | { status: "loading" }
-  | { status: "done"; result: ClassifyResult; key: number }
+  | { status: "done"; result: ClassifyResult; key: number; clarified: boolean }
   | { status: "error"; error: ApiError };
 
 export function Lookup() {
@@ -24,14 +24,14 @@ export function Lookup() {
   const [state, setState] = useState<State>({ status: "idle" });
   const inputRef = useRef<HTMLInputElement>(null);
 
-  async function run(text: string) {
+  async function run(text: string, clarified = false) {
     const q = text.trim();
     if (!q || state.status === "loading") return;
     setQuery(q);
     setState({ status: "loading" });
     try {
       const result = await classify(q);
-      setState({ status: "done", result, key: Date.now() });
+      setState({ status: "done", result, key: Date.now(), clarified });
     } catch (e) {
       setState({ status: "error", error: e instanceof ApiError ? e : new ApiError(String(e), "server") });
     }
@@ -107,7 +107,8 @@ export function Lookup() {
             key={state.key}
             result={state.result}
             onNewSearch={reset}
-            onClarify={(answer) => run(`${state.result.description} (${answer})`)}
+            onClarify={(answer) => run(`${state.result.description} (${answer})`, true)}
+            clarified={state.clarified}
           />
         )}
       </div>
