@@ -78,14 +78,6 @@ export type ClassifyResult = {
   tariff_edition?: string | null;
 };
 
-export type Health = {
-  status: string;
-  model?: string;
-  method?: string;
-  agent?: string | null;
-  codes?: number;
-};
-
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -188,12 +180,3 @@ export async function extractRows(text: string): Promise<ExtractedRow[]> {
 }
 
 export const MAX_LINES = 1000;
-
-export async function health(): Promise<Health | null> {
-  try {
-    const res = await fetch("/api/health", { cache: "no-store" });
-    return res.ok ? await res.json() : null;
-  } catch {
-    return null;
-  }
-}
