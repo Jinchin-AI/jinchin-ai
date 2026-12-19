@@ -32,6 +32,8 @@ const CYRILLIC = /[Ѐ-ӿ]/;
 // Measured on the agent eval (README "Нарийвчлал"): MN holds ~96-98% at 0.8, EN drops below 0.9.
 export const SURE_EN = 0.9;
 export const SURE_MN = 0.8;
+/** Below this the agent's code always needs the clerk (same floor as backend/agent.py). */
+export const LOW_CONFIDENCE = 0.7;
 
 const fmt = (hs6: string) => (hs6.length === 6 ? `${hs6.slice(0, 4)}.${hs6.slice(4)}` : hs6);
 
@@ -69,18 +71,31 @@ export function borderRival(result: ClassifyResult, code: string, nat?: string |
   return flags.length ? { code: top, flags } : null;
 }
 
+/** Warnings that always stop automatic approval, whatever was approved before. */
+function blocked(result: ClassifyResult, memory: MemoryHit | null, supplierHs: string | null): boolean {
+  return (
+    result.decided_by !== "agent" || // Gemini unavailable: only the search's guess
+    result.needs_review ||
+    !!result.clarifying_question?.trim() ||
+    (result.confidence ?? 0) < LOW_CONFIDENCE ||
+    memoryConflict(memory, result.code) ||
+    (!!supplierHs && supplierHs !== result.code) ||
+    natsFor(result, result.code).length > 1
+  );
+}
+
 /** Why the agent's own code can be trusted without the clerk, or null if it cannot. */
 function readyReason(result: ClassifyResult, source: string, memory: MemoryHit | null, supplierHs: string | null, clarified: boolean): ReadyBy | null {
-  if (result.decided_by !== "agent" || result.needs_review) return null;
-  if (memoryConflict(memory, result.code)) return null;
-  const code = result.code;
+  if (blocked(result, memory, supplierHs)) return null;
+  // Past a conflict check, so any past approval or supplier code here names the same code.
   if (clarified) return "clarified";
-  if (memory?.similar && memory.code === code) return "similar";
-  if (supplierHs) return supplierHs === code ? "supplier" : null;
+  if (memory && !memory.similar) return "memory";
+  if (memory) return "similar";
+  if (supplierHs) return "supplier";
   const conf = result.confidence ?? 0;
   const sure = CYRILLIC.test(source) ? SURE_MN : SURE_EN;
   // A code that changes the border paperwork versus the search's pick is worth one click.
-  if (conf >= 0.9 || (conf >= sure && code === searchTop(result))) return borderRival(result, code) ? null : "sure";
+  if (conf >= 0.9 || (conf >= sure && result.code === searchTop(result))) return borderRival(result, result.code) ? null : "sure";
   return null;
 }
 
@@ -94,19 +109,28 @@ export function newRow(
     line?: LineInfo | null;
   } = {},
 ): Row {
-  const base = { result, source, memory, supplierHs, line, edited: false };
-  // Same item approved before and the AI agrees now: ready without the clerk.
-  if (memory && !memory.similar && memory.code === result.code) {
-    const nats = natsFor(result, memory.code);
-    const nat = nats.length === 1 ? nats[0].code : null;
-    const resolved = nat || nats.length === 0;
-    return { ...base, fromMemory: true, readyBy: resolved ? "memory" : null, code: memory.code, nat, state: resolved ? "ready" : "check" };
-  }
-  // Otherwise the AI's code stays; a past approval that disagrees is a second opinion the clerk must settle.
+  // The AI's code stays. A past approval is a recommendation: it can support that code, never override a warning.
   const nats = natsFor(result, result.code);
   const nat = nats.length === 1 ? nats[0].code : null;
-  const readyBy = nat || nats.length === 0 ? readyReason(result, source, memory, supplierHs, clarified) : null;
-  return { ...base, readyBy, code: result.code, nat, state: readyBy ? "ready" : "check" };
+  const readyBy = readyReason(result, source, memory, supplierHs, clarified);
+  return {
+    result,
+    source,
+    memory,
+    supplierHs,
+    line,
+    edited: false,
+    fromMemory: readyBy === "memory",
+    readyBy,
+    code: result.code,
+    nat,
+    state: readyBy ? "ready" : "check",
+  };
+}
+
+/** The code has several 8-digit codes and the clerk has not picked one yet. */
+export function needsNat(row: Row): boolean {
+  return !row.nat && natsFor(row.result, row.code).length > 1;
 }
 
 /** A past approval of this exact item (or a similar one) names a different code. */
@@ -116,7 +140,7 @@ function memoryConflict(memory: MemoryHit | null | undefined, code: string): boo
 
 /** Codes worth offering side by side on a yellow row: the agent's and any other source that disagrees. */
 export function choices(row: Row): Choice[] {
-  if (row.state !== "check" || row.edited || row.fromMemory) return [];
+  if (row.state !== "check" || row.edited) return [];
   const r = row.result;
   const list: Choice[] = [{ code: row.code, who: "AI" }];
   const add = (code: string | null | undefined, who: string) => {
@@ -134,7 +158,7 @@ export function checkReason(row: Row): string {
   if (!row.edited && !row.memory?.similar && memoryConflict(row.memory, row.code))
     return `Энэ барааг өмнө ${fmt(row.memory!.code)} гэж баталсан, AI одоо ${fmt(row.code)} гэж санал болгож байна. Аль нь зөвийг сонгоно уу.`;
   if (row.result.clarifying_question && !row.edited) return row.result.clarifying_question;
-  if (natsFor(row.result, row.code).length > 1 && !row.nat) return "Энэ ангилалд 8 оронтой хэд хэдэн дэд код байна. Тохирохыг нь сонгоно уу.";
+  if (needsNat(row)) return "Энэ ангилалд 8 оронтой хэд хэдэн дэд код байна. Тохирохыг нь сонгоно уу.";
   if (row.result.decided_by !== "agent") return "Кодыг нягталж баталгаажуулна уу.";
   const rival = row.edited ? null : borderRival(row.result, row.code, row.nat);
   if (rival)

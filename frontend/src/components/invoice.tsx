@@ -1,12 +1,12 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ApiError, classify, classifyChunked, codeInfo, MAX_LINES, type AgentStep, type ClassifyResult } from "@/lib/api";
+import { ApiError, classify, classifyChunked, codeInfo, MAX_LINES, type AgentStep, type Candidate, type ClassifyResult } from "@/lib/api";
 import { auditOf, loadMemory, saveDecisions } from "@/lib/decisions";
-import { findMemory } from "@/lib/memory";
+import { findMemory, type MemoryEntry } from "@/lib/memory";
 import { aptaApplies, FLAG_HINT, FLAG_LABEL, unitBy, unitLabel } from "@/lib/border";
 import { buildWorkbook, declQuantity, type Source } from "@/lib/declaration";
-import { borderRival, checkReason, choices, codeFlags, natsFor, newRow, READY_LABEL, withCandidate, type Row, type RowState } from "@/lib/rows";
+import { borderRival, checkReason, choices, codeFlags, natsFor, needsNat, newRow, READY_LABEL, withCandidate, type Row, type RowState } from "@/lib/rows";
 import { codePath, formatCode, formatNatCode, gaaliUrl, leafText } from "@/lib/hs";
 import { sampleLines } from "@/lib/samples";
 import { extractItems, parseInvoiceFile, type LineInfo, type ParsedSheet } from "@/lib/spreadsheet";
@@ -14,6 +14,7 @@ import { AgentStages } from "./agent-stages";
 import { AlertIcon, ArrowIcon, CheckIcon, ChevronIcon, CopyIcon, UploadIcon } from "./icons";
 
 const CHUNK = 6; // backend/agent.py runs 6 rows in parallel per request
+const MAX_CODES = 200; // backend /codes accepts 200 codes per request
 type Filter = "all" | "check" | "ready";
 type State =
   | { status: "idle" }
@@ -134,11 +135,18 @@ export function Invoice() {
     const supplier = upload ? hints : [];
     const lineInfo = upload ? infos : [];
     // Codes the clerk approved before (empty without Supabase), and the supplier's codes so they can be picked.
-    const [memory, extras] = await Promise.all([
-      loadMemory().catch(() => new Map()),
-      codeInfo([...new Set(supplier.filter((s): s is string => !!s))])
+    const infoOf = (codes: (string | null | undefined)[]) =>
+      codeInfo([...new Set(codes.filter((s): s is string => !!s))].slice(0, MAX_CODES))
         .then((list) => new Map(list.map((c) => [c.hs6, c])))
-        .catch(() => new Map()),
+        .catch(() => new Map<string, Candidate>());
+    const [{ hits, approved }, extras] = await Promise.all([
+      loadMemory()
+        .catch(() => new Map<string, MemoryEntry>())
+        .then(async (memory) => {
+          const hits = items.map((source) => findMemory(source, memory));
+          return { hits, approved: await infoOf(hits.map((h) => h?.code)) };
+        }),
+      infoOf(supplier),
     ]);
     // Append new rows only, so edits made while the rest is still streaming are kept.
     const merge = (prev: State, results: ClassifyResult[]): Row[] => {
@@ -148,8 +156,12 @@ export function Invoice() {
         ...results.slice(kept.length).map((r, j) => {
           const source = items[kept.length + j] ?? r.description;
           const supplierHs = supplier[kept.length + j] ?? null;
-          const result = withCandidate(r, supplierHs ? extras.get(supplierHs) : undefined);
-          return newRow(result, { source, memory: findMemory(source, memory), supplierHs, line: lineInfo[kept.length + j] ?? null });
+          const memory = hits[kept.length + j] ?? null;
+          const result = withCandidate(
+            withCandidate(r, supplierHs ? extras.get(supplierHs) : undefined),
+            memory ? approved.get(memory.code) : undefined,
+          );
+          return newRow(result, { source, memory, supplierHs, line: lineInfo[kept.length + j] ?? null });
         }),
       ];
     };
@@ -192,9 +204,11 @@ export function Invoice() {
     const prevRow = state.rows[i];
     const prevCode = declCode(prevRow);
     const next = await classify(`${prevRow.source} (${answer})`, 15);
+    const known = (code: string | null | undefined) => prevRow.result.candidates.find((c) => c.hs6 === code);
     setRow(i, () => ({
-      ...newRow(withCandidate(next, prevRow.result.candidates.find((c) => c.hs6 === prevRow.supplierHs)), {
+      ...newRow(withCandidate(withCandidate(next, known(prevRow.supplierHs)), known(prevRow.memory?.code)), {
         source: prevRow.source,
+        memory: prevRow.memory,
         supplierHs: prevRow.supplierHs,
         clarified: true,
         line: prevRow.line,
@@ -632,7 +646,7 @@ function Results({
     // Keep a history of what the clerk exported: ready -> accepted, sent to senior -> review.
     const changed = rows
       .map((r, i) => ({ r, i, sig: `${r.code}|${r.state}` }))
-      .filter(({ r, i, sig }) => r.state !== "check" && saved[i] !== sig && !(r.fromMemory && !r.edited));
+      .filter(({ r, i, sig }) => r.state !== "check" && saved[i] !== sig && !(r.state === "ready" && r.fromMemory && !r.edited));
     if (changed.length === 0) return;
     try {
       await saveDecisions(
@@ -835,7 +849,7 @@ function Results({
                 onReply={(v) => reply(i, v)}
                 busy={busy}
                 error={rowError[i]}
-                onConfirm={() => setRow(i, (row) => ({ ...row, state: "ready" }))}
+                onConfirm={() => setRow(i, (row) => (needsNat(row) ? row : { ...row, state: "ready" }))}
                 onNat={(code) => setRow(i, (row) => ({ ...row, nat: code, state: "ready" }))}
                 onCode={(hs6) => changeCode(i, hs6)}
                 onSenior={(to) => setRow(i, (row) => ({ ...row, state: to ? "senior" : "check" }))}
@@ -910,14 +924,15 @@ function GoodsRow({
   onQty: (v: string) => void;
 }) {
   const nats = natsFor(r.result, r.code);
-  const askNat = r.state === "check" && nats.length > 1 && !r.nat;
+  const askNat = r.state === "check" && needsNat(r);
   const question = r.state === "check" && !r.edited ? r.result.clarifying_question : null;
   const retried = !!r.result.steps?.some((s) => {
     const t = stepOf(s).tool;
     return t === "re_search" || t === "lookup_heading";
   });
   const needsWork = r.state === "check";
-  const options = choices(r);
+  // Until an 8-digit code is picked, the current code cannot be approved from here.
+  const options = choices(r).filter((c) => !askNat || c.code !== r.code);
   const rival = r.state === "check" && !r.edited ? borderRival(r.result, r.code, r.nat) : null;
   const name = codeName(r);
   const tint = needsWork ? "bg-warn/[0.05]" : "";
@@ -1033,15 +1048,17 @@ function GoodsRow({
                 ))}
               </div>
             )}
-            {r.memory?.similar && r.memory.code === r.code && !r.edited && (
+            {r.memory && r.memory.code === r.code && !r.edited && (
               <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink/75">
                 <span>
-                  Төстэй барааг өмнө <span className="tabular font-semibold">{formatCode(r.memory.code)}</span> гэж баталсан: «
-                  {r.memory.description}»
+                  {r.memory.similar ? "Төстэй" : "Энэ"} барааг өмнө <span className="tabular font-semibold">{formatCode(r.memory.code)}</span> гэж баталсан
+                  {r.memory.similar ? `: «${r.memory.description}»` : "."}
                 </span>
-                <button type="button" onClick={onConfirm} className={replyChip}>
-                  Үүнийг авах
-                </button>
+                {!askNat && (
+                  <button type="button" onClick={onConfirm} className={replyChip}>
+                    Үүнийг авах
+                  </button>
+                )}
               </p>
             )}
             {options.length > 0 && (
@@ -1194,7 +1211,7 @@ function Why({ row }: { row: Row }) {
   return (
     <div className="flex flex-col gap-2 text-sm text-ink/80">
       {row.fromMemory && !row.edited && (
-        <p className="font-medium text-brand">Энэ барааг өмнө {formatCode(row.code)} кодоор баталсан тул тэр кодыг авлаа.</p>
+        <p className="font-medium text-brand">Энэ барааг өмнө {formatCode(row.code)} кодоор баталсан, AI одоо ижил код гаргасан.</p>
       )}
       <p>{row.edited ? `Санал болгосон ${formatCode(r.code)} кодыг гараар өөрчилсөн.` : r.reason}</p>
       <p className="text-xs text-ink/60">{path.map((s) => `${s.level} ${s.code}: ${s.text}`).join(" › ")}</p>
