@@ -94,6 +94,7 @@ Backend-ийг өөрийн компьютер дээр ажиллуулах: [R
 | `frontend/src/lib/spreadsheet.ts` | Excel, CSV унших, багана таних |
 | `frontend/src/lib/api.ts` | Backend руу 10 мөрөөр хүсэлт илгээх |
 | `frontend/src/lib/rows.ts` | «Бэлэн» / «Шалгах» дүрэм |
+| `frontend/scripts/eval.mjs`, `src/lib/eval-results.json` | Нарийвчлалыг вэбийн дүрмээр хэмжиж, хуудсанд харуулах үр дүн. Серверийн `prompt_version` хэмжсэн хувилбараас өөр бол хуудсанд харагдахгүй |
 | `frontend/src/lib/details.ts` | Мөрөнд бичсэн он, багтаамж, октан, хатуулгаар 8 оронтой кодыг сонгох |
 | `frontend/src/lib/border.ts` | Хил дээрх шаардлага (лиценз, бар код, лаб. дүгнэлт, онцгой, түлшний татвар), мэдүүлгийн хэмжих нэгж |
 | `frontend/src/lib/tariff.ts`, `origin.ts` | Гааль, НӨАТ, онцгой, түлшний татварын хувь хэмжээ, гарал үүслийн хөнгөлөлт. Өгөгдлийг шинэчлэх: `python -m training.tariff` |

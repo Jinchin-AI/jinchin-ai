@@ -7,6 +7,8 @@ export type Health = {
   /** The LLM's name; null when Gemini has no API key, so only the search works. */
   agent?: string | null;
   codes?: number;
+  /** Missing from backends before 2026-12-11. */
+  prompt_version?: string;
 };
 
 export type ServerMode = "ready" | "search" | "offline" | "checking";
@@ -42,6 +44,13 @@ export function serverMode(state: Health | null | "checking"): ServerMode {
   if (state === "checking") return "checking";
   if (state?.status !== "ok") return "offline";
   return state.agent ? "ready" : "search";
+}
+
+let first: Promise<Health | null> | null = null;
+
+/** The first check on this page, shared so that the backend is asked once. */
+export function firstHealth(): Promise<Health | null> {
+  return (first ??= health());
 }
 
 export async function health(): Promise<Health | null> {

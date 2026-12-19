@@ -1,0 +1,30 @@
+[
+  {
+    "name": "gaali.mn-ийн ангилсан бараа, монгол",
+    "date": "2026-12-20",
+    "model": "gemini-3.8-flash",
+    "prompt": "gir-63e7de96",
+    "n": 100,
+    "right6": 90,
+    "n8": 100,
+    "right8": 88,
+    "ready": 69,
+    "readyRight6": 66,
+    "readyN8": 69,
+    "readyRight8": 66
+  },
+  {
+    "name": "АНУ-ын гаалийн шийдвэр, англи",
+    "date": "2026-12-20",
+    "model": "gemini-3.8-flash",
+    "prompt": "gir-63e7de96",
+    "n": 100,
+    "right6": 65,
+    "n8": 0,
+    "right8": 0,
+    "ready": 37,
+    "readyRight6": 32,
+    "readyN8": 0,
+    "readyRight8": 0
+  }
+]

@@ -25,6 +25,27 @@ export function IncompleteNotice({ batch, warning, onRetry }: { batch: Batch; wa
   );
 }
 
+/** What this run really took: nothing here is estimated. */
+export function RunStats({ rows, seconds }: { rows: Row[]; seconds: number }) {
+  const auto = rows.filter((r) => r.auto).length;
+  const time = seconds < 90 ? `${Math.max(1, Math.round(seconds))} секундэд` : `${Math.round(seconds / 60)} минутад`;
+  return (
+    <p className="flex flex-wrap gap-x-2 px-2 text-sm">
+      <span>
+        <span className="tabular font-semibold">{rows.length}</span> барааг <span className="tabular font-semibold">{time}</span> ангиллаа:
+      </span>
+      <span className="font-semibold text-brand">
+        <span className="tabular">{auto}</span> шууд бэлэн{rows.length > auto && ","}
+      </span>
+      {rows.length > auto && (
+        <span className="font-semibold text-warn">
+          <span className="tabular">{rows.length - auto}</span> шалгах
+        </span>
+      )}
+    </p>
+  );
+}
+
 /** How the Excel download and the history save went. Always in the page, so screen readers announce the messages when they appear. */
 export function ExportStatus({ excel, history, onRetry }: { excel: ExcelMessage | null; history: HistoryState; onRetry: () => void }) {
   return (

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { health, onServerReport, outdated, serverMode, SERVER_LABEL, type Health, type ServerMode } from "@/lib/health";
+import { firstHealth, health, onServerReport, outdated, serverMode, SERVER_LABEL, type Health, type ServerMode } from "@/lib/health";
 
 const DOT: Record<ServerMode, string> = {
   ready: "bg-brand",
@@ -18,7 +18,7 @@ export function ServerStatus() {
   // effect below re-checks when a real request shows that the pill is out of date.
   useEffect(() => {
     let alive = true;
-    health().then((h) => {
+    firstHealth().then((h) => {
       if (alive) setState(h);
     });
     return () => {

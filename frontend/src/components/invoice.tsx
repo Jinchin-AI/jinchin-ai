@@ -9,6 +9,7 @@ import { findMemory, type MemoryEntry } from "@/lib/memory";
 import { newRow, withCandidate, type Row } from "@/lib/rows";
 import { clip, FileError, MAX_DESCRIPTION, numberList } from "@/lib/file-check";
 import { extractItems, parseInvoiceFile, sheetNotes, type LineInfo } from "@/lib/spreadsheet";
+import { Accuracy } from "./accuracy";
 import { AlertIcon } from "./icons";
 import { CHUNK, Results } from "./invoice/results";
 import { Steps } from "./invoice/steps";
@@ -17,7 +18,7 @@ import { UploadPanel, type UploadInfo } from "./invoice/upload-panel";
 type State =
   | { status: "idle" }
   | { status: "loading"; done: number; total: number; rows: Row[] }
-  | { status: "done"; total: number; rows: Row[]; warning?: string }
+  | { status: "done"; total: number; rows: Row[]; warning?: string; /** How long classifying took. */ seconds: number }
   | { status: "error"; message: string };
 
 function lines(text: string): string[] {
@@ -102,6 +103,9 @@ export function Invoice() {
     const controller = new AbortController();
     abortRef.current = controller;
     const { signal } = controller;
+    const before = retry && state.status === "done" ? state.seconds : 0;
+    const startedAt = Date.now();
+    const seconds = () => before + (Date.now() - startedAt) / 1000;
     const live = () => abortRef.current === controller;
     const onWait = (until: number | null) => {
       if (live()) setWaitUntil(until);
@@ -152,20 +156,20 @@ export function Invoice() {
       if (!live()) return;
       setState((prev) => {
         const next = merge(prev, results);
-        return next.length > 0 ? { status: "done", total, rows: next } : { status: "idle" };
+        return next.length > 0 ? { status: "done", total, rows: next, seconds: seconds() } : { status: "idle" };
       });
     } catch (e) {
       if (!live()) return; // a new invoice was started meanwhile
       if (e instanceof DOMException && e.name === "AbortError") {
         setState((prev) =>
-          prev.status === "loading" && prev.rows.length > 0 ? { status: "done", total, rows: prev.rows } : { status: "idle" },
+          prev.status === "loading" && prev.rows.length > 0 ? { status: "done", total, rows: prev.rows, seconds: seconds() } : { status: "idle" },
         );
         return;
       }
       const msg = errorText(e);
       setState((prev) =>
         prev.status === "loading" && prev.rows.length > 0
-          ? { status: "done", total, rows: prev.rows, warning: msg }
+          ? { status: "done", total, rows: prev.rows, warning: msg, seconds: seconds() }
           : { status: "error", message: msg },
       );
     } finally {
@@ -204,7 +208,7 @@ export function Invoice() {
       const from = codeLabel(prevRow.result, prevRow.code, prevRow.nat);
       const to = codeLabel(row.result, row.code, row.nat);
       const { declQty, value, origin } = r;
-      return { ...row, declQty, value, origin, clarified: [...steps, { question, answer, from, to }] };
+      return { ...row, auto: prevRow.auto, declQty, value, origin, clarified: [...steps, { question, answer, from, to }] };
     });
   }
 
@@ -255,6 +259,8 @@ export function Invoice() {
         />
       )}
 
+      {state.status === "idle" && !upload && !text && <Accuracy />}
+
       <div aria-live="polite" className="contents">
 
         {state.status === "error" && (
@@ -280,6 +286,7 @@ export function Invoice() {
               : { fileName: "nekhemjlekh", file: null, rows: [["Барааны тайлбар"], ...items.map((l) => [l])] }
           }
           warning={state.status === "done" ? state.warning : undefined}
+          seconds={state.status === "done" ? state.seconds : null}
           setRow={setRow}
           onClarify={clarifyRow}
           onRetry={() => run(true)}

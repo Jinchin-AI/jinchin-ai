@@ -24,6 +24,8 @@ export type Row = {
   /** What in the line decided between several 8-digit codes: "2022 он, 2.8 л". Null when the clerk picked it or there was one. */
   natBy?: string | null;
   state: RowState;
+  /** Ready as soon as it was classified, without the clerk. */
+  auto: boolean;
   edited: boolean;
   /** The AI's questions the clerk answered, oldest first. */
   clarified?: ClarifyStep[];
@@ -164,6 +166,7 @@ export function newRow(
     nat,
     natBy: chosen?.by ?? null,
     state: readyBy ? "ready" : "check",
+    auto: !!readyBy,
   };
 }
 

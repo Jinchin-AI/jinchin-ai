@@ -251,6 +251,11 @@ export async function classifyMany(items: string[], k = 15, signal?: AbortSignal
   const { results } = await post("/classify", { items, k }, signal);
   // Results are matched to products by position, so a wrong count would put codes on the wrong products.
   if (!Array.isArray(results) || results.length !== items.length || results.some((r) => r == null)) throw incomplete();
+  return classifyResults(results);
+}
+
+/** Checks the results of one reply and tidies their 8-digit codes. */
+export function classifyResults(results: unknown[]): ClassifyResult[] {
   if (!results.every(isResult)) throw malformed();
   return results.map(cleanResult);
 }

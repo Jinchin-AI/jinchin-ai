@@ -119,7 +119,7 @@ function detectDelimiter(text: string): string {
 }
 
 /** RFC-4180 compliant delimiter-separated parser (handles quotes, escaped quotes, newlines). Empty rows stay, to keep row numbers. */
-function parseDelimited(text: string, delimiter: string, quotes = true): string[][] {
+export function parseDelimited(text: string, delimiter: string, quotes = true): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";

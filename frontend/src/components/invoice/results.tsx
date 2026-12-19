@@ -11,7 +11,7 @@ import { NO_SETTINGS, useFx } from "../cost-fields";
 import { CostPanel } from "./cost-panel";
 import { GoodsRow } from "./goods-row";
 import { PendingRow } from "./pending-row";
-import { BorderSummary, ExportStatus, IncompleteNotice, type ExcelMessage, type HistoryState } from "./results-notices";
+import { BorderSummary, ExportStatus, IncompleteNotice, RunStats, type ExcelMessage, type HistoryState } from "./results-notices";
 import { ResultsToolbar, type Filter, type Progress } from "./results-toolbar";
 import { BusyNotice } from "./status";
 
@@ -35,6 +35,7 @@ export function Results({
   sourceData,
   batch,
   warning,
+  seconds,
   setRow,
   onClarify,
   onRetry,
@@ -49,6 +50,8 @@ export function Results({
   sourceData: Source;
   batch: Batch;
   warning?: string;
+  /** How long classifying took; null while it runs. */
+  seconds: number | null;
   setRow: (i: number, next: (r: Row) => Row) => void;
   onClarify: (i: number, answer: string) => Promise<void>;
   onRetry: () => void;
@@ -209,6 +212,8 @@ export function Results({
       {progress && waitUntil && <BusyNotice key={waitUntil} until={waitUntil} />}
 
       {!progress && !batch.complete && <IncompleteNotice batch={batch} warning={warning} onRetry={onRetry} />}
+
+      {seconds !== null && batch.complete && <RunStats rows={rows} seconds={seconds} />}
 
       {!progress && batch.complete && check > 0 && (
         <p className="px-2 text-xs text-ink/65">

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { STATUS_LABEL, type DecisionStatus } from "@/lib/decisions";
-import { formatCode } from "@/lib/hs";
+import { formatCode, isNatOf } from "@/lib/hs";
 import { AlertIcon } from "./icons";
 import { formatDate, useDecisions } from "./use-decisions";
 
@@ -38,11 +38,12 @@ export function History() {
     // Written as ="090121" so Excel keeps it as text and does not drop the leading zero.
     const code = (v: string) => (/^\d+$/.test(v) ? `"=""${v}"""` : esc(v));
     const csv = [
-      ["created_at", "description", "chosen_btkus6", "ai_btkus6", "changed", "status", "note"].join(","),
+      ["created_at", "description", "chosen_btkus8", "chosen_btkus6", "ai_btkus6", "changed", "status", "note"].join(","),
       ...rows.map((d) =>
         [
           d.created_at,
           esc(d.description),
+          code(isNatOf(d.nat_code, d.chosen_code) ? d.nat_code : ""),
           code(d.chosen_code),
           code(d.suggested_code),
           d.changed ? "yes" : "no",
