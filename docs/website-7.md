@@ -10,8 +10,11 @@ Issue: https://github.com/Jinchin-AI/jinchin-ai/issues/7
 |---|---|---|
 | 1.1 Frontend verification | 7 of 7 | 0 |
 | 1.2 Feature testing | 12 of 13 | 1 (PDF upload) |
+| TODO 1 Automatic approval | 6 of 6 | 0 |
+| TODO 2 Confidence badge | 5 of 5 | 0 |
+| TODO 3 Server status | 4 of 4 | 0 |
 
-We found and fixed 9 bugs. PDF upload still does not work, because the live backend is an old version.
+Checks 1.1 and 1.2 found 9 bugs, and all 9 are fixed. TODO 1 to 3 fixed the approval rule, the badge and the server status. PDF upload still does not work, because the live backend is an old version.
 
 ## 1.1 Frontend verification
 
@@ -62,17 +65,84 @@ We found and fixed 9 bugs. PDF upload still does not work, because the live back
 | PDF upload | The error said to try again later, which could not help | It says to use Excel or CSV |
 | Excel download | Quantities were saved as text, so Excel could not add them up | Quantities are numbers |
 
+## TODO 1: Automatic approval
+
+File: `frontend/src/lib/rows.ts`
+
+**Problem:** a product approved before could become "Бэлэн" even when the current AI result had a warning.
+
+**Now:** any warning means "Шалгах". The earlier code is shown as a suggestion, and the clerk decides.
+
+| Situation | Status |
+|---|---|
+| High confidence, no warnings | 🟢 Бэлэн |
+| Low confidence (below 70%) | 🟠 Шалгах |
+| Clarification required | 🟠 Шалгах |
+| Gemini unavailable | 🟠 Шалгах |
+| Conflicting supplier code | 🟠 Шалгах |
+| Multiple national codes | 🟠 Шалгах |
+
+From 70% to 90%, an item can still be "Бэлэн" if it has no warnings and a past approval or the supplier's code agrees, or the user has answered the AI's question. A Mongolian description can also be "Бэлэн" from 80% if the AI and the search pick the same code.
+
+### Related bugs fixed
+
+| Problem | Now |
+|---|---|
+| A code with several 8-digit codes could be approved without picking one | The clerk must pick one first |
+| A previously approved item sent to the senior was not saved to the review queue on Excel download | It is saved |
+| Answering a question made the site forget the earlier approval | The earlier approval is kept |
+
+## TODO 2: Confidence badge
+
+File: `frontend/src/components/confidence-badge.tsx`
+
+**Problem:** the badge on "Нэг бараа" looked only at the confidence number, so it could be green when the backend asked for a review.
+
+| Task | Now |
+|---|---|
+| Respect `needs_review` | "Шалгах", even at 95% confidence |
+| Handle `confidence: null` | "Шалгах", and the tooltip says the confidence was not calculated |
+| No green badge when review is required | Green only when there are no warnings |
+| Consistent status words | Both pages and the Excel file use the same words. Both pages use the same rule |
+| Tooltip | Explains the status and the percentage. Opens on hover, keyboard focus or tap |
+
+Users will see more "Шалгах" on this page than before, because it now follows the stricter invoice rule.
+
+## TODO 3: Server status
+
+File: `frontend/src/components/server-status.tsx`
+
+**Problem:** the header said "Систем бэлэн" even when Gemini was disabled.
+
+| Indicator | Text | When |
+|---|---|---|
+| 🟢 | Систем бэлэн | Backend is ok and Gemini is configured |
+| 🟡 | Зөвхөн хайлтын горим | Backend is ok, but Gemini is disabled |
+| 🔴 | Холболт тасарсан | No connection, an error, or an unusable reply |
+| ⚪ | Холбогдож байна… | Waiting for the reply |
+
+Clicking the indicator still checks again.
+
+## How TODO 1 to 3 were tested
+
+- 33 automated tests pass. One of them checks 4,320 combinations for the approval rule. Run them with `npm test` in `frontend` (Node 22.18 or newer).
+- TypeScript, ESLint and the production build pass.
+- The main cases were checked in Chrome with fake data. Nothing was saved to the database.
+- The badge tooltip fits on screen from 320 to 900px wide, and the header from 320 to 1200px.
+
 ## Still open
 
 1. **PDF upload.** The owner of the Modal account must redeploy the backend from `main`. Then test PDF upload again. With a simulated server reply, the steps after the PDF is read worked.
 2. **Whole-number prices in a PDF.** A price such as `500` can still be sent if its line does not also show the quantity and the total.
+3. **Expired Gemini key or used-up quota.** The server status stays green, because the backend only reports whether a key is set. The items are still marked "Шалгах". Fixing this needs a backend change.
 
 ## Not tested
 
 - A real phone. Phone sizes were checked in Chrome.
 - Scanned PDFs and photos of invoices.
+- In the browser: a conflicting supplier code (covered by the automated tests) and the 3 related bugs in TODO 1 (only the 8-digit rule has an automated test).
 - The live website with these fixes. They are not merged or deployed yet.
 
 ## Test data
 
-The tests saved 4 items to the live database, all labelled `zztest sample ignore`. The project owner reported deleting them, and the downloaded test Excel file, after testing.
+The tests saved 4 items to the live database, all labelled `zztest sample ignore`. The project owner reported deleting them, and the downloaded test Excel file, after testing. The history count went from 93 back to 89, which matches.
