@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { AgentStep, ClassifyResult } from "@/lib/api";
-import { auditOf, saveDecision } from "@/lib/decisions";
+import { auditOf, newId, saveDecision } from "@/lib/decisions";
 import { codePath, formatCode, formatNatCode, gaaliUrl, leafText, TAX_LABEL } from "@/lib/hs";
 import { natOf, natsFor, NO_NAT } from "@/lib/rows";
 import { ConfidenceBadge } from "./confidence-badge";
@@ -64,11 +64,17 @@ export function ResultCard({
     setEditing(false);
   }
 
+  const unsaved = useRef<{ key: string; id: string } | null>(null);
+
   async function decide(decision: Decision) {
     if (decision === "accepted" && !nat8) return;
     setSave({ state: "saving", decision });
+    // The same decision keeps its id when it is saved again after an error.
+    const key = [result.description, result.code, chosen.hs6, nat8, decision].join("|");
+    if (unsaved.current?.key !== key) unsaved.current = { key, id: newId() };
     try {
       await saveDecision({
+        id: unsaved.current.id,
         description: result.description,
         suggested_code: result.code,
         chosen_code: chosen.hs6,
@@ -76,6 +82,7 @@ export function ResultCard({
         candidates: result.candidates,
         ...auditOf(result, nat8),
       });
+      unsaved.current = null;
       setSave({ state: "saved", decision, code: nat8 ?? chosen.hs6 });
     } catch (e) {
       setSave({ state: "error", message: e instanceof Error ? e.message : String(e) });

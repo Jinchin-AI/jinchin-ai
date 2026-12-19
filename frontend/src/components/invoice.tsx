@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ApiError, classify, classifyChunked, codeInfo, MAX_LINES, untilAborted, type AgentStep, type Candidate, type ClassifyResult } from "@/lib/api";
-import { auditOf, loadMemory, saveDecisions } from "@/lib/decisions";
+import { loadMemory, saveDecisions } from "@/lib/decisions";
+import { toSave, type Unsaved } from "@/lib/export-history";
 import { appendRows, batchOf, type Batch } from "@/lib/batch";
 import { findMemory, type MemoryEntry } from "@/lib/memory";
 import { aptaApplies, FLAG_HINT, FLAG_LABEL, unitBy, unitLabel } from "@/lib/border";
@@ -634,7 +635,13 @@ function Results({
   const [rowError, setRowError] = useState<Record<number, string>>({});
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState<Record<number, string>>({});
-  const [saveNote, setSaveNote] = useState<string | null>(null);
+  /** The Excel download and the history save succeed or fail separately, so each has its own message. */
+  const [excel, setExcel] = useState<{ ok: boolean; text: string } | null>(null);
+  const [history, setHistory] = useState<{ state: "idle" | "saving" | "saved" } | { state: "error"; message: string }>({ state: "idle" });
+  /** Rows of the last download that are not in the history yet, with their record ids. */
+  const [unsaved, setUnsaved] = useState<Unsaved[]>([]);
+  /** True while a download or save runs: a ref, because a second click can come before the buttons update. */
+  const lock = useRef(false);
   const [jump, setJump] = useState(-1);
   const [exporting, setExporting] = useState(false);
 
@@ -684,40 +691,51 @@ function Results({
   }
 
   async function exportExcel() {
-    if (!batch.complete) return;
+    if (!batch.complete || lock.current) return;
+    lock.current = true;
+    await downloadAndSave();
+    lock.current = false;
+  }
+
+  async function retrySave() {
+    if (lock.current) return;
+    lock.current = true;
+    await saveHistory(unsaved);
+    lock.current = false;
+  }
+
+  async function downloadAndSave() {
     setExporting(true);
+    setExcel(null);
     try {
       const { blob, fileName, keptOriginal } = await buildWorkbook(sourceData, rows);
       download(fileName, blob);
-      if (sourceData.file && !keptOriginal) setSaveNote("Эх файлыг хуулж чадсангүй, нэхэмжлэхийг шинэ хуудсанд хууллаа.");
+      const copied = /\.xlsx$/i.test(sourceData.file?.name ?? "") && !keptOriginal ? " Эх файлыг хуулж чадсангүй, нэхэмжлэхийг шинэ хуудсанд хууллаа." : "";
+      setExcel({ ok: true, text: `Excel файл амжилттай татагдлаа.${copied}` });
     } catch {
-      setSaveNote("Excel файл үүсгэж чадсангүй.");
+      setExcel({ ok: false, text: "Excel файл үүсгэж чадсангүй." });
       return;
     } finally {
       setExporting(false);
     }
+    await saveHistory(toSave(rows, saved, unsaved));
+  }
 
-    // Keep a history of what the clerk exported: ready -> accepted, sent to senior -> review.
-    const changed = rows
-      .map((r, i) => ({ r, i, sig: `${r.nat ?? r.code}|${r.state}` }))
-      .filter(({ r, i, sig }) => r.state !== "check" && saved[i] !== sig && !(r.state === "ready" && r.fromMemory && !r.edited));
-    if (changed.length === 0) return;
+  /** Keep a history of what the clerk exported. After an error the same rows, with the same ids, are sent again. */
+  async function saveHistory(list: Unsaved[]) {
+    setUnsaved(list);
+    if (list.length === 0) {
+      setHistory((prev) => (prev.state === "error" ? { state: "idle" } : prev));
+      return;
+    }
+    setHistory({ state: "saving" });
     try {
-      await saveDecisions(
-        changed.map(({ r }) => ({
-          description: r.source,
-          suggested_code: r.result.code,
-          chosen_code: r.code,
-          status: r.state === "senior" ? "review" : "accepted",
-          candidates: r.result.candidates,
-          note: r.clarified ? `Тодруулга: ${r.clarified.answer}` : null,
-          ...auditOf(r.result, r.nat),
-        })),
-      );
-      setSaved((prev) => ({ ...prev, ...Object.fromEntries(changed.map(({ i, sig }) => [i, sig])) }));
-      setSaveNote("Түүхэнд хадгалагдлаа.");
-    } catch {
-      setSaveNote("Түүхэнд хадгалж чадсангүй. Excel файл татагдсан.");
+      await saveDecisions(list.map((u) => u.decision));
+      setSaved((prev) => ({ ...prev, ...Object.fromEntries(list.map((u) => [u.index, u.sig])) }));
+      setUnsaved([]);
+      setHistory({ state: "saved" });
+    } catch (e) {
+      setHistory({ state: "error", message: e instanceof Error ? e.message : String(e) });
     }
   }
 
@@ -808,7 +826,7 @@ function Results({
               <button
                 type="button"
                 onClick={exportExcel}
-                disabled={exporting || !batch.complete}
+                disabled={exporting || history.state === "saving" || !batch.complete}
                 aria-describedby={batch.complete ? undefined : "batch-left"}
                 title="Нэхэмжлэх, «Мэдүүлэг», «Үндэслэл» хуудастай"
                 className={`${pill} bg-brand py-2 text-on-brand hover:bg-brand-strong`}
@@ -853,13 +871,38 @@ function Results({
         </div>
       )}
 
-      {!progress && batch.complete && (check > 0 || saveNote) && (
+      {!progress && batch.complete && check > 0 && (
         <p className="px-2 text-xs text-ink/65">
-          {check > 0
-            ? `${check} барааг нягтлах шаардлагатай. Баталгаажуулаагүй мөрүүд Excel-д «Шалгах» төлөвтэй гарна.`
-            : saveNote}
+          {check} барааг нягтлах шаардлагатай. Баталгаажуулаагүй мөрүүд Excel-д «Шалгах» төлөвтэй гарна.
         </p>
       )}
+
+      {/* Always in the page, so screen readers announce the messages when they appear. */}
+      <div aria-live="polite" className={excel || history.state !== "idle" ? "flex flex-col items-start gap-1.5 rounded-2xl bg-paper px-4 py-3 text-sm" : "sr-only"}>
+        {excel && (
+          <p className={`flex items-start gap-2 ${excel.ok ? "" : "font-semibold text-warn"}`}>
+            {excel.ok ? <CheckIcon className="mt-0.5 size-4 shrink-0 text-brand" /> : <AlertIcon className="mt-0.5 size-4 shrink-0" />}
+            {excel.text}
+          </p>
+        )}
+        {history.state === "saving" && <p className="pl-6 text-ink/65">Түүхэнд хадгалж байна…</p>}
+        {history.state === "saved" && (
+          <p className="flex items-start gap-2">
+            <CheckIcon className="mt-0.5 size-4 shrink-0 text-brand" /> Түүхэнд хадгалагдлаа.
+          </p>
+        )}
+        {history.state === "error" && (
+          <>
+            <p className="flex items-start gap-2 font-semibold text-warn">
+              <AlertIcon className="mt-0.5 size-4 shrink-0" /> Түүхэнд хадгалж чадсангүй.
+            </p>
+            <p className="pl-6 break-words text-ink/65">Шалтгаан: {history.message}</p>
+            <button type="button" onClick={retrySave} className={`${outline} ml-6`}>
+              Дахин хадгалах
+            </button>
+          </>
+        )}
+      </div>
 
       {!progress && (flagCount.length > 0 || toConvert > 0) && (
         <p className="flex flex-wrap gap-x-3 gap-y-1 px-2 text-xs text-ink/65">

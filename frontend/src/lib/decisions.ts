@@ -4,7 +4,7 @@
 // or resolved it and the database rules (docs/supabase_v2_*.sql) can refuse anonymous-key writes.
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { Candidate, ClassifyResult } from "./api";
+import { untilAborted, type Candidate, type ClassifyResult } from "./api";
 import { memoryKey, type MemoryEntry } from "./memory";
 
 export type DecisionStatus = "accepted" | "review" | "resolved";
@@ -35,8 +35,18 @@ type Audit = Pick<Decision, "nat_code" | "model" | "prompt_version" | "tariff_ed
 const AUDIT_KEYS = ["nat_code", "model", "prompt_version", "tariff_edition", "confidence", "reason"] as const;
 
 export type NewDecision = Pick<Decision, "description" | "suggested_code" | "chosen_code" | "status" | "candidates"> & {
+  /** From newId(). Give the same id when saving again after an error, so there is never a second record. */
+  id?: string;
   note?: string | null;
 } & Partial<Audit>;
+
+/** Random UUID (v4). crypto.randomUUID() is missing on plain http, e.g. a phone testing the dev site. */
+export function newId(): string {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  return [...b].map((x) => x.toString(16).padStart(2, "0")).join("").replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
+}
 
 /** Audit fields of a classify result, for saving with the broker's decision. */
 export function auditOf(
@@ -96,6 +106,8 @@ function fail(error: { message: string; code?: string } | null): never {
   if (error?.code === "PGRST205") {
     throw new StorageError("Supabase дээр decisions хүснэгт үүсээгүй байна (docs/supabase.sql-ийг ажиллуулна).");
   }
+  // No code: the request never got a proper answer (no internet, Supabase paused).
+  if (error && !error.code) throw new StorageError("Түүхийн сантай холбогдож чадсангүй. Интернэт холболтоо шалгана уу.");
   throw new StorageError(error?.message ?? "Хадгалах үед алдаа гарлаа.");
 }
 
@@ -110,23 +122,36 @@ function slim(candidates: Candidate[]): Candidate[] {
   }));
 }
 
-export async function saveDecisions(rows: NewDecision[]): Promise<Decision[]> {
-  if (rows.length === 0) return [];
-  const c = await db();
-  const full = rows.map((r) => ({ ...r, candidates: slim(r.candidates) }));
-  let { data, error } = await c.from("decisions").insert(full).select();
-  if (missingColumn(error)) {
-    // Database not migrated yet: save what the old table holds rather than lose the decision.
-    const base = full.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !(AUDIT_KEYS as readonly string[]).includes(k))));
-    ({ data, error } = await c.from("decisions").insert(base).select());
-  }
-  if (error) fail(error);
-  return data as Decision[];
+const SAVE_TIMEOUT = 20_000;
+
+/**
+ * Save all rows or none. A row whose `id` is already stored is skipped: when a save reached the database
+ * but its answer was lost, saving again does not add duplicates.
+ */
+export async function saveDecisions(rows: NewDecision[]): Promise<void> {
+  if (rows.length === 0) return;
+  const full = rows.map((r) => ({ ...r, id: r.id ?? newId(), candidates: slim(r.candidates) }));
+  const signal = AbortSignal.timeout(SAVE_TIMEOUT);
+  const save = async () => {
+    const c = await db();
+    const insert = (data: object[]) =>
+      c.from("decisions").upsert(data, { onConflict: "id", ignoreDuplicates: true }).abortSignal(signal);
+    let { error } = await insert(full);
+    if (missingColumn(error)) {
+      // Database not migrated yet: save what the old table holds rather than lose the decision.
+      const base = full.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !(AUDIT_KEYS as readonly string[]).includes(k))));
+      ({ error } = await insert(base));
+    }
+    if (error && !signal.aborted) fail(error);
+  };
+  await untilAborted(save(), signal).catch((e) => {
+    throw signal.aborted ? new StorageError("Түүхийн сан хариу өгсөнгүй.") : e;
+  });
+  if (signal.aborted) throw new StorageError("Түүхийн сан хариу өгсөнгүй.");
 }
 
-export async function saveDecision(row: NewDecision): Promise<Decision> {
-  const [saved] = await saveDecisions([row]);
-  return saved;
+export function saveDecision(row: NewDecision): Promise<void> {
+  return saveDecisions([row]);
 }
 
 export async function listDecisions(status?: DecisionStatus, limit = 200): Promise<Decision[]> {

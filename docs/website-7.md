@@ -194,10 +194,33 @@ Also fixed:
 
 If the user presses "Зогсоох" while 6 products are being classified, the server may still finish those 6. They are sent again on retry, so they can count twice toward the limit.
 
-## How TODO 1 to 6 were tested
+## TODO 7: Excel and history-saving messages
 
-- 69 automated tests pass. One of them checks 4,320 combinations for the approval rule. Run them with `npm test` in `frontend` (Node 22.18 or newer).
+Files: `frontend/src/components/invoice.tsx`, `frontend/src/lib/decisions.ts` (which rows to save: `frontend/src/lib/export-history.ts`)
+
+**Problem:** the download and the history save shared one message, and it was hidden while any row was "Шалгах". A failed save could go unnoticed.
+
+| Task | Now |
+|---|---|
+| Separate statuses | The Excel download and the history save each have their own message |
+| Database errors | Always shown, with the reason. A save with no answer for 20 seconds is also an error |
+| Review warnings | Unchanged, and shown together with the new messages |
+| Retry | "Дахин хадгалах" saves again without downloading the file again |
+| Duplicate records | Each record gets its id before it is sent, and the database skips an id it already has |
+
+Also fixed:
+
+- Clicking "Excel татах" twice quickly could download and save twice.
+- The single-item page ("Нэг бараа") had the same risk of duplicates when saving again after an error.
+- The note about not copying the original file now shows only for Excel uploads.
+
+If the user starts a new invoice or closes the page before saving again, the unsaved records are lost. The Excel file is not affected.
+
+## How TODO 1 to 7 were tested
+
+- 76 automated tests pass. One of them checks 4,320 combinations for the approval rule. Run them with `npm test` in `frontend` (Node 22.18 or newer).
 - TypeScript, ESLint and the production build pass.
+- The duplicate rule was checked on a temporary local database built from `docs/supabase*.sql`.
 - The main cases were checked in Chrome with fake data. Nothing was saved to the database.
 - The badge tooltip fits on screen from 320 to 900px wide, and the header from 320 to 1200px.
 
