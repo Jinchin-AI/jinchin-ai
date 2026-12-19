@@ -78,12 +78,28 @@ export type ClassifyResult = {
   tariff_edition?: string | null;
 };
 
-export type ApiErrorKind = "offline" | "invalid" | "server" | "busy";
+/**
+ * offline: no connection, or the backend did not answer (502, 503, 504). invalid: the request itself must
+ * change (413, 422). busy: request limit (429). config: the site is set up wrongly, so retrying cannot help.
+ * server: everything else, including a reply the site cannot use.
+ */
+export type ApiErrorKind = "offline" | "invalid" | "server" | "busy" | "config";
+
+const HTTP_ERRORS: Record<number, { kind: ApiErrorKind; message: string }> = {
+  401: { kind: "config", message: "Системийн тохиргоонд алдаа гарлаа." },
+  413: { kind: "invalid", message: "Хүсэлтийн хэмжээ хэтэрсэн байна." },
+  422: { kind: "invalid", message: "Барааны тайлбараа шалгана уу." },
+  429: { kind: "busy", message: "Хэт олон хүсэлт илгээсэн байна. Түр хүлээнэ үү." },
+  500: { kind: "server", message: "Серверт алдаа гарлаа." },
+  502: { kind: "offline", message: "Сервертэй холбогдож чадсангүй." },
+  503: { kind: "offline", message: "Үйлчилгээ түр боломжгүй байна." },
+  504: { kind: "offline", message: "Хүсэлтийн хугацаа хэтэрлээ." },
+};
 
 export class ApiError extends Error {
   kind: ApiErrorKind;
   status?: number;
-  /** Seconds to wait before trying again, for "busy" (HTTP 429). */
+  /** Seconds to wait before trying again, when the server said so (Retry-After). */
   retryAfter?: number;
 
   // Plain fields, not constructor shorthand, so Node can run this file in npm test.
@@ -94,6 +110,34 @@ export class ApiError extends Error {
     this.retryAfter = retryAfter;
   }
 }
+
+/** What to show for any error from this file. Unexpected ones are in English, so they get a general message. */
+export function errorText(e: unknown): string {
+  return e instanceof ApiError ? e.message : "Алдаа гарлаа. Дахин оролдоно уу.";
+}
+
+/** False when sending the same request again cannot help. */
+export function canRetry(e: unknown): boolean {
+  return !(e instanceof ApiError) || (e.kind !== "invalid" && e.kind !== "config");
+}
+
+/** Seconds from a Retry-After header, which is either a number of seconds or a date. */
+export function retryAfterSeconds(header: string | null): number | undefined {
+  const value = header?.trim();
+  if (!value) return undefined;
+  const seconds = /^\d+$/.test(value) ? Number(value) : Math.ceil((Date.parse(value) - Date.now()) / 1000);
+  return seconds > 0 ? seconds : undefined;
+}
+
+function httpError(res: Response): ApiError {
+  const { kind, message } = HTTP_ERRORS[res.status] ?? HTTP_ERRORS[500];
+  const after = retryAfterSeconds(res.headers.get("retry-after"));
+  const when = after === undefined ? "" : after < 60 ? `${after} секундийн` : `${Math.ceil(after / 60)} минутын`;
+  return new ApiError(when ? `${message} ${when} дараа дахин оролдоно уу.` : message, kind, res.status, after);
+}
+
+const malformed = () => new ApiError("Серверээс буруу хариу ирлээ. Дахин оролдоно уу.", "server");
+const incomplete = () => new ApiError("Серверээс дутуу хариу ирлээ. Дахин оролдоно уу.", "server");
 
 const DEFAULT_WAIT = 60; // seconds, when a 429 does not say how long
 const MAX_WAIT = 120; // a longer limit (the backend's hourly one) is reported instead of waited out
@@ -138,8 +182,10 @@ async function waitWhenBusy<T>(request: () => Promise<T>, { signal, onWait }: Wa
   }
 }
 
-async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+/** The JSON object the backend replied with. Its fields are not checked yet: each caller checks what it needs. */
+async function post(path: string, body: unknown, signal?: AbortSignal): Promise<Record<string, unknown>> {
   let res: Response;
+  let text: string;
   try {
     res = await fetch(`/api${path}`, {
       method: "POST",
@@ -147,24 +193,42 @@ async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promi
       body: JSON.stringify(body),
       signal,
     });
+    text = res.ok ? await res.text() : ""; // the connection can also drop while the reply is read
   } catch (e) {
+    signal?.throwIfAborted();
     if (e instanceof DOMException && e.name === "AbortError") throw e;
-    throw new ApiError("Сервертэй холбогдож чадсангүй.", "offline");
+    throw new ApiError("Сервертэй холбогдож чадсангүй. Интернэт холболтоо шалгана уу.", "offline");
   }
-  if (res.ok) return res.json();
-  // The proxy answers 500 with an HTML/text body when FastAPI is not running.
-  const data = await res.json().catch(() => null);
-  if (res.status === 422) {
-    const detail = typeof data?.detail === "string" ? data.detail : "Тайлбараа шалгана уу.";
-    throw new ApiError(detail, "invalid");
+  if (!res.ok) throw httpError(res);
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw malformed();
   }
-  if (res.status === 429) {
-    const detail = typeof data?.detail === "string" ? data.detail : "Хэт олон хүсэлт ирлээ. Түр хүлээгээд дахин оролдоно уу.";
-    const after = Number(res.headers.get("retry-after") || NaN);
-    throw new ApiError(detail, "busy", 429, after > 0 ? after : undefined);
-  }
-  if (!data) throw new ApiError("Сервертэй холбогдож чадсангүй.", "offline");
-  throw new ApiError("Серверт алдаа гарлаа. Хэсэг хүлээгээд дахин оролдоно уу.", "server", res.status);
+  if (!isObject(data)) throw malformed();
+  return data;
+}
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function isCandidate(v: unknown): v is Candidate {
+  return isObject(v) && typeof v.hs6 === "string" && (v.nat_codes == null || Array.isArray(v.nat_codes));
+}
+
+/** The fields the pages cannot work without. */
+function isResult(v: unknown): v is ClassifyResult {
+  return (
+    isObject(v) &&
+    typeof v.description === "string" &&
+    typeof v.code === "string" &&
+    /^\d{6}$/.test(v.code) &&
+    (v.nat_codes == null || Array.isArray(v.nat_codes)) &&
+    Array.isArray(v.candidates) &&
+    v.candidates.every(isCandidate)
+  );
 }
 
 export async function classify(text: string, k = 15): Promise<ClassifyResult> {
@@ -174,10 +238,11 @@ export async function classify(text: string, k = 15): Promise<ClassifyResult> {
 
 /** One request for a batch of lines; the backend accepts up to 200 lines per call. */
 export async function classifyMany(items: string[], k = 15, signal?: AbortSignal): Promise<ClassifyResult[]> {
-  const data = await post<{ results: ClassifyResult[] }>("/classify", { items, k }, signal);
-  // Results are matched to products by position, so a short reply would put codes on the wrong products.
-  if (data.results?.length !== items.length) throw new ApiError("Серверээс дутуу хариу ирлээ. Дахин оролдоно уу.", "server");
-  return data.results.map(cleanResult);
+  const { results } = await post("/classify", { items, k }, signal);
+  // Results are matched to products by position, so a wrong count would put codes on the wrong products.
+  if (!Array.isArray(results) || results.length !== items.length || results.some((r) => r == null)) throw incomplete();
+  if (!results.every(isResult)) throw malformed();
+  return results.map(cleanResult);
 }
 
 const MAX_CODES = 200; // backend /codes accepts 200 codes per request
@@ -187,8 +252,11 @@ export async function codeInfo(codes: string[], options: WaitOptions = {}): Prom
   const out: Candidate[] = [];
   for (let i = 0; i < codes.length; i += MAX_CODES) {
     const part = codes.slice(i, i + MAX_CODES);
-    const data = await waitWhenBusy(() => post<{ results: Candidate[] }>("/codes", { codes: part }, options.signal), options);
-    out.push(...data.results.map(cleanCandidate));
+    const { results } = await waitWhenBusy(() => post("/codes", { codes: part }, options.signal), options);
+    // Codes the tariff does not have are left out of the reply, so it may be shorter than the request.
+    if (!Array.isArray(results)) throw incomplete();
+    if (!results.every(isCandidate)) throw malformed();
+    out.push(...results.map(cleanCandidate));
   }
   return out;
 }
@@ -221,12 +289,17 @@ export type ExtractedRow = { description: string; material: string; hs_code: str
 /** Invoice line items from masked invoice text (backend /extract, Gemini). Only masked text is sent. */
 export async function extractRows(text: string): Promise<ExtractedRow[]> {
   try {
-    const data = await post<{ rows: ExtractedRow[] }>("/extract", { text });
-    return data.rows;
+    const { rows } = await post("/extract", { text });
+    if (!Array.isArray(rows)) throw incomplete();
+    const str = (v: unknown) => (typeof v === "string" ? v : "");
+    return rows.map((r: unknown) => {
+      if (!isObject(r) || typeof r.description !== "string") throw malformed();
+      return { description: r.description, material: str(r.material), hs_code: str(r.hs_code) };
+    });
   } catch (e) {
     if (e instanceof ApiError && e.status === 404)
       // The backend is older than this site: retrying will not help.
-      throw new ApiError("PDF, зураг унших үйлчилгээ одоогоор ажиллахгүй байна. Excel эсвэл CSV файл оруулна уу.", "server", 404);
+      throw new ApiError("PDF, зураг унших үйлчилгээ одоогоор ажиллахгүй байна. Excel эсвэл CSV файл оруулна уу.", "config", 404);
     throw e;
   }
 }

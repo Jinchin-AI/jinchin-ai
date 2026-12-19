@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import type { AgentStep, ClassifyResult } from "@/lib/api";
+import type { ClarifyStep } from "@/lib/clarify";
 import { auditOf, newId, saveDecision } from "@/lib/decisions";
 import { codePath, formatCode, formatNatCode, gaaliUrl, leafText, TAX_LABEL } from "@/lib/hs";
 import { natOf, natsFor, NO_NAT } from "@/lib/rows";
+import { Answering, ClarifyError, ClarifySteps, type ClarifyFailure } from "./clarify-steps";
 import { ConfidenceBadge } from "./confidence-badge";
 import { AlertIcon, ArrowIcon, CheckIcon, CopyIcon } from "./icons";
 
@@ -32,13 +34,19 @@ export function ResultCard({
   result,
   onNewSearch,
   onClarify,
-  clarified,
+  steps = [],
+  answering = null,
+  failure = null,
 }: {
   result: ClassifyResult;
   onNewSearch: () => void;
-  onClarify?: (answer: string) => void;
-  /** This result already includes an answer to the AI's question. */
-  clarified?: boolean;
+  /** `nat` is the 8-digit code shown when the answer was given. */
+  onClarify?: (answer: string, nat: string | null) => void;
+  /** The AI's questions answered so far. This result already includes them. */
+  steps?: ClarifyStep[];
+  /** The answer being processed. Nothing can be decided until it is done. */
+  answering?: string | null;
+  failure?: ClarifyFailure | null;
 }) {
   const [selected, setSelected] = useState(result.code);
   const [pickedNat, setPickedNat] = useState<string | null>(null);
@@ -47,6 +55,8 @@ export function ResultCard({
   const [copied, setCopied] = useState(false);
   const [save, setSave] = useState<Save>({ state: "idle" });
   const saving = save.state === "saving";
+  const locked = saving || answering !== null;
+  const given = answering ?? failure?.answer;
   const decision = save.state === "saved" ? save.decision : null;
 
   const chosen = result.candidates.find((c) => c.hs6 === selected) ?? result.candidates[0];
@@ -123,7 +133,7 @@ export function ResultCard({
                 Гараар сонгосон
               </span>
             ) : (
-              <ConfidenceBadge result={result} clarified={clarified} nat={nat8} />
+              <ConfidenceBadge result={result} clarified={steps.length > 0} nat={nat8} />
             )}
           </div>
           {!nat8 && (
@@ -139,7 +149,7 @@ export function ResultCard({
             type="button"
             className={`${pill} bg-brand text-on-brand hover:bg-brand-strong`}
             onClick={() => decide("accepted")}
-            disabled={saving || decision !== null || !nat8}
+            disabled={locked || decision !== null || !nat8}
             aria-describedby={nat8 ? undefined : "nat-missing"}
           >
             {saving && save.decision === "accepted" ? "Хадгалж байна…" : "Батлах"}
@@ -149,7 +159,7 @@ export function ResultCard({
             className={`${pill} border border-ink/20 hover:bg-ink/5`}
             aria-expanded={editing}
             onClick={() => setEditing((v) => !v)}
-            disabled={saving || decision !== null}
+            disabled={locked || decision !== null}
           >
             {editing ? "Болих" : "Засах"}
           </button>
@@ -157,7 +167,7 @@ export function ResultCard({
             type="button"
             className={`${pill} border border-ink/20 hover:bg-ink/5`}
             onClick={() => decide("review")}
-            disabled={saving || decision !== null}
+            disabled={locked || decision !== null}
           >
             {saving && save.decision === "review" ? "Хадгалж байна…" : "Хянуулах"}
           </button>
@@ -246,7 +256,7 @@ export function ResultCard({
                       setPickedNat(n.code);
                       setSave({ state: "idle" });
                     }}
-                    disabled={saving || decision !== null}
+                    disabled={locked || decision !== null}
                     aria-label={`${formatNatCode(n.code)} ${n.mn || n.en}`}
                     className="mt-0.5 size-4 shrink-0 cursor-pointer accent-brand"
                   />
@@ -348,13 +358,19 @@ export function ResultCard({
               </ol>
             </div>
           )}
+          {steps.length > 0 && (
+            <div className="mt-2 flex flex-col gap-2">
+              <p className="text-xs font-medium text-ink/60">Өгсөн тодруулга</p>
+              <ClarifySteps steps={steps} />
+            </div>
+          )}
           {!changed && result.clarifying_question && onClarify && decision === null && (
             <form
               className="mt-2 flex flex-col gap-2.5 rounded-xl bg-warn/[0.08] p-3.5"
               onSubmit={(e) => {
                 e.preventDefault();
                 const ans = clarify.trim();
-                if (ans) onClarify(ans);
+                if (ans && !locked) onClarify(ans, nat8);
               }}
             >
               <p className="text-xs font-semibold text-warn">Нэмэлт мэдээлэл хэрэгтэй</p>
@@ -365,29 +381,39 @@ export function ResultCard({
                     <button
                       key={opt}
                       type="button"
-                      onClick={() => onClarify(opt)}
-                      className="rounded-full border border-brand/30 bg-paper px-3 py-1 text-xs font-semibold text-brand transition-colors hover:bg-brand hover:text-on-brand"
+                      disabled={locked}
+                      aria-pressed={given === opt}
+                      onClick={() => onClarify(opt, nat8)}
+                      className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                        given === opt
+                          ? "border-brand bg-brand text-on-brand disabled:opacity-80"
+                          : "border-brand/30 bg-paper text-brand hover:bg-brand hover:text-on-brand disabled:opacity-50"
+                      }`}
                     >
                       {opt}
                     </button>
                   ))}
                 </div>
               )}
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <input
                   value={clarify}
                   onChange={(e) => setClarify(e.target.value)}
                   placeholder="Эсвэл өөрөө бичих…"
-                  className="min-w-0 flex-1 rounded-full border border-ink/20 bg-paper px-3 py-1.5 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
+                  aria-label="Тодруулга бичих"
+                  disabled={locked}
+                  className="min-w-0 flex-1 basis-[160px] disabled:opacity-50 rounded-full border border-ink/20 bg-paper px-3 py-1.5 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
                 />
                 <button
                   type="submit"
-                  disabled={!clarify.trim()}
+                  disabled={locked || !clarify.trim()}
                   className="rounded-full bg-brand px-3.5 py-1.5 text-xs font-semibold text-on-brand hover:bg-brand-strong disabled:opacity-50"
                 >
                   Дахин ангилах
                 </button>
               </div>
+              {answering !== null && <Answering answer={answering} />}
+              {failure && <ClarifyError failure={failure} onRetry={locked ? undefined : () => onClarify(failure.answer, nat8)} />}
             </form>
           )}
         </div>
@@ -403,7 +429,7 @@ export function ResultCard({
                 <button
                   type="button"
                   onClick={() => choose(c.hs6)}
-                  disabled={decision !== null}
+                  disabled={locked || decision !== null}
                   aria-label={`${formatCode(c.hs6)} кодыг сонгох: ${leafText(c.text)}`}
                   className="flex w-full items-center gap-3 rounded-lg py-2.5 text-left hover:bg-ink/[0.03] focus-visible:outline-2 focus-visible:outline-brand"
                 >

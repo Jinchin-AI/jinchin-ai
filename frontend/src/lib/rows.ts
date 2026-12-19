@@ -1,5 +1,6 @@
 // When an invoice row is "Бэлэн" (ready) and which codes the clerk can pick when it is not.
 import type { Candidate, ClassifyResult, NatCode } from "./api";
+import type { ClarifyStep } from "./clarify";
 import { FLAG_LABEL, flagDiff, flagsOf, type Flag } from "./border";
 import { isNatOf, REVIEW_THRESHOLD } from "./hs";
 import type { MemoryHit } from "./memory";
@@ -21,7 +22,8 @@ export type Row = {
   nat: string | null;
   state: RowState;
   edited: boolean;
-  clarified?: { answer: string; prevCode: string };
+  /** The AI's questions the clerk answered, oldest first. */
+  clarified?: ClarifyStep[];
   /** Quantity, unit and origin from the invoice row, when uploaded. */
   line?: LineInfo | null;
   /** Quantity in the declaration unit, typed by the clerk when the invoice counts in another unit. */

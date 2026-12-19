@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 const items = Array.from({ length: 7 }, (_, i) => `item ${i + 1}`);
-const ok = (sent) => Response.json({ results: sent.map((description) => ({ description, candidates: [] })) });
+const ok = (sent) => Response.json({ results: sent.map((description) => ({ description, code: "010121", candidates: [] })) });
 const busy = (after) =>
   Response.json({ detail: "busy" }, { status: 429, headers: after === undefined ? {} : { "Retry-After": String(after) } });
 

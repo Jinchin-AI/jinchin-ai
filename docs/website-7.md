@@ -18,8 +18,10 @@ Issue: https://github.com/Jinchin-AI/jinchin-ai/issues/7
 | TODO 6 Retry for unfinished products | 7 of 7 | 0 |
 | TODO 7 Excel and history messages | 5 of 5 | 0 |
 | TODO 8 Uploaded files | 9 of 9 | 0 |
+| TODO 9 API errors | 6 of 6 | 0 |
+| TODO 10 Clarification questions | 6 of 6 | 0 |
 
-Checks 1.1 and 1.2 found 9 bugs, and all 9 are fixed. TODO 1 to 8 are finished, and each has its own section below. PDF upload still does not work, because the live backend is an old version.
+Checks 1.1 and 1.2 found 9 bugs, and all 9 are fixed. TODO 1 to 10 are finished, and each has its own section below. PDF upload still does not work, because the live backend is an old version.
 
 ## 1.1 Frontend verification
 
@@ -249,9 +251,61 @@ Also fixed:
 - A PDF with more than 20 pages was cut without a message.
 - The same file can be chosen again after it is corrected.
 
-## How TODO 1 to 8 were tested
+## TODO 9: API error handling
 
-- 113 automated tests pass. One of them checks 4,320 combinations for the approval rule. Run them with `npm test` in `frontend` (Node 22.18 or newer).
+File: `frontend/src/lib/api.ts`
+
+**Problem:** many errors shared one general message, and an unusable server reply could show an English error or break the page.
+
+| Error | Message |
+|---|---|
+| 401 | Системийн тохиргоонд алдаа гарлаа. |
+| 413 | Хүсэлтийн хэмжээ хэтэрсэн байна. |
+| 422 | Барааны тайлбараа шалгана уу. |
+| 429 | Хэт олон хүсэлт илгээсэн байна. Түр хүлээнэ үү. |
+| 500 and any other status | Серверт алдаа гарлаа. |
+| 502 | Сервертэй холбогдож чадсангүй. |
+| 503 | Үйлчилгээ түр боломжгүй байна. |
+| 504 | Хүсэлтийн хугацаа хэтэрлээ. |
+
+| Task | Now |
+|---|---|
+| Network failures | The user is asked to check the internet connection, also when it drops while the reply is read |
+| Malformed responses | Refused with a clear message: not JSON, or a result without a valid 6-digit code or candidate list |
+| Missing results | Refused with a clear message |
+| Response count | Must equal the number of products sent. Supplier codes are different: the server leaves out codes it does not know |
+| Retry-After | Read as seconds or as a date. The message says how long to wait |
+| User input | Text, files and finished products stay. If the server fails on a PDF or picture, one button tries the same file again |
+
+The retry button on "Нэг бараа" is hidden for 401, 413 and 422, because sending the same request again cannot help.
+
+## TODO 10: Clarification questions
+
+Files: `frontend/src/components/lookup.tsx`, `invoice.tsx`, `result-card.tsx` (shared rules in `frontend/src/lib/clarify.ts`, shared display in `components/clarify-steps.tsx`)
+
+**Problem:** on an invoice, answering a second question dropped the first answer. On "Нэг бараа", the result disappeared while an answer was processed, and was lost if it failed.
+
+| Task | Now |
+|---|---|
+| Buttons during processing | Off until the answer is processed. A double click sends one request |
+| Selected answer | Highlighted, and shown in the progress message |
+| Previous answers | Kept on screen, and all sent together with the next answer. If the same question is asked again, the latest answer counts |
+| Previous and updated classification | Shown under each answer, for example "6204.43.00 → 6104.42.00", or a note that the code did not change |
+| Failed reclassification | The old result stays, with the reason and a button that sends the same answer again |
+| Another question | The item stays "Шалгах", and the new question is shown |
+
+Also fixed:
+
+- If Gemini failed while processing an answer, the search's guess replaced the AI's result. Now it counts as a failure, and the user can retry.
+- When an earlier approval had a different code, the answer buttons were shown without their question.
+- With a very long description, the server could cut the answer off.
+- On phones, the answer box on "Нэг бараа" was too narrow to type in.
+
+On "Нэг бараа", the search box now keeps the user's own text, without the answers added to it. The Excel file and the history record all the answers.
+
+## How TODO 1 to 10 were tested
+
+- 138 automated tests pass. One of them checks 4,320 combinations for the approval rule. Run them with `npm test` in `frontend` (Node 22.18 or newer).
 - TypeScript, ESLint and the production build pass.
 - The duplicate rule was checked on a temporary local database built from `docs/supabase*.sql`.
 - The main cases were checked in Chrome with fake data. Nothing was saved to the database.
@@ -271,7 +325,7 @@ Also fixed:
 - Scanned PDFs and photos of invoices.
 - In the browser: a conflicting supplier code (covered by the automated tests) and the 3 related bugs in TODO 1 (only the 8-digit rule has an automated test).
 - The supplier code and History CSV fixes in Excel itself. Reading supplier codes has automated tests; the CSV does not.
-- The real server's request limit (TODO 6). It was tested with fake replies.
+- The real server's request limit (TODO 6) and real server errors (TODO 9), and real AI questions with the new answer steps (TODO 10). They were tested with fake replies.
 - Saving again to the live database after an error (TODO 7). On the single-item page this was not tested in the browser.
 - Real customer invoices (TODO 8). The test files were made up.
 - The live website with these fixes. They are not merged or deployed yet.

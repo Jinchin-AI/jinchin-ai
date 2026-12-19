@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ApiError, classify, classifyChunked, codeInfo, MAX_LINES, untilAborted, type AgentStep, type Candidate, type ClassifyResult } from "@/lib/api";
+import { ApiError, canRetry, classifyChunked, codeInfo, errorText, MAX_LINES, untilAborted, type AgentStep, type Candidate, type ClassifyResult } from "@/lib/api";
+import { codeLabel, reclassify } from "@/lib/clarify";
 import { loadMemory, saveDecisions } from "@/lib/decisions";
 import { toSave, type Unsaved } from "@/lib/export-history";
 import { appendRows, batchOf, type Batch } from "@/lib/batch";
@@ -14,6 +15,7 @@ import { sampleLines } from "@/lib/samples";
 import { clip, FileError, MAX_DESCRIPTION, numberList } from "@/lib/file-check";
 import { extractItems, parseInvoiceFile, sheetNotes, type LineInfo, type ParsedSheet } from "@/lib/spreadsheet";
 import { AgentStages } from "./agent-stages";
+import { Answering, ClarifyError, ClarifySteps, type ClarifyFailure } from "./clarify-steps";
 import { AlertIcon, ArrowIcon, CheckIcon, ChevronIcon, CopyIcon, UploadIcon } from "./icons";
 
 const CHUNK = 6; // backend/agent.py runs 6 rows in parallel per request
@@ -78,6 +80,8 @@ export function Invoice() {
   const [text, setText] = useState("");
   const [upload, setUpload] = useState<UploadInfo | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  /** The file whose reading failed on the server side, so the clerk can try again without choosing it again. */
+  const [failedFile, setFailedFile] = useState<File | null>(null);
   const [dragging, setDragging] = useState(false);
   const [reading, setReading] = useState<string | null>(null);
   const [showPaste, setShowPaste] = useState(false);
@@ -107,12 +111,14 @@ export function Invoice() {
   async function handleFile(file: File | undefined) {
     if (!file || reading) return;
     setUploadError(null);
+    setFailedFile(null);
     setReading("Файлыг уншиж байна…");
     try {
       const sheet = await parseInvoiceFile(file, setReading);
       const info = { sheet, file, column: sheet.defaultColumn, skipHeader: sheet.defaultSkipHeader, details: sheet.detailColumns, hsColumn: sheet.hsColumn };
       applyUpload(info);
     } catch (e) {
+      if (e instanceof ApiError && canRetry(e)) setFailedFile(file);
       setUploadError(e instanceof FileError || e instanceof ApiError ? e.message : "Файлыг уншиж чадсангүй. Дахин оролдоно уу.");
     } finally {
       setReading(null);
@@ -205,7 +211,7 @@ export function Invoice() {
         );
         return;
       }
-      const msg = e instanceof ApiError || e instanceof Error ? e.message : String(e);
+      const msg = errorText(e);
       setState((prev) =>
         prev.status === "loading" && prev.rows.length > 0
           ? { status: "done", total, rows: prev.rows, warning: msg }
@@ -228,23 +234,26 @@ export function Invoice() {
   async function clarifyRow(i: number, answer: string) {
     if (state.status !== "done" && state.status !== "loading") return;
     const prevRow = state.rows[i];
-    const prevCode = declCode(prevRow);
-    const next = await classify(`${prevRow.source} (${answer})`, 15);
+    const steps = prevRow.clarified ?? [];
+    const question = prevRow.result.clarifying_question ?? "";
+    const next = await reclassify(prevRow.source, steps, question, answer);
     const known = (code: string | null | undefined) => prevRow.result.candidates.find((c) => c.hs6 === code);
     const same = (r: Row) =>
       r.result === prevRow.result && r.code === prevRow.code && r.nat === prevRow.nat && r.state === prevRow.state;
     // If the clerk changed this row (or opened another invoice) while waiting, their version stays.
-    setRow(i, (r) => !same(r) ? r : ({
-      ...newRow(withCandidate(withCandidate(next, known(prevRow.supplierHs)), known(prevRow.memory?.code)), {
+    setRow(i, (r) => {
+      if (!same(r)) return r;
+      const row = newRow(withCandidate(withCandidate(next, known(prevRow.supplierHs)), known(prevRow.memory?.code)), {
         source: prevRow.source,
         memory: prevRow.memory,
         supplierHs: prevRow.supplierHs,
         clarified: true,
         line: prevRow.line,
-      }),
-      declQty: r.declQty,
-      clarified: { answer, prevCode },
-    }));
+      });
+      const from = codeLabel(prevRow.result, prevRow.code, prevRow.nat);
+      const to = codeLabel(row.result, row.code, row.nat);
+      return { ...row, declQty: r.declQty, clarified: [...steps, { question, answer, from, to }] };
+    });
   }
 
   function clearAll() {
@@ -254,6 +263,7 @@ export function Invoice() {
     setText("");
     setUpload(null);
     setUploadError(null);
+    setFailedFile(null);
     setHints([]);
     setInfos([]);
     setShowPaste(false);
@@ -420,6 +430,15 @@ export function Invoice() {
             <p role="alert" className="flex items-start gap-2 text-sm text-warn">
               <AlertIcon className="mt-0.5 size-4 shrink-0" /> <span className="min-w-0 break-words">{uploadError}</span>
             </p>
+          )}
+          {failedFile && (
+            <button
+              type="button"
+              onClick={() => handleFile(failedFile)}
+              className="self-start rounded-full border border-ink/20 bg-paper px-4 py-2 text-sm font-semibold hover:bg-ink/5"
+            >
+              Дахин оролдох ({failedFile.name})
+            </button>
           )}
           {!reading && notes.length > 0 && (
             <ul role="status" className="flex flex-col gap-1.5 text-sm text-ink/80">
@@ -613,6 +632,8 @@ const outline =
 const replyChip =
   "rounded-full border border-brand/40 bg-paper px-3.5 py-1.5 text-sm font-semibold text-brand hover:bg-brand hover:text-on-brand disabled:opacity-50";
 
+const replyChosen = "rounded-full border border-brand bg-brand px-3.5 py-1.5 text-sm font-semibold text-on-brand hover:bg-brand-strong disabled:opacity-80";
+
 function Results({
   rows,
   pending,
@@ -647,7 +668,7 @@ function Results({
   const [open, setOpen] = useState<Record<number, boolean>>({});
   const [answer, setAnswer] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState<{ index: number; answer: string } | null>(null);
-  const [rowError, setRowError] = useState<Record<number, string>>({});
+  const [rowError, setRowError] = useState<Record<number, ClarifyFailure | null>>({});
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState<Record<number, string>>({});
   /** The Excel download and the history save succeed or fail separately, so each has its own message. */
@@ -657,6 +678,8 @@ function Results({
   const [unsaved, setUnsaved] = useState<Unsaved[]>([]);
   /** True while a download or save runs: a ref, because a second click can come before the buttons update. */
   const lock = useRef(false);
+  /** True while an answer is processed, for the same reason. */
+  const replying = useRef(false);
   const [jump, setJump] = useState(-1);
   const [exporting, setExporting] = useState(false);
 
@@ -680,15 +703,17 @@ function Results({
 
   async function reply(i: number, text: string) {
     const a = text.trim();
-    if (!a || busy !== null) return;
+    if (!a || replying.current) return;
+    replying.current = true;
     setBusy({ index: i, answer: a });
-    setRowError((prev) => ({ ...prev, [i]: "" }));
+    setRowError((prev) => ({ ...prev, [i]: null }));
     try {
       await onClarify(i, a);
       setAnswer((prev) => ({ ...prev, [i]: "" }));
     } catch (e) {
-      setRowError((prev) => ({ ...prev, [i]: e instanceof Error ? e.message : "Дахин ангилж чадсангүй." }));
+      setRowError((prev) => ({ ...prev, [i]: { answer: a, message: errorText(e), canRetry: canRetry(e) } }));
     } finally {
+      replying.current = false;
       setBusy(null);
     }
   }
@@ -1042,7 +1067,7 @@ function GoodsRow({
   onAnswer: (v: string) => void;
   onReply: (v: string) => void;
   busy: { index: number; answer: string } | null;
-  error?: string;
+  error?: ClarifyFailure | null;
   onConfirm: () => void;
   onNat: (code: string) => void;
   onCode: (hs6: string) => void;
@@ -1052,6 +1077,9 @@ function GoodsRow({
   const nats = natsFor(r.result, r.code);
   const askNat = r.state === "check" && needsNat(r);
   const question = r.state === "check" && !r.edited ? r.result.clarifying_question : null;
+  const working = busy?.index === i;
+  /** The answer being processed, or the one that failed. */
+  const given = working ? busy.answer : error?.answer;
   const retried = !!r.result.steps?.some((s) => {
     const t = stepOf(s).tool;
     return t === "re_search" || t === "lookup_heading";
@@ -1073,7 +1101,7 @@ function GoodsRow({
       >
         <td className={`tabular px-4 py-3 text-ink/45 max-sm:row-span-2 max-sm:px-3 ${edge}`}>{i + 1}</td>
         <td className="px-2 py-3">
-          <p className="text-[15px] leading-snug font-medium">{r.result.description}</p>
+          <p className="text-[15px] leading-snug font-medium">{r.source}</p>
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink/60">
             <span className="md:hidden">
               <StatusChip state={r.state} />
@@ -1085,15 +1113,14 @@ function GoodsRow({
                 {r.fromMemory && r.result.code !== r.code ? ` · AI: ${formatCode(r.result.code)}` : ""}
               </span>
             )}
-            {r.state === "ready" && !r.edited && r.clarified && (
-              <span>
-                «{r.clarified.answer}» гэж тодруулсан
-                {r.clarified.prevCode !== declCode(r) ? ` (${r.clarified.prevCode} → ${declCode(r)})` : ""}
-              </span>
-            )}
             {!r.edited && rule && <span className="rounded-full bg-ink/[0.05] px-2 py-0.5">{rule}</span>}
             {!r.edited && retried && <span className="rounded-full bg-ink/[0.05] px-2 py-0.5">Дахин хайж зассан</span>}
           </div>
+          {r.clarified && (
+            <div className="mt-2">
+              <ClarifySteps steps={r.clarified} />
+            </div>
+          )}
         </td>
         <td className="px-2 py-3 max-sm:col-start-2 max-sm:row-start-2 max-sm:pt-0">
           <CodeReveal code={declCode(r)} />
@@ -1136,33 +1163,46 @@ function GoodsRow({
               </span>
             </p>
             {question && (
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                {(r.result.quick_replies ?? []).map((opt) => (
-                  <button key={opt} type="button" disabled={busy !== null} onClick={() => onReply(opt)} className={replyChip}>
-                    {opt}
+              <>
+                {/* The line above can be about something else, e.g. an earlier approval with another code. */}
+                {question !== checkReason(r) && <p className="mt-2 text-sm font-medium">{question}</p>}
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  {(r.result.quick_replies ?? []).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      disabled={busy !== null}
+                      aria-pressed={given === opt}
+                      onClick={() => onReply(opt)}
+                      className={given === opt ? replyChosen : replyChip}
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                  <input
+                    value={answer}
+                    onChange={(e) => onAnswer(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && onReply(answer)}
+                    placeholder="эсвэл өөрөө бичих…"
+                    aria-label="Тодруулга бичих"
+                    disabled={busy !== null}
+                    className="min-w-0 flex-1 basis-[180px] rounded-full border border-ink/20 bg-paper px-3 py-1.5 text-sm focus:border-brand focus:outline-2 focus:outline-brand/25 disabled:opacity-50"
+                  />
+                  <button type="button" disabled={busy !== null || !answer.trim()} onClick={() => onReply(answer)} className={replyChip}>
+                    Илгээх
                   </button>
-                ))}
-                <input
-                  value={answer}
-                  onChange={(e) => onAnswer(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && onReply(answer)}
-                  placeholder="эсвэл өөрөө бичих…"
-                  aria-label="Тодруулга бичих"
-                  disabled={busy !== null}
-                  className="min-w-0 flex-1 basis-[180px] rounded-full border border-ink/20 bg-paper px-3 py-1.5 text-sm focus:border-brand focus:outline-2 focus:outline-brand/25"
-                />
+                </div>
+              </>
+            )}
+            {working && (
+              <div className="mt-2">
+                <Answering answer={busy.answer} />
               </div>
             )}
-            {busy?.index === i && (
-              <p role="status" className="mt-2 inline-flex items-center gap-2 text-xs font-medium text-brand">
-                <span className="size-1.5 animate-pulse rounded-full bg-brand" aria-hidden />
-                «{busy.answer}» мэдээллээр дахин ангилж байна…
-              </p>
-            )}
-            {error && (
-              <p role="alert" className="mt-2 text-xs text-warn">
-                {error} Дахин оролдох эсвэл кодоо гараар сонгоно уу.
-              </p>
+            {question && error && (
+              <div className="mt-2">
+                <ClarifyError failure={error} onRetry={busy === null ? () => onReply(error.answer) : undefined} />
+              </div>
             )}
             {askNat && (
               <div className="mt-2 flex flex-wrap gap-2">

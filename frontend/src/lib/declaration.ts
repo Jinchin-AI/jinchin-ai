@@ -1,4 +1,5 @@
 // Declaration-ready workbook: the broker's own invoice sheet untouched, plus "Мэдүүлэг" and "Үндэслэл" sheets.
+import { answersOf } from "./clarify";
 import type { Workbook, Worksheet } from "exceljs";
 import type { AgentStep } from "./api";
 import { aptaApplies, FLAG_LABEL, requiredUnit, unitBy, unitLabel, unitStatus, type Flag } from "./border";
@@ -37,7 +38,7 @@ function natName(row: Row): string {
 
 function decidedBy(row: Row): string {
   if (row.edited) return "Зуучлагч гараар сонгосон";
-  if (row.clarified) return `AI, тодруулгын дараа («${row.clarified.answer}»)`;
+  if (row.clarified?.length) return `AI, тодруулгын дараа (${answersOf(row.clarified).map((a) => `«${a}»`).join(", ")})`;
   if (row.readyBy && READY_LABEL[row.readyBy]) return READY_LABEL[row.readyBy] as string;
   if (row.state === "ready") return row.result.decided_by === "agent" ? "AI" : "Хайлт";
   return "Шийдээгүй";

@@ -1,5 +1,6 @@
 // Which invoice rows go to the history after an Excel download, and how a failed save is repeated safely.
 
+import { answersOf } from "./clarify";
 import { auditOf, newId, type NewDecision } from "./decisions";
 import type { Row } from "./rows";
 
@@ -26,7 +27,7 @@ export function toSave(rows: Row[], saved: Record<number, string>, unsaved: Unsa
       chosen_code: r.code,
       status: r.state === "senior" ? ("review" as const) : ("accepted" as const),
       candidates: r.result.candidates,
-      note: r.clarified ? `Тодруулга: ${r.clarified.answer}` : null,
+      note: r.clarified?.length ? `Тодруулга: ${answersOf(r.clarified).join(", ")}` : null,
       ...auditOf(r.result, r.nat),
     };
     return [{ index, sig, decision }];
