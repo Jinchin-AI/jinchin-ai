@@ -1,14 +1,14 @@
 // Saving exported rows to the history: errors are reported and a retry makes no duplicates. Run: npm test.
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
-import { afterEach, test } from "node:test";
+import { afterEach, mock, test } from "node:test";
 
 registerHooks({
   resolve: (spec, ctx, next) => next(ctx.parentURL?.includes("/src/") && !ctx.parentURL.includes("/node_modules/") && /^\.\.?\//.test(spec) && !/\.\w+$/.test(spec) ? `${spec}.ts` : spec, ctx),
 });
 process.env.NEXT_PUBLIC_SUPABASE_URL = "http://supabase.test";
 process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "test";
-const { newId, saveDecisions, StorageError } = await import("../src/lib/decisions.ts");
+const { listDecisions, loadMemory, newId, resolveDecision, saveDecisions, StorageError } = await import("../src/lib/decisions.ts");
 const { toSave } = await import("../src/lib/export-history.ts");
 
 const realFetch = globalThis.fetch;
@@ -74,7 +74,7 @@ test("saved, but the answer was lost: saving again makes no duplicates", async (
 
 test("a database error is reported with its message", async () => {
   table(() => Response.json({ code: "42501", message: "permission denied" }, { status: 403 }));
-  await assert.rejects(saveDecisions([toSave([row("ready")], {}, [])[0].decision]), /permission denied/);
+  await assert.rejects(saveDecisions([toSave([row("ready")], {}, [])[0].decision]), /Түүхийн сан хүсэлтийг хүлээж авсангүй.*42501: permission denied/);
 });
 
 test("database without the audit columns: saved without them, with the same id", async () => {
@@ -83,4 +83,28 @@ test("database without the audit columns: saved without them, with the same id",
   await saveDecisions([decision]);
   assert.ok(stored.has(decision.id));
   assert.ok(!("nat_code" in stored.get(decision.id)));
+});
+
+test("a review that someone else already resolved", async () => {
+  globalThis.fetch = async (url) =>
+    String(url).includes("/rest/v1/decisions")
+      ? Response.json({ code: "PGRST116", message: "Cannot coerce the result to a single JSON object" }, { status: 406 })
+      : Response.json({ msg: "off" }, { status: 422 });
+  await assert.rejects(resolveDecision(newId(), "610910", null), (e) => e instanceof StorageError && /аль хэдийн шийдсэн/.test(e.message));
+});
+
+test("a database that never answers: every call stops waiting", async () => {
+  const realTimeout = AbortSignal.timeout;
+  const limits = [];
+  mock.method(AbortSignal, "timeout", (ms) => (limits.push(ms), realTimeout.call(AbortSignal, 20)));
+  globalThis.fetch = () => new Promise(() => {});
+  const hold = setTimeout(() => {}, 5000); // AbortSignal.timeout alone does not keep Node running
+  try {
+    for (const call of [() => listDecisions(), () => loadMemory(), () => resolveDecision(newId(), "610910", null), () => saveDecisions([toSave([row("ready")], {}, [])[0].decision])])
+      await assert.rejects(call(), (e) => e instanceof StorageError && /хариу өгсөнгүй/.test(e.message));
+  } finally {
+    clearTimeout(hold);
+    mock.restoreAll();
+  }
+  assert.deepEqual(limits, [20000, 8000, 20000, 20000]);
 });

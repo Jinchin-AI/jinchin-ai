@@ -1,7 +1,13 @@
 // Sending an invoice in parts: HTTP 429, cancelling, and no repeated products (src/lib/api.ts). Run: npm test.
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import { afterEach, mock, test } from "node:test";
-import { ApiError, classifyChunked, codeInfo, untilAborted } from "../src/lib/api.ts";
+
+// The app imports "./health" without an extension; Node needs the ".ts".
+registerHooks({
+  resolve: (spec, ctx, next) => next(ctx.parentURL?.includes("/src/") && !ctx.parentURL.includes("/node_modules/") && /^\.\.?\//.test(spec) && !/\.\w+$/.test(spec) ? `${spec}.ts` : spec, ctx),
+});
+const { ApiError, classifyChunked, codeInfo, untilAborted } = await import("../src/lib/api.ts");
 
 const realFetch = globalThis.fetch;
 afterEach(() => {

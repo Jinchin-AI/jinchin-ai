@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { health, serverMode, SERVER_LABEL, type Health, type ServerMode } from "@/lib/health";
+import { health, onServerReport, outdated, serverMode, SERVER_LABEL, type Health, type ServerMode } from "@/lib/health";
 
 const DOT: Record<ServerMode, string> = {
   ready: "bg-brand",
@@ -14,7 +14,8 @@ export function ServerStatus() {
   const [state, setState] = useState<Health | null | "checking">("checking");
 
   // Check once on load instead of polling every 30 s so serverless backends
-  // (e.g. Modal) can scale to zero when idle. Users can click the pill to re-check.
+  // (e.g. Modal) can scale to zero when idle. Users can click the pill to re-check, and the
+  // effect below re-checks when a real request shows that the pill is out of date.
   useEffect(() => {
     let alive = true;
     health().then((h) => {
@@ -31,6 +32,14 @@ export function ServerStatus() {
   }
 
   const mode = serverMode(state);
+  useEffect(
+    () =>
+      onServerReport((answered) => {
+        if (outdated(mode, answered)) recheck();
+      }),
+    [mode],
+  );
+
   const info = state !== "checking" && state?.codes != null ? `${state.codes.toLocaleString("en-US")} код` : "";
   const title = {
     ready: `${[info, state !== "checking" && state?.agent].filter(Boolean).join(" · ")}. Дахин шалгах`,

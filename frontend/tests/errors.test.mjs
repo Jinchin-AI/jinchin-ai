@@ -1,7 +1,13 @@
 // Failed and unusable replies from the backend (src/lib/api.ts). Run: npm test.
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import { afterEach, mock, test } from "node:test";
-import { ApiError, classify, classifyChunked, classifyMany, codeInfo, errorText, extractRows, retryAfterSeconds } from "../src/lib/api.ts";
+
+// The app imports "./health" without an extension; Node needs the ".ts".
+registerHooks({
+  resolve: (spec, ctx, next) => next(ctx.parentURL?.includes("/src/") && !ctx.parentURL.includes("/node_modules/") && /^\.\.?\//.test(spec) && !/\.\w+$/.test(spec) ? `${spec}.ts` : spec, ctx),
+});
+const { ApiError, classify, classifyChunked, classifyMany, codeInfo, errorText, extractRows, retryAfterSeconds } = await import("../src/lib/api.ts");
 
 const realFetch = globalThis.fetch;
 afterEach(() => {

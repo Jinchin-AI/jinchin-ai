@@ -18,6 +18,25 @@ export const SERVER_LABEL: Record<ServerMode, string> = {
   checking: "Холбогдож байна…",
 };
 
+const reports = new EventTarget();
+
+/** Called after a real request: did the backend answer it? */
+export function reportServer(answered: boolean) {
+  reports.dispatchEvent(new CustomEvent("report", { detail: answered }));
+}
+
+/** Calls `listener` after every report. Returns the function that stops it. */
+export function onServerReport(listener: (answered: boolean) => void): () => void {
+  const handle = (e: Event) => listener((e as CustomEvent<boolean>).detail);
+  reports.addEventListener("report", handle);
+  return () => reports.removeEventListener("report", handle);
+}
+
+/** True when a real request shows the opposite of what the header says, so it must check again. */
+export function outdated(mode: ServerMode, answered: boolean): boolean {
+  return mode !== "checking" && (mode === "offline") === answered;
+}
+
 /** null means the backend did not give a usable answer. */
 export function serverMode(state: Health | null | "checking"): ServerMode {
   if (state === "checking") return "checking";

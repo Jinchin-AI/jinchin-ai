@@ -22,8 +22,10 @@ Issue: https://github.com/Jinchin-AI/jinchin-ai/issues/7
 | TODO 10 Clarification questions | 6 of 6 | 0 |
 | TODO 11 API mock responses | 6 of 6 | 0 |
 | TODO 12 API documentation | 10 of 10 | 0 |
+| TODO 18 Complete user journeys | 6 of 6 scenarios | 0 |
+| TODO 19 Database integration | 10 of 10 | 0, but 1 SQL script to run |
 
-Checks 1.1 and 1.2 found 9 bugs, and all 9 are fixed. TODO 1 to 12 are finished, and each has its own section below. PDF upload still does not work, because the live backend is an old version.
+Checks 1.1 and 1.2 found 9 bugs, and all 9 are fixed. TODO 1 to 12, 18 and 19 are finished, and each has its own section below. PDF upload still does not work, because the live backend is an old version.
 
 ## 1.1 Frontend verification
 
@@ -130,7 +132,7 @@ File: `frontend/src/components/server-status.tsx`
 | 🔴 | Холболт тасарсан | No connection, an error, or an unusable reply |
 | ⚪ | Холбогдож байна… | Waiting for the reply |
 
-Clicking the indicator still checks again.
+Clicking the indicator still checks again. Since TODO 18 it also checks again by itself when a real request shows the opposite of what it says.
 
 ## TODO 4: Eight-digit codes
 
@@ -356,9 +358,81 @@ The examples were compared with the replies of the real backend code, run with a
 
 **Bug found, not fixed:** if Gemini replies with a list instead of an object, the whole `/classify` request fails with 500, not only that product. The fix belongs in `backend/agent.py`.
 
+## TODO 18: Complete user journeys
+
+Each scenario was run from start to end in the browser (Brave), on a production build. All steps pass.
+
+| Scenario | Result | What we saw |
+|---|---|---|
+| A. Successful classification | Pass | 5 products uploaded, 5 codes with 8 digits and a reason each. The Excel file has all 5 rows with the same codes, and the original invoice sheet. All 5 are in the history |
+| B. Ambiguous classification | Pass | "Эрэгтэй хөвөн цамц" gave 6205.20.00 and the question "сүлжмэл үү, эсвэл нэхмэл оёмол уу?". "Сүлжмэл" changed it to 6105.10.00 with a new reason. Approved and saved |
+| C. Human review | Pass | AI said 6105.10, the broker chose 6109.10 and sent it. The senior changed it back to 6105.10 with a note. The history shows 6105.10, the note and "Хянаж шийдсэн" |
+| D. Backend failure | Pass after 1 fix | The message is "Сервертэй холбогдож чадсангүй." The text (single product) and the file (invoice) stay. Trying again works once the server is back |
+| E. Gemini failure | Pass | No percentage on the page or in Excel; the tooltip says "тооцоогүй". Every product is "Шалгах", and the other codes can be opened and picked |
+| F. Batch failure | Pass | 6 of 7 products stay. "Excel татах" and "Кодууд" are disabled. Retry sends only product 7, the first 6 codes do not change, and the Excel file has all 7 |
+
+### Bug fixed
+
+| Where | Problem | Now |
+|---|---|---|
+| Header, server status | After the server came back, the header stayed red ("Холболт тасарсан") even when a new classification worked. It also stayed green when the server stopped later | It checks again when a request shows the opposite. It does not check on a timer, so Modal can still sleep |
+
+Files: `health.ts`, `api.ts`, `server-status.tsx`. 5 new tests.
+
+### What was real and what was simulated
+
+- **Real:** the website, and the AI backend on Modal with Gemini in A, B, C, the retry in D, and F.
+- **Local copy:** the database. It was a temporary Postgres built from `docs/supabase*.sql` with the same access rules, behind a small stand-in for the Supabase API. Nothing was saved to the live database.
+- **Simulated:** the failures in D, E and F.
+- **Excel files:** in A the button made a real browser download, and the downloaded data was checked. In E and F the file was caught inside the page and checked the same way. None of them was opened in Excel itself.
+
+### Seen, not changed
+
+- In C, the history does not show that the broker had chosen 6109.10: the senior's code replaces it. The old 8-digit code also stays in the database (item 4 in "Still open").
+- In E, the single-product page still writes "Мэдүүлэгт бичих код" above a code marked "Шалгах".
+
+## TODO 19: Database integration
+
+File: `frontend/src/lib/decisions.ts`
+
+**Live** is the real Supabase project. **Local** is a temporary Postgres built from `docs/supabase*.sql`, used with the real `decisions.ts`.
+
+| Check | Result | Where | What we saw |
+|---|---|---|---|
+| Anonymous sign-in | Pass | Live | Works. The publishable key without sign-in cannot read or write |
+| Accepted decisions are saved | Pass | Local | Saved with the user's id |
+| Review decisions are saved | Pass | Local | Saved, and shown in the queue |
+| Resolved decisions are updated | Pass | Local | New code, note, time and senior's id are stored |
+| Previous decisions load | Pass | Live | All 89 rows, the review queue and the memory load |
+| Duplicates are prevented | Pass | Local | Saving twice, two saves at once, and a retry after a lost answer each leave one row |
+| Clear error on failure | Pass after 3 fixes | Local | See below |
+| 8-digit codes | Pass; needs the new script | Local | 09012100 keeps its first zero. See "To do" |
+| Model and prompt versions | Pass | Local | Stored when supplied, empty when not |
+| Migrations | Pass | Live | `v2_1` and `v2_2` are both applied: all columns exist, and the access rules work |
+
+No row was added or changed in the live database. Reading and sign-in used a few anonymous sessions, like normal visitors. The live access rules were tested with requests that cannot store anything. Saving was not tested on the live database with this code.
+
+### Bugs fixed
+
+| Problem | Now |
+|---|---|
+| If the database did not answer at all, history and the queue loaded forever, and an invoice was never classified | The pages stop after 20 seconds with a message. Classification waits 8 seconds, then continues without past decisions |
+| If two seniors resolved the same item, the second one saw a technical English error | "Энэ барааг аль хэдийн шийдсэн байна. Жагсаалтаа шинэчилнэ үү." |
+| When the database refused a request, only its English text was shown | A Mongolian message, with the English text in brackets |
+
+### To do with the backend teammate
+
+1. **Run `docs/supabase_v2_3_resolved_nat_code.sql`** in Supabase → SQL Editor. When a senior changes the 6-digit code, it clears the old 8-digit code, which no longer fits. Tested locally, not run on the live database. No live row has this problem today.
+2. **Redeploy Modal.** The old backend does not send the model, prompt version or tariff edition, so all 89 live rows have these empty.
+
+### Seen, not changed
+
+- The history and the queue each load the newest 200 rows. With more, older rows and their counts are missing.
+- Two pairs of rows from 10 December look like double saves. They are older than the duplicate fix.
+
 ## How TODO 1 to 12 were tested
 
-- 147 automated tests pass. One of them checks 4,320 combinations for the approval rule. Run them with `npm test` in `frontend` (Node 22.18 or newer).
+- 154 automated tests pass. One of them checks 4,320 combinations for the approval rule. Run them with `npm test` in `frontend` (Node 22.18 or newer).
 - TypeScript, ESLint and the production build pass.
 - The duplicate rule was checked on a temporary local database built from `docs/supabase*.sql`.
 - The main cases were checked in Chrome with fake data. Nothing was saved to the database.
@@ -370,7 +444,7 @@ The examples were compared with the replies of the real backend code, run with a
 1. **PDF upload.** The owner of the Modal account must redeploy the backend from `main`. Then test PDF upload again. With a simulated server reply, the steps after the PDF is read worked.
 2. **Whole-number prices in a PDF.** A price such as `500` can still be sent if its line does not also show the quantity and the total.
 3. **Expired Gemini key or used-up quota.** The server status stays green, because the backend only reports whether a key is set. The items are still marked "Шалгах". Fixing this needs a backend change.
-4. **Senior review.** If the senior changes the 6-digit code, the old 8-digit code stays in the database. The website does not show it. Fixing this needs a small database permission change.
+4. **Senior review.** If the senior changes the 6-digit code, the old 8-digit code stays in the database. Running `docs/supabase_v2_3_resolved_nat_code.sql` fixes it (TODO 19).
 5. **Pasting copied codes into Excel.** Excel may drop a leading zero from pasted codes. The Excel download does not have this problem.
 6. **Unexpected Gemini reply.** One badly shaped reply fails the whole `/classify` request (see TODO 12). Fixing this needs a small backend change.
 

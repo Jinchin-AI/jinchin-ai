@@ -1,5 +1,6 @@
 // Types and calls for the FastAPI backend (backend/app.py, docs/API.md).
 // The browser calls /api/*; next.config.ts proxies it to JINCHIN_API_URL.
+import { reportServer } from "./health";
 
 export type NatCode = {
   code: string;
@@ -197,9 +198,15 @@ async function post(path: string, body: unknown, signal?: AbortSignal): Promise<
   } catch (e) {
     signal?.throwIfAborted();
     if (e instanceof DOMException && e.name === "AbortError") throw e;
+    reportServer(false);
     throw new ApiError("Сервертэй холбогдож чадсангүй. Интернэт холболтоо шалгана уу.", "offline");
   }
-  if (!res.ok) throw httpError(res);
+  if (!res.ok) {
+    const error = httpError(res);
+    if (error.kind === "offline") reportServer(false);
+    throw error;
+  }
+  reportServer(true);
   let data: unknown;
   try {
     data = JSON.parse(text);

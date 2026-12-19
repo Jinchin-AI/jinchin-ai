@@ -1,7 +1,14 @@
 // The four server states in the header (src/lib/health.ts), with mock /api/health replies.
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import { afterEach, test } from "node:test";
-import { health, serverMode, SERVER_LABEL } from "../src/lib/health.ts";
+
+// The app imports "./health" without an extension; Node needs the ".ts".
+registerHooks({
+  resolve: (spec, ctx, next) => next(ctx.parentURL?.includes("/src/") && !ctx.parentURL.includes("/node_modules/") && /^\.\.?\//.test(spec) && !/\.\w+$/.test(spec) ? `${spec}.ts` : spec, ctx),
+});
+const { classify } = await import("../src/lib/api.ts");
+const { health, onServerReport, outdated, serverMode, SERVER_LABEL } = await import("../src/lib/health.ts");
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -38,3 +45,29 @@ test("labels", () => {
     checking: "Холбогдож байна…",
   });
 });
+
+test("the header checks again only when a request shows the opposite", () => {
+  assert.equal(outdated("offline", true), true);
+  assert.equal(outdated("ready", false), true);
+  assert.equal(outdated("search", false), true);
+  assert.equal(outdated("ready", true), false);
+  assert.equal(outdated("search", true), false);
+  assert.equal(outdated("offline", false), false);
+  assert.equal(outdated("checking", true), false);
+  assert.equal(outdated("checking", false), false);
+});
+
+for (const [name, reply, expected] of [
+  ["an answer", () => Response.json({ results: [{ description: "x", code: "610910", candidates: [] }] }), [true]],
+  ["502", () => Response.json({ detail: "x" }, { status: 502 }), [false]],
+  ["no connection", () => Promise.reject(new TypeError("Failed to fetch")), [false]],
+  ["500: the server is there", () => Response.json({ detail: "x" }, { status: 500 }), []],
+])
+  test(`a request reports to the header: ${name}`, async () => {
+    globalThis.fetch = async () => reply();
+    const seen = [];
+    const stop = onServerReport((answered) => seen.push(answered));
+    await classify("x").catch(() => {});
+    stop();
+    assert.deepEqual(seen, expected);
+  });

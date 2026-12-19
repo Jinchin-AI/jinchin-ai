@@ -108,7 +108,24 @@ function fail(error: { message: string; code?: string } | null): never {
   }
   // No code: the request never got a proper answer (no internet, Supabase paused).
   if (error && !error.code) throw new StorageError("Түүхийн сантай холбогдож чадсангүй. Интернэт холболтоо шалгана уу.");
-  throw new StorageError(error?.message ?? "Хадгалах үед алдаа гарлаа.");
+  // The database's own words are in English; keep them in brackets for whoever has to fix it.
+  throw new StorageError(`Түүхийн сан хүсэлтийг хүлээж авсангүй.${error ? ` (${error.code}: ${error.message})` : ""}`);
+}
+
+const TIMEOUT = 20_000;
+/** Classification waits for the memory, and works without it. */
+const MEMORY_TIMEOUT = 8_000;
+
+/** Run `work`, but never wait longer than `ms` for a database that does not answer. */
+async function within<T>(ms: number, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const signal = AbortSignal.timeout(ms);
+  try {
+    return await untilAborted(work(signal), signal);
+  } catch (e) {
+    if (!signal.aborted) throw e;
+    session = null; // the sign-in may be what hangs: start it again next time
+    throw new StorageError("Түүхийн сан хариу өгсөнгүй. Дараа дахин оролдоно уу.");
+  }
 }
 
 /** Keep only what the queue needs to re-pick a code: no similarity noise beyond 3 decimals. */
@@ -122,8 +139,6 @@ function slim(candidates: Candidate[]): Candidate[] {
   }));
 }
 
-const SAVE_TIMEOUT = 20_000;
-
 /**
  * Save all rows or none. A row whose `id` is already stored is skipped: when a save reached the database
  * but its answer was lost, saving again does not add duplicates.
@@ -133,8 +148,7 @@ export async function saveDecisions(rows: NewDecision[]): Promise<void> {
   // Development can use fake replies (src/lib/mocks) while connected to the live database.
   if (rows.some((r) => r.model === "mock")) throw new StorageError("Туршилтын хариуг түүхэнд хадгалахгүй.");
   const full = rows.map((r) => ({ ...r, id: r.id ?? newId(), candidates: slim(r.candidates) }));
-  const signal = AbortSignal.timeout(SAVE_TIMEOUT);
-  const save = async () => {
+  await within(TIMEOUT, async (signal) => {
     const c = await db();
     const insert = (data: object[]) =>
       c.from("decisions").upsert(data, { onConflict: "id", ignoreDuplicates: true }).abortSignal(signal);
@@ -144,12 +158,8 @@ export async function saveDecisions(rows: NewDecision[]): Promise<void> {
       const base = full.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !(AUDIT_KEYS as readonly string[]).includes(k))));
       ({ error } = await insert(base));
     }
-    if (error && !signal.aborted) fail(error);
-  };
-  await untilAborted(save(), signal).catch((e) => {
-    throw signal.aborted ? new StorageError("Түүхийн сан хариу өгсөнгүй.") : e;
+    if (error) fail(error);
   });
-  if (signal.aborted) throw new StorageError("Түүхийн сан хариу өгсөнгүй.");
 }
 
 export function saveDecision(row: NewDecision): Promise<void> {
@@ -157,22 +167,28 @@ export function saveDecision(row: NewDecision): Promise<void> {
 }
 
 export async function listDecisions(status?: DecisionStatus, limit = 200): Promise<Decision[]> {
-  let q = (await db()).from("decisions").select("*").order("created_at", { ascending: false }).limit(limit);
-  if (status) q = q.eq("status", status);
-  const { data, error } = await q;
-  if (error) fail(error);
-  return data as Decision[];
+  return within(TIMEOUT, async (signal) => {
+    let q = (await db()).from("decisions").select("*").order("created_at", { ascending: false }).limit(limit);
+    if (status) q = q.eq("status", status);
+    const { data, error } = await q.abortSignal(signal);
+    if (error) fail(error);
+    return data as Decision[];
+  });
 }
 
 /** The clerk's memory: the latest approved code for every description approved before. */
 export async function loadMemory(limit = 5000): Promise<Map<string, MemoryEntry>> {
-  const { data, error } = await (await db())
-    .from("decisions")
-    .select("description, chosen_code")
-    .in("status", ["accepted", "resolved"])
-    .order("created_at", { ascending: false })
-    .limit(limit);
-  if (error) fail(error);
+  const data = await within(MEMORY_TIMEOUT, async (signal) => {
+    const { data, error } = await (await db())
+      .from("decisions")
+      .select("description, chosen_code")
+      .in("status", ["accepted", "resolved"])
+      .order("created_at", { ascending: false })
+      .limit(limit)
+      .abortSignal(signal);
+    if (error) fail(error);
+    return data;
+  });
   const memory = new Map<string, MemoryEntry>();
   for (const d of (data ?? []) as Pick<Decision, "description" | "chosen_code">[]) {
     const key = memoryKey(d.description);
@@ -182,14 +198,18 @@ export async function loadMemory(limit = 5000): Promise<Map<string, MemoryEntry>
 }
 
 export async function resolveDecision(id: string, chosen_code: string, note: string | null): Promise<Decision> {
-  const c = await db();
-  const userId = await signIn(c);
-  const patch = { status: "resolved", chosen_code, note, resolved_at: new Date().toISOString() };
-  const run = (p: object) => c.from("decisions").update(p).eq("id", id).select().single();
-  let { data, error } = await run(userId ? { ...patch, resolved_by: userId } : patch);
-  if (missingColumn(error)) ({ data, error } = await run(patch));
-  if (error) fail(error);
-  return data as Decision;
+  return within(TIMEOUT, async (signal) => {
+    const c = await db();
+    const userId = await signIn(c);
+    const patch = { status: "resolved", chosen_code, note, resolved_at: new Date().toISOString() };
+    const run = (p: object) => c.from("decisions").update(p).eq("id", id).select().abortSignal(signal).single();
+    let { data, error } = await run(userId ? { ...patch, resolved_by: userId } : patch);
+    if (missingColumn(error)) ({ data, error } = await run(patch));
+    // No row matched: the database lets a review be closed only once.
+    if (error?.code === "PGRST116") throw new StorageError("Энэ барааг аль хэдийн шийдсэн байна. Жагсаалтаа шинэчилнэ үү.");
+    if (error) fail(error);
+    return data as Decision;
+  });
 }
 
 export const STATUS_LABEL: Record<DecisionStatus, string> = {
