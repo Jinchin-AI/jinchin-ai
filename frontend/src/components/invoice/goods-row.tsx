@@ -108,7 +108,7 @@ export function GoodsRow({
               </span>
             )}
             {!r.edited && rule && <span className="rounded-full bg-ink/[0.05] px-2 py-0.5">{rule}</span>}
-            {!r.edited && retried && <span className="rounded-full bg-ink/[0.05] px-2 py-0.5">Дахин хайж зассан</span>}
+            {!r.edited && retried && <span className="rounded-full bg-ink/[0.05] px-2 py-0.5">Дахин хайж олсон</span>}
           </div>
           {r.clarified && (
             <div className="mt-2">
@@ -121,7 +121,7 @@ export function GoodsRow({
           <p className="mt-0.5 line-clamp-2 text-xs text-ink/60" title={name}>
             {name}
           </p>
-          {r.natBy && <p className="mt-0.5 text-xs text-brand">«{r.natBy}» гэснээс сонгов</p>}
+          {r.natBy && <p className="mt-0.5 text-xs text-brand">«{r.natBy}» гэж бичсэн тул сонгосон</p>}
           {r.supplierHs && (
             <p className={`mt-0.5 text-xs ${r.supplierHs === r.code ? "text-brand" : "text-ink/50"}`}>
               Нийлүүлэгч: <span className="tabular">{formatCode(r.supplierHs)}</span>
@@ -182,12 +182,12 @@ export function GoodsRow({
                     onChange={(e) => onAnswer(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && onReply(answer)}
                     placeholder="эсвэл өөрөө бичих…"
-                    aria-label="Тодруулга бичих"
+                    aria-label="Хариултаа бичих"
                     disabled={busy !== null}
                     className="min-w-0 flex-1 basis-[180px] rounded-full border border-ink/20 bg-paper px-3 py-1.5 text-sm focus:border-brand focus:outline-2 focus:outline-brand/25 disabled:opacity-50"
                   />
                   <button type="button" disabled={busy !== null || !answer.trim()} onClick={() => onReply(answer)} className={replyChip}>
-                    Илгээх
+                    Хариулах
                   </button>
                 </div>
               </>
@@ -212,7 +212,7 @@ export function GoodsRow({
                 ))}
                 {!allNats && fits.length < nats.length && (
                   <button type="button" onClick={() => setAllNats(true)} className="px-2 text-sm text-ink/65 underline-offset-4 hover:underline">
-                    Тайлбарт таарахгүй {nats.length - fits.length} кодыг харах
+                    Барааны тайлбартай таарахгүй {nats.length - fits.length} кодыг мөн харах
                   </button>
                 )}
               </div>
@@ -220,12 +220,12 @@ export function GoodsRow({
             {r.memory && r.memory.code === r.code && !r.edited && (
               <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink/75">
                 <span>
-                  {r.memory.similar ? "Төстэй" : "Энэ"} барааг өмнө <span className="tabular font-semibold">{formatCode(r.memory.code)}</span> гэж баталсан
+                  {r.memory.similar ? "Төстэй" : "Энэ"} бараанд өмнө <span className="tabular font-semibold">{formatCode(r.memory.code)}</span> кодыг баталсан
                   {r.memory.similar ? `: «${r.memory.description}»` : "."}
                 </span>
                 {!askNat && (
                   <button type="button" onClick={onConfirm} className={replyChip}>
-                    Үүнийг авах
+                    Энэ кодыг батлах
                   </button>
                 )}
               </p>
@@ -255,7 +255,7 @@ export function GoodsRow({
                       )}
                       {rival && (
                         <span className="ml-1.5 text-xs text-ink/55">
-                          · {fl.length ? fl.map((f) => FLAG_LABEL[f]).join(", ") : "хил дээр нэмэлт шаардлагагүй"}
+                          · {fl.length ? fl.map((f) => FLAG_LABEL[f]).join(", ") : "гаалийн нэмэлт шаардлагагүй"}
                         </span>
                       )}
                     </button>
@@ -266,13 +266,13 @@ export function GoodsRow({
             <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
               {!askNat && options.length === 0 && (
                 <button type="button" onClick={onConfirm} className="rounded-full bg-brand px-4 py-1.5 font-semibold text-on-brand hover:bg-brand-strong">
-                  Зөв
+                  Батлах
                 </button>
               )}
               <CodePicker r={r} i={i} onCode={onCode} onTyped={onTyped} />
               {!askNat && <NatPicker r={r} i={i} onNat={onNat} />}
               <button type="button" onClick={() => onSenior(true)} className="text-ink/65 underline-offset-4 hover:underline">
-                Ахлахад илгээх
+                Ахлахаар хянуулах
               </button>
             </div>
           </td>
@@ -291,11 +291,11 @@ export function GoodsRow({
                 <NatPicker r={r} i={i} onNat={onNat} />
                 {r.state === "senior" ? (
                   <button type="button" onClick={() => onSenior(false)} className="text-ink/65 underline-offset-4 hover:underline">
-                    Ахлахаас буцаах
+                    Хянуулахаа болих
                   </button>
                 ) : (
                   <button type="button" onClick={() => onSenior(true)} className="text-ink/65 underline-offset-4 hover:underline">
-                    Ахлахад илгээх
+                    Ахлахаар хянуулах
                   </button>
                 )}
               </div>

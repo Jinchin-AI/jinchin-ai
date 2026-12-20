@@ -41,7 +41,7 @@ export function CodeInput({ label, onCode, onCancel }: { label: string; onCode: 
         disabled={busy || !text.trim()}
         className="rounded-full border border-brand/40 bg-paper px-3 py-1 font-semibold text-brand hover:bg-brand hover:text-on-brand disabled:opacity-50"
       >
-        Авах
+        Сонгох
       </button>
       <button type="button" onClick={onCancel} className="text-ink/65 underline-offset-4 hover:underline">
         Болих

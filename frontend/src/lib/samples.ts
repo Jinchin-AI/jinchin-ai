@@ -1,4 +1,4 @@
-// Sample invoice lines for "Жишээ оруулах": a different mix of goods on every click.
+// Sample invoice lines for "Жишээгээр турших": a different mix of goods on every click.
 
 const CLEAR = [
   "Men's cotton knit T-shirt, short sleeve",
@@ -27,7 +27,7 @@ const CLEAR = [
   "Toothpaste, 100 g tubes",
   "Printer toner cartridges",
   "Ухаалаг гар утас, 128GB",
-  "Хүүхдийн хуванцар тоглоом машин",
+  "Хүүхдийн тоглоомын машин, хуванцар",
   "Портланд цемент, 50 кг уут",
   "Ноолууран сүлжмэл цамц, эмэгтэй",
   "Шар айраг, лаазтай",
@@ -35,12 +35,12 @@ const CLEAR = [
   "Зөөврийн компьютер",
   "Шаазан аяга",
   "Автомашины дугуй",
-  "Шуурхай гоймон",
-  "Эмэгтэй арьсан цүнх",
+  "Бэлэн гоймон",
+  "Эмэгтэй савхин цүнх",
   "Цахилгаан данх",
   "Хөлдөөсөн загас",
   "Тагтай хуванцар сав",
-  "Модон оффисын ширээ",
+  "Оффисын модон ширээ",
 ];
 
 // Lines that usually make the agent ask for a missing detail (material, knit or woven, size).

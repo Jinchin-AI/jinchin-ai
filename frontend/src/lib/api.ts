@@ -90,14 +90,14 @@ export type ClassifyResult = {
 export type ApiErrorKind = "offline" | "invalid" | "server" | "busy" | "config";
 
 const HTTP_ERRORS: Record<number, { kind: ApiErrorKind; message: string }> = {
-  401: { kind: "config", message: "Системийн тохиргоонд алдаа гарлаа." },
-  413: { kind: "invalid", message: "Хүсэлтийн хэмжээ хэтэрсэн байна." },
-  422: { kind: "invalid", message: "Барааны тайлбараа шалгана уу." },
-  429: { kind: "busy", message: "Хэт олон хүсэлт илгээсэн байна. Түр хүлээнэ үү." },
+  401: { kind: "config", message: "Системийн тохиргоо буруу байна." },
+  413: { kind: "invalid", message: "Илгээсэн мэдээллийн хэмжээ хэтэрсэн байна." },
+  422: { kind: "invalid", message: "Барааны нэр, тайлбараа шалгана уу." },
+  429: { kind: "busy", message: "Хэт олон удаа хандсан байна. Түр хүлээнэ үү." },
   500: { kind: "server", message: "Серверт алдаа гарлаа." },
   502: { kind: "offline", message: "Сервертэй холбогдож чадсангүй." },
-  503: { kind: "offline", message: "Үйлчилгээ түр боломжгүй байна." },
-  504: { kind: "offline", message: "Хүсэлтийн хугацаа хэтэрлээ." },
+  503: { kind: "offline", message: "Үйлчилгээ түр ажиллахгүй байна." },
+  504: { kind: "offline", message: "Сервер хугацаандаа хариу өгсөнгүй." },
 };
 
 export class ApiError extends Error {

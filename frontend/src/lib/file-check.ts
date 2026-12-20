@@ -35,19 +35,19 @@ function realKind(head: Uint8Array): Kind | "old-office" | "zip" | null {
 /** The file's kind, or a FileError: wrong format, empty, too large, or contents that do not match the name. */
 export async function checkFile(file: File): Promise<Kind> {
   const ext = file.name.toLowerCase().match(/\.([^.]+)$/)?.[1] ?? "";
-  if (ext === "xls") throw new FileError("Хуучин .xls файл дэмжигдэхгүй. Excel дээр нээгээд «Save As» → .xlsx болгож хадгалаад оруулна уу.");
+  if (ext === "xls") throw new FileError("Хуучин .xls файлыг унших боломжгүй. Excel дээр нээгээд «Save As» → .xlsx болгож хадгалаад оруулна уу.");
   const kind = KIND_BY_EXT[ext];
-  if (!kind) throw new FileError(`Энэ төрлийн файл дэмжигдэхгүй. Дэмждэг файл: ${SUPPORTED}.`);
+  if (!kind) throw new FileError(`Энэ төрлийн файлыг унших боломжгүй. Оруулж болох файл: ${SUPPORTED}.`);
   if (file.size === 0) throw new FileError("Файл хоосон байна.");
   if (file.size > MAX_FILE_MB * 1024 * 1024) throw new FileError(`Файл хэт том байна. ${MAX_FILE_MB} MB хүртэл файл оруулна уу.`);
 
   const real = realKind(new Uint8Array(await file.slice(0, 1024).arrayBuffer()));
   if (kind === "excel" && real === "old-office")
-    throw new FileError("Файл нууц үгтэй эсвэл хуучин .xls форматтай байна. Нууц үгийг нь аваад .xlsx болгож хадгалаад оруулна уу.");
+    throw new FileError("Файл нууц үгтэй эсвэл хуучин .xls форматтай байна. Нууц үгийг нь арилгаад .xlsx болгож хадгалаад оруулна уу.");
   const matches = kind === "excel" ? real === "zip" : kind === "text" ? real === null : real === kind;
   if (!matches) {
     if (real === null) throw new FileError(CORRUPT);
-    throw new FileError(`Файлын агуулга .${ext} нэртэйгээ таарахгүй байна. Эх програм дээр нь нээгээд зөв төрлөөр нь хадгалаад оруулна уу.`);
+    throw new FileError(`Файлын агуулга .${ext} өргөтгөлтэйгээ таарахгүй байна. Анх үүсгэсэн программаар нь нээж, зөв төрлөөр хадгалаад оруулна уу.`);
   }
   return kind;
 }
@@ -58,7 +58,7 @@ export async function orCorrupt<T>(read: () => Promise<T>, message = CORRUPT): P
     return await read();
   } catch (e) {
     if (e instanceof FileError) throw e;
-    if (e instanceof Error && e.name === "PasswordException") throw new FileError("Файл нууц үгтэй байна. Нууц үгийг нь аваад дахин оруулна уу.");
+    if (e instanceof Error && e.name === "PasswordException") throw new FileError("Файл нууц үгтэй байна. Нууц үгийг нь арилгаад дахин оруулна уу.");
     throw new FileError(e instanceof Error && e.name === "InvalidPDFException" ? CORRUPT : message);
   }
 }

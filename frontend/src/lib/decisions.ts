@@ -104,12 +104,12 @@ const missingColumn = (error: { code?: string } | null) => error?.code === "PGRS
 
 function fail(error: { message: string; code?: string } | null): never {
   if (error?.code === "PGRST205") {
-    throw new StorageError("Supabase дээр decisions хүснэгт үүсээгүй байна (docs/supabase.sql-ийг ажиллуулна).");
+    throw new StorageError("Supabase дээр decisions хүснэгт үүсгээгүй байна (docs/supabase.sql-ийг ажиллуулна).");
   }
   // No code: the request never got a proper answer (no internet, Supabase paused).
-  if (error && !error.code) throw new StorageError("Түүхийн сантай холбогдож чадсангүй. Интернэт холболтоо шалгана уу.");
+  if (error && !error.code) throw new StorageError("Мэдээллийн сантай холбогдож чадсангүй. Интернэт холболтоо шалгана уу.");
   // The database's own words are in English; keep them in brackets for whoever has to fix it.
-  throw new StorageError(`Түүхийн сан хүсэлтийг хүлээж авсангүй.${error ? ` (${error.code}: ${error.message})` : ""}`);
+  throw new StorageError(`Мэдээллийн сан хүсэлтийг хүлээж авсангүй.${error ? ` (${error.code}: ${error.message})` : ""}`);
 }
 
 const TIMEOUT = 20_000;
@@ -124,7 +124,7 @@ async function within<T>(ms: number, work: (signal: AbortSignal) => Promise<T>):
   } catch (e) {
     if (!signal.aborted) throw e;
     session = null; // the sign-in may be what hangs: start it again next time
-    throw new StorageError("Түүхийн сан хариу өгсөнгүй. Дараа дахин оролдоно уу.");
+    throw new StorageError("Мэдээллийн сан хариу өгсөнгүй. Дараа дахин оролдоно уу.");
   }
 }
 
@@ -206,7 +206,7 @@ export async function resolveDecision(id: string, chosen_code: string, note: str
     let { data, error } = await run(userId ? { ...patch, resolved_by: userId } : patch);
     if (missingColumn(error)) ({ data, error } = await run(patch));
     // No row matched: the database lets a review be closed only once.
-    if (error?.code === "PGRST116") throw new StorageError("Энэ барааг аль хэдийн шийдсэн байна. Жагсаалтаа шинэчилнэ үү.");
+    if (error?.code === "PGRST116") throw new StorageError("Энэ барааг аль хэдийн хянасан байна. Жагсаалтаа шинэчилнэ үү.");
     if (error) fail(error);
     return data as Decision;
   });
@@ -214,6 +214,6 @@ export async function resolveDecision(id: string, chosen_code: string, note: str
 
 export const STATUS_LABEL: Record<DecisionStatus, string> = {
   accepted: "Батлагдсан",
-  review: "Хянагдаж буй",
-  resolved: "Хянаж шийдсэн",
+  review: "Ахлах хянана",
+  resolved: "Ахлах хянасан",
 };

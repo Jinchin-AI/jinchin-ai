@@ -20,7 +20,7 @@ export function LookupCost({ nats, nat8 }: { nats: NatCode[]; nat8: string | nul
   const code = nat8 ?? (sameRates(nats.map((n) => n.code)) ? nats[0].code : null);
   const nat = nats.find((n) => n.code === code);
   if (!code || !nat)
-    return <p className="rounded-2xl bg-paper px-5 py-4 text-sm text-ink/65">8 оронтой кодоо сонгосны дараа татвар, зардлыг тооцно.</p>;
+    return <p className="rounded-2xl bg-paper px-5 py-4 text-sm text-ink/65">8 оронтой кодоо сонговол татвар, өртгийг тооцно.</p>;
   if (!rateOf(code, "mfn") || !rateOf(code, "vat"))
     return <p className="rounded-2xl bg-paper px-5 py-4 text-sm text-ink/65">gaali.mn дээр энэ кодын татварын хувь хэмжээ алга.</p>;
 
@@ -32,15 +32,15 @@ export function LookupCost({ nats, nat8 }: { nats: NatCode[]; nat8: string | nul
   const cost = amount && rate ? costOf({ code, value: amount * rate, qty: count, origin: s.origin, certificate: s.certificate }) : null;
 
   return (
-    <section aria-label="Татвар, зардлын тооцоо" className="grid gap-x-8 gap-y-5 rounded-2xl bg-paper p-5 md:grid-cols-2">
+    <section aria-label="Татвар, өртгийн тооцоо" className="grid gap-x-8 gap-y-5 rounded-2xl bg-paper p-5 md:grid-cols-2">
       <div className="flex flex-col gap-3">
-        <h2 className="text-xs font-medium text-ink/70">Татвар, зардлын тооцоо</h2>
+        <h2 className="text-xs font-medium text-ink/70">Татвар, өртгийн тооцоо</h2>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Гаалийн үнэ" hint="Тээвэр, даатгалыг оруулсан дүн">
+          <Field label="Гаалийн үнэ" hint="Тээвэр, даатгалын зардал орсон дүн">
             {(id) => <NumberInput id={id} value={value} onChange={setValue} placeholder="12,000" />}
           </Field>
           {perUnit && (
-            <Field label={`Тоо хэмжээ, ${unit}`} hint="Онцгой, түлшний татварт хэрэгтэй">
+            <Field label={`Тоо хэмжээ, ${unit}`} hint="Онцгой, түлшний татварыг тоо хэмжээгээр бодно">
               {(id) => <NumberInput id={id} value={qty} onChange={setQty} required={!!amount} />}
             </Field>
           )}
@@ -57,7 +57,7 @@ export function LookupCost({ nats, nat8 }: { nats: NatCode[]; nat8: string | nul
           <CostLedger cost={cost} qty={count} measure={nat.measure} />
         ) : (
           <div className="flex flex-col gap-2 text-sm text-ink/65">
-            <p>Гаалийн үнийг оруулахад гааль, НӨАТ, онцгой татвар болон импортын нийт өртөг гарна. Энэ хөтөч дээр тооцно, хаашаа ч илгээгдэхгүй.</p>
+            <p>Гаалийн үнийг оруулбал гаалийн татвар, НӨАТ, онцгой татвар болон импортын нийт өртөг гарна. Тооцоог энэ браузерт хийнэ, хаашаа ч илгээхгүй.</p>
             {rateNotes(code).map((n) => (
               <p key={n} className="text-[13px] text-warn">
                 {n}

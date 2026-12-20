@@ -24,7 +24,7 @@ async function forward(req: NextRequest, ctx: RouteContext<"/api/[...path]">): P
   let body: string | undefined;
   if (req.method === "POST") {
     body = await req.text();
-    if (body.length > MAX_BODY) return Response.json({ detail: "Хүсэлт хэт том байна." }, { status: 413 });
+    if (body.length > MAX_BODY) return Response.json({ detail: "Илгээсэн мэдээллийн хэмжээ хэтэрсэн байна." }, { status: 413 });
     headers["Content-Type"] = "application/json";
   }
 

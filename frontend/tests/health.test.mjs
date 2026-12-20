@@ -40,7 +40,7 @@ test("waiting for a reply: checking", () => {
 test("labels", () => {
   assert.deepEqual(SERVER_LABEL, {
     ready: "Систем бэлэн",
-    search: "Зөвхөн хайлтын горим",
+    search: "AI ажиллахгүй байна",
     offline: "Холболт тасарсан",
     checking: "Холбогдож байна…",
   });

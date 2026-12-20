@@ -10,8 +10,8 @@ import { TARIFF_DATE } from "./tariff";
 export type CostSheetInput = { settings: CostSettings; fx: Fx };
 
 const HEADER = [
-  "№", "Барааны тайлбар", "БТКУС код", "Гарал үүсэл", "Үнэ", "Гаалийн үнэ, ₮", "Гааль", "Гаалийн татвар, ₮", "Нэгжийн татвар, ₮",
-  "Тоо хэмжээ", "Онцгой, түлшний татвар, ₮", "НӨАТ", "НӨАТ, ₮", "Нийт татвар, ₮", "Импортын нийт өртөг, ₮", "Тэмдэглэл",
+  "№", "Барааны нэр", "БТКУС код", "Гарал үүсэл", "Үнэ", "Гаалийн үнэ, ₮", "Гааль, %", "Гаалийн татвар, ₮", "Нэгжид ногдох татвар, ₮",
+  "Тоо хэмжээ", "Онцгой, түлшний татвар, ₮", "НӨАТ, %", "НӨАТ, ₮", "Нийт татвар, ₮", "Импортын нийт өртөг, ₮", "Тэмдэглэл",
 ];
 const WIDTHS = [5, 40, 12, 13, 13, 17, 8, 17, 16, 11, 18, 8, 17, 17, 20, 60];
 const HEAD_ROW = 6;
@@ -19,7 +19,7 @@ const FIRST = HEAD_ROW + 1;
 
 const MISSING: Record<Exclude<RowCost["state"], "done">, string> = {
   code: "Тооцоонд ороогүй: 8 оронтой код сонгоогүй.",
-  rates: "Тооцоонд ороогүй: gaali.mn дээр хувь хэмжээ алга.",
+  rates: "Тооцоонд ороогүй: gaali.mn дээр татварын хувь хэмжээ алга.",
   value: "Тооцоонд ороогүй: үнэ дутуу.",
 };
 
@@ -31,9 +31,9 @@ export function addCostSheet(wb: Workbook, name: string, rows: Row[], { settings
 
   const ws = wb.addWorksheet(name);
   ws.addRow(["Валют", "", settings.currency]);
-  ws.addRow(["Ханш, ₮", "", rate, settings.fx == null ? `Гаалийн ханш, ${fx.date}` : "Өөрөө оруулсан"]);
-  ws.addRow(["Тээвэр, даатгал", "", parseAmount(settings.freight) ?? 0, "Үнийн дүнгээр нь бараанд хуваарилав"]);
-  ws.addRow([`Ойролцоо тооцоо. Хувь хэмжээ: gaali.mn, ${TARIFF_DATE}. Татварын чөлөөлөлт, гаалийн хураамж ороогүй. Мэдүүлэхийн өмнө шалгана уу.`]);
+  ws.addRow(["Ханш, ₮", "", rate, settings.fx == null ? `Гаалийн ханш, ${fx.date}` : "Гараар оруулсан ханш"]);
+  ws.addRow(["Тээвэр, даатгал", "", parseAmount(settings.freight) ?? 0, "Барааны үнийн дүнд хувь тэнцүүлэн хуваарилсан"]);
+  ws.addRow([`Ойролцоо тооцоо. Татварын хувь хэмжээ: gaali.mn, ${TARIFF_DATE}. Татварын чөлөөлөлт, гаалийн хураамж ороогүй. Мэдүүлэхийн өмнө шалгана уу.`]);
   ws.addRow([]);
   ws.addRow(HEADER);
   const last = FIRST + rows.length - 1;
@@ -64,11 +64,11 @@ export function addCostSheet(wb: Workbook, name: string, rows: Row[], { settings
         )
       : 0;
     const notes = [
-      cost.total == null ? "Тоо хэмжээг бичихэд татвар бодогдоно." : "",
+      cost.total == null ? "Тоо хэмжээг бичихэд татвар тооцогдоно." : "",
       cost.deal
         ? cost.deal.applied
-          ? `${cost.deal.name} гарал үүслийн гэрчилгээгээр гааль ${percent(cost.deal.rate)}.`
-          : `${cost.deal.name} гарал үүслийн гэрчилгээтэй бол гааль ${percent(cost.deal.rate)}, ${mnt(cost.deal.saves)} хэмнэнэ.`
+          ? `${cost.deal.name}: гарал үүслийн гэрчилгээгээр гаалийн татвар ${percent(cost.deal.rate)} болсон.`
+          : `${cost.deal.name}: гарал үүслийн гэрчилгээтэй бол гаалийн татвар ${percent(cost.deal.rate)} болж, ${mnt(cost.deal.saves)} хэмнэнэ.`
         : "",
       ...cost.notes,
     ].filter(Boolean);

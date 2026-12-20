@@ -87,7 +87,7 @@ export function CurrencyField({ s, set, required }: { s: CostSettings; set: (pat
 export function RateField({ s, set, fx }: { s: CostSettings; set: (patch: Partial<CostSettings>) => void; fx: Fx }) {
   const day = s.currency ? fx.rates[s.currency] : undefined;
   return (
-    <Field label="Ханш, ₮" hint={s.fx == null ? `Гаалийн ханш, ${fx.date}` : "Өөрөө оруулсан"}>
+    <Field label="Ханш, ₮" hint={s.fx == null ? `Гаалийн ханш, ${fx.date}` : "Таны оруулсан ханш"}>
       {(id) => (
         <NumberInput
           id={id}

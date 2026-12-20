@@ -77,7 +77,7 @@ export function SupplierLetter({ list, onClose }: { list: Asked[]; onClose: () =
           ))}
         </div>
       </div>
-      <p className="mt-1 text-sm text-ink/70">{asked.length} барааны асуулт. Хуулаад имэйлдээ тавина уу. Үнийн мэдээлэл ороогүй.</p>
+      <p className="mt-1 text-sm text-ink/70">{asked.length} барааны асуулт. Хуулж аваад имэйлээр илгээнэ үү. Үнийн мэдээлэл ороогүй.</p>
 
       {missing ? (
         <div className="my-4 flex h-72 flex-col items-center justify-center gap-3 rounded-xl border border-ink/15 text-sm" aria-live="polite">

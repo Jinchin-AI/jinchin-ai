@@ -155,9 +155,9 @@ class Agent(unittest.TestCase):
         out, _, _ = run("Toyota Prius hybrid battery pack", CAMERA, "Battery pack for hybrid vehicle", decision("850750"))
         self.assertTrue(out["needs_review"])
         self.assertLess(out["confidence"], 0.7)
-        self.assertEqual(out["clarifying_question"], "Аккумулятор нь ямар төрлийн вэ?")
+        self.assertEqual(out["clarifying_question"], "Ямар төрлийн аккумулятор вэ?")
         self.assertIn("Литий-ион", out["quick_replies"])
-        self.assertIn("таамаг", out["reason"])
+        self.assertIn("таамгаар", out["reason"])
         answered, _, _ = run("Toyota Prius hybrid battery pack (Литий-ион)", CAMERA, "Lithium-ion battery pack for hybrid vehicle", decision("850760"))
         self.assertNotIn("clarifying_question", answered)
 

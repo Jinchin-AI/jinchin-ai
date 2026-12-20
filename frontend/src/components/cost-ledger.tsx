@@ -30,8 +30,8 @@ function rateNote(t: Tax, qty: number | null, measure: string | null | undefined
 /** What a certificate of origin saves, or would save. */
 export function dealText(deal: NonNullable<Cost["deal"]>): string {
   return deal.applied
-    ? `${deal.name} гарал үүслийн гэрчилгээгээр гааль ${percent(deal.rate)}. ${mnt(deal.saves)} хэмнэв.`
-    : `${deal.name} гарал үүслийн гэрчилгээтэй бол гааль ${percent(deal.rate)}, ${mnt(deal.saves)} хэмнэнэ.`;
+    ? `${deal.name}: гарал үүслийн гэрчилгээгээр гаалийн татвар ${percent(deal.rate)} болж, ${mnt(deal.saves)} хэмнэлээ.`
+    : `${deal.name}: гарал үүслийн гэрчилгээтэй бол гаалийн татвар ${percent(deal.rate)} болж, ${mnt(deal.saves)} хэмнэнэ.`;
 }
 
 /** The taxes of one product, from its customs value to the total. */
@@ -61,7 +61,7 @@ export function CostLedger({ cost, qty, measure }: { cost: Cost; qty: number | n
 export function EstimateNote() {
   return (
     <p className="text-xs text-ink/60">
-      Ойролцоо тооцоо. Татварын чөлөөлөлт, гаалийн хураамж ороогүй. Хувь хэмжээ: gaali.mn, {TARIFF_DATE}. Мэдүүлэхийн өмнө gaali.mn дээр шалгана уу.
+      Ойролцоо тооцоо. Татварын чөлөөлөлт, гаалийн хураамж ороогүй. Татварын хувь хэмжээ: gaali.mn, {TARIFF_DATE}. Мэдүүлэхийн өмнө gaali.mn дээр шалгана уу.
     </p>
   );
 }

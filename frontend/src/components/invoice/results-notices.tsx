@@ -12,14 +12,14 @@ export function IncompleteNotice({ batch, warning, onRetry }: { batch: Batch; wa
   return (
     <div id="batch-left" role="alert" className="flex flex-col items-start gap-2 rounded-2xl border border-warn/40 bg-warn/[0.06] px-4 py-3.5 text-sm">
       <p className="flex items-start gap-2 font-semibold text-warn">
-        <AlertIcon className="mt-0.5 size-4 shrink-0" /> Ангилал бүрэн дуусаагүй байна.
+        <AlertIcon className="mt-0.5 size-4 shrink-0" /> Зарим барааны код гараагүй байна.
       </p>
       <p>
-        {batch.total} бараанаас {batch.done} бараа амжилттай ангилагдсан. Үлдсэн {batch.left} барааг ангилсны дараа Excel татах боломжтой.
+        {batch.total} бараанаас {batch.done} барааны код гарсан. Үлдсэн {batch.left} барааны код гарсны дараа Excel татах боломжтой.
       </p>
       {warning && <p className="text-ink/65">Шалтгаан: {warning}</p>}
       <button type="button" onClick={onRetry} className={`${pill} mt-1 bg-brand py-2 text-on-brand hover:bg-brand-strong`}>
-        Үлдсэн {batch.left} барааг дахин ангилах
+        Үлдсэн {batch.left} барааны кодыг олох
       </button>
     </div>
   );
@@ -32,14 +32,14 @@ export function RunStats({ rows, seconds }: { rows: Row[]; seconds: number }) {
   return (
     <p className="flex flex-wrap gap-x-2 px-2 text-sm">
       <span>
-        <span className="tabular font-semibold">{rows.length}</span> барааг <span className="tabular font-semibold">{time}</span> ангиллаа:
+        <span className="tabular font-semibold">{rows.length}</span> барааны кодыг <span className="tabular font-semibold">{time}</span> гаргалаа:
       </span>
       <span className="font-semibold text-brand">
-        <span className="tabular">{auto}</span> шууд бэлэн{rows.length > auto && ","}
+        <span className="tabular">{auto}</span> бараа шууд бэлэн{rows.length > auto && ","}
       </span>
       {rows.length > auto && (
         <span className="font-semibold text-warn">
-          <span className="tabular">{rows.length - auto}</span> шалгах
+          <span className="tabular">{rows.length - auto}</span> барааг шалгах хэрэгтэй
         </span>
       )}
     </p>
@@ -59,7 +59,7 @@ export function ExportStatus({ excel, history, onRetry }: { excel: ExcelMessage 
       {history.state === "saving" && <p className="pl-6 text-ink/65">Түүхэнд хадгалж байна…</p>}
       {history.state === "saved" && (
         <p className="flex items-start gap-2">
-          <CheckIcon className="mt-0.5 size-4 shrink-0 text-brand" /> Түүхэнд хадгалагдлаа.
+          <CheckIcon className="mt-0.5 size-4 shrink-0 text-brand" /> Түүхэнд хадгаллаа.
         </p>
       )}
       {history.state === "error" && (
@@ -86,7 +86,7 @@ export function BorderSummary({ rows }: { rows: Row[] }) {
     <p className="flex flex-wrap gap-x-3 gap-y-1 px-2 text-xs text-ink/65">
       {flagCount.length > 0 && (
         <span>
-          Хил дээр:{" "}
+          Гаалийн шаардлага:{" "}
           {flagCount.map(({ f, n }, k) => (
             <span key={f} title={FLAG_HINT[f]}>
               {k > 0 && " · "}
@@ -97,7 +97,7 @@ export function BorderSummary({ rows }: { rows: Row[] }) {
       )}
       {toConvert > 0 && (
         <span>
-          <span className="tabular font-semibold text-ink/80">{toConvert}</span> мөрөнд тоог мэдүүлгийн нэгжээр оруулна
+          <span className="tabular font-semibold text-ink/80">{toConvert}</span> барааны тоо хэмжээг мэдүүлгийн нэгжээр оруулна уу
         </span>
       )}
     </p>

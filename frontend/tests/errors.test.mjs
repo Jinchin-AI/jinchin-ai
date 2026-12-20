@@ -28,14 +28,14 @@ const MALFORMED = "Серверээс буруу хариу ирлээ. Дахи
 const INCOMPLETE = "Серверээс дутуу хариу ирлээ. Дахин оролдоно уу.";
 
 const TABLE = [
-  [401, "config", "Системийн тохиргоонд алдаа гарлаа."],
-  [413, "invalid", "Хүсэлтийн хэмжээ хэтэрсэн байна."],
-  [422, "invalid", "Барааны тайлбараа шалгана уу."],
-  [429, "busy", "Хэт олон хүсэлт илгээсэн байна. Түр хүлээнэ үү."],
+  [401, "config", "Системийн тохиргоо буруу байна."],
+  [413, "invalid", "Илгээсэн мэдээллийн хэмжээ хэтэрсэн байна."],
+  [422, "invalid", "Барааны нэр, тайлбараа шалгана уу."],
+  [429, "busy", "Хэт олон удаа хандсан байна. Түр хүлээнэ үү."],
   [500, "server", "Серверт алдаа гарлаа."],
   [502, "offline", "Сервертэй холбогдож чадсангүй."],
-  [503, "offline", "Үйлчилгээ түр боломжгүй байна."],
-  [504, "offline", "Хүсэлтийн хугацаа хэтэрлээ."],
+  [503, "offline", "Үйлчилгээ түр ажиллахгүй байна."],
+  [504, "offline", "Сервер хугацаандаа хариу өгсөнгүй."],
   [418, "server", "Серверт алдаа гарлаа."], // any other status
 ];
 for (const [status, kind, message] of TABLE)
@@ -95,9 +95,9 @@ test("Retry-After: seconds, a date, or nothing usable", async () => {
   for (const h of [null, "", "0", "-5", "soon", "Sat, 19 Dec 2026 09:00:00 GMT"]) assert.equal(retryAfterSeconds(h), undefined, String(h));
   const limited = (status, after) => reply(() => new Response("", { status, headers: { "Retry-After": after } }));
   limited(429, "3600");
-  await fails(classify("x"), "busy", "Хэт олон хүсэлт илгээсэн байна. Түр хүлээнэ үү. 60 минутын дараа дахин оролдоно уу.");
+  await fails(classify("x"), "busy", "Хэт олон удаа хандсан байна. Түр хүлээнэ үү. 60 минутын дараа дахин оролдоно уу.");
   limited(503, "30");
-  await fails(classify("x"), "offline", "Үйлчилгээ түр боломжгүй байна. 30 секундийн дараа дахин оролдоно уу.");
+  await fails(classify("x"), "offline", "Үйлчилгээ түр ажиллахгүй байна. 30 секундийн дараа дахин оролдоно уу.");
 });
 
 test("supplier codes: unknown ones may be missing, but a bad reply is an error", async () => {

@@ -17,7 +17,7 @@ export type TaxKind = "duty" | "excise" | "luxury" | "fuel" | "vat";
 export const TAX_NAME: Record<TaxKind, string> = {
   duty: "Гаалийн татвар",
   excise: "Онцгой албан татвар",
-  luxury: "Онцгой, 360 сая₮-өөс дээш хэсэгт",
+  luxury: "Онцгой татвар, 360 сая₮-өөс дээш хэсэгт",
   fuel: "Түлшний албан татвар",
   vat: "НӨАТ",
 };
@@ -113,7 +113,7 @@ export function rateNotes(code: string, on = new Date()): string[] {
   const usual = rateOf(code, "mfn", on);
   const notes: string[] = [];
   if (usual?.other != null)
-    notes.push(`gaali.mn дээр ${usual.value}% ба ${usual.other}% гэсэн хоёр гааль зэрэг хүчинтэй байна. Сүүлд тогтоосон ${usual.value}%-иар тооцлоо.`);
+    notes.push(`gaali.mn дээр гаалийн татварын ${usual.value}% ба ${usual.other}% гэсэн хоёр хувь зэрэг хүчинтэй байна. Сүүлд тогтоосон ${usual.value}%-иар тооцлоо.`);
   for (const kind of ["mfn", "vat", "excise", "fuel"] as const) {
     const ended = rateOf(code, kind, on)?.expired;
     const name = TAX_NAME[kind === "mfn" ? "duty" : kind];

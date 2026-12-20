@@ -74,7 +74,7 @@ test("saved, but the answer was lost: saving again makes no duplicates", async (
 
 test("a database error is reported with its message", async () => {
   table(() => Response.json({ code: "42501", message: "permission denied" }, { status: 403 }));
-  await assert.rejects(saveDecisions([toSave([row("ready")], {}, [])[0].decision]), /Түүхийн сан хүсэлтийг хүлээж авсангүй.*42501: permission denied/);
+  await assert.rejects(saveDecisions([toSave([row("ready")], {}, [])[0].decision]), /Мэдээллийн сан хүсэлтийг хүлээж авсангүй.*42501: permission denied/);
 });
 
 test("database without the audit columns: saved without them, with the same id", async () => {
@@ -90,7 +90,7 @@ test("a review that someone else already resolved", async () => {
     String(url).includes("/rest/v1/decisions")
       ? Response.json({ code: "PGRST116", message: "Cannot coerce the result to a single JSON object" }, { status: 406 })
       : Response.json({ msg: "off" }, { status: 422 });
-  await assert.rejects(resolveDecision(newId(), "610910", null), (e) => e instanceof StorageError && /аль хэдийн шийдсэн/.test(e.message));
+  await assert.rejects(resolveDecision(newId(), "610910", null), (e) => e instanceof StorageError && /аль хэдийн хянасан/.test(e.message));
 });
 
 test("a database that never answers: every call stops waiting", async () => {

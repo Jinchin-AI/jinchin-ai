@@ -8,8 +8,8 @@ const CYRILLIC = /[Ѐ-ӿ]/;
 /** The steps backend/agent.py runs for one item; translation only happens for Cyrillic text. */
 export function agentStages(text: string): string[] {
   return [
-    ...(CYRILLIC.test(text) ? ["Монгол тайлбарыг орчуулж байна"] : []),
-    "5,613 зургаан оронтой кодоос хайж байна",
+    ...(CYRILLIC.test(text) ? ["Барааны нэрийг орчуулж байна"] : []),
+    "5,613 кодоос хайж байна",
     "gaali.mn-ийн бүлгийн тайлбарыг уншиж байна",
     "Ангиллын дүрмээр кодыг сонгож байна",
   ];

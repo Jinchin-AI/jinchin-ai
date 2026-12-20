@@ -29,9 +29,9 @@ export function Accuracy() {
     <section aria-label="Хэмжсэн нарийвчлал" className="flex flex-col gap-4 rounded-3xl bg-ink/[0.03] p-5 md:p-6">
       <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
         <Figure value={share(main.right8, main.n8)} text="8 оронтой код яг таарсан" />
-        <Figure value={share(main.readyRight8, main.readyN8)} text="«Бэлэн» гэж гаргасан нь зөв байсан" />
+        <Figure value={share(main.readyRight8, main.readyN8)} text="«Бэлэн» гэсэн код зөв байсан" />
         <p className="max-w-[360px] flex-1 basis-[260px] text-[13px] leading-5 text-ink/70">
-          Загварын сургалтад ороогүй, gaali.mn өөрөө ангилсан {main.n} бараагаар {main.date}-нд хэмжив.
+          gaali.mn өөрөө ангилсан, загварын сургалтад ороогүй {main.n} бараагаар {main.date}-нд хэмжсэн.
         </p>
       </div>
       <details className="text-[13px]">
@@ -40,7 +40,7 @@ export function Accuracy() {
           <table className="w-full min-w-[560px] text-left">
             <thead className="text-xs text-ink/60">
               <tr>
-                {["Багц", "Бараа", "6 орон зөв", "8 орон зөв", "Шууд бэлэн", "Бэлэн нь зөв"].map((h) => (
+                {["Жишиг бараа", "Тоо", "6 орон зөв", "8 орон зөв", "Шууд бэлэн", "«Бэлэн» нь зөв"].map((h) => (
                   <th key={h} scope="col" className="py-2 pr-4 font-medium">
                     {h}
                   </th>
@@ -62,8 +62,8 @@ export function Accuracy() {
           </table>
         </div>
         <p className="mt-3 max-w-[720px] text-ink/65">
-          gaali.mn-ийн багц голчлон хүнсний ногоо, жимс, мах тул бусад төрлийн бараанд өөр гарч болно. АНУ-ын шийдвэрүүд нь ангилахад маргаантай
-          байсан бараа бөгөөд зөвхөн 6 оронг нь харьцуулав. Загвар: {main.model}.
+          gaali.mn-ийн бараа голчлон хүнсний ногоо, жимс, мах тул бусад төрлийн бараанд үр дүн өөр гарч болно. АНУ-ын шийдвэрт орсон нь ангилахад
+          маргаантай байсан бараа бөгөөд кодын зөвхөн эхний 6 орныг харьцуулсан. AI загвар: {main.model}.
         </p>
       </details>
     </section>

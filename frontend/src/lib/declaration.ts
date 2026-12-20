@@ -29,10 +29,10 @@ function qtyCell(qty: string): number | string {
 /** Who settled the code: for the "Үндэслэл" sheet and the printed report. */
 export function decidedBy(row: Row): string {
   if (row.edited) return "Зуучлагч гараар сонгосон";
-  if (row.clarified?.length) return `AI, тодруулгын дараа (${answersOf(row.clarified).map((a) => `«${a}»`).join(", ")})`;
+  if (row.clarified?.length) return `AI, нэмэлт хариултаар (${answersOf(row.clarified).map((a) => `«${a}»`).join(", ")})`;
   if (row.readyBy && READY_LABEL[row.readyBy]) return READY_LABEL[row.readyBy] as string;
-  if (row.state === "ready") return `${row.result.decided_by === "agent" ? "AI" : "Хайлт"}${row.auto ? "" : ", зуучлагч баталгаажуулсан"}`;
-  return "Шийдээгүй";
+  if (row.state === "ready") return `${row.result.decided_by === "agent" ? "AI" : "Хайлт"}${row.auto ? "" : ", зуучлагч баталсан"}`;
+  return "Батлаагүй";
 }
 
 const norm = (v: string) => v.replace(/\s+/g, " ").trim().toLowerCase();
@@ -114,8 +114,8 @@ export async function buildWorkbook(
 
   const decl = wb.addWorksheet(sheetName(wb, "Мэдүүлэг"));
   decl.addRow([
-    "№", "Нэхэмжлэхийн мөр", "Барааны тайлбар", "БТКУС код", "Барааны нэр (gaali.mn)", "Хэмжих нэгж", "Тоо хэмжээ",
-    "Нэхэмжлэх дээр", "Гарал үүсэл", ...FLAGS.map((f) => FLAG_LABEL[f]), "Хөнгөлөлттэй гааль", "Төлөв", "Тэмдэглэл",
+    "№", "Нэхэмжлэхийн мөр", "Барааны нэр", "БТКУС код", "БТКУС дахь нэр", "Хэмжих нэгж", "Тоо хэмжээ",
+    "Нэхэмжлэх дэх тоо", "Гарал үүсэл", ...FLAGS.map((f) => FLAG_LABEL[f]), "Хөнгөлөлттэй тариф", "Төлөв", "Тэмдэглэл",
   ]);
   rows.forEach((r, i) => {
     const flags = codeFlags(r.result, r.code, r.nat);
@@ -123,9 +123,9 @@ export async function buildWorkbook(
     const q = declQuantity(r);
     const notes = [
       r.state === "check" ? checkReason(r) : "",
-      r.nat ? "" : nats.length ? "8 оронтой дэд кодоо сонгоно" : "8 оронтой код олдсонгүй",
-      r.natBy ? `8 оронтой кодыг «${r.natBy}» гэснээс сонгов.` : "",
-      q.needsInput ? `Тоог ${unitBy(q.unit)} оруулна` : "",
+      r.nat ? "" : nats.length ? "8 оронтой кодоо сонгоно уу." : "8 оронтой код олдсонгүй.",
+      r.natBy ? `«${r.natBy}» гэж бичсэн тул энэ 8 оронтой кодыг сонгосон.` : "",
+      q.needsInput ? `Тоо хэмжээг ${unitBy(q.unit)} оруулна уу.` : "",
     ].filter(Boolean);
     const invoiceQty = [r.line?.qty, r.line?.unit].filter(Boolean).join(" ");
     const origin = rowOrigin(r, costs?.settings.origin);
@@ -134,7 +134,7 @@ export async function buildWorkbook(
       i + 1,
       rowNo[i] ?? "",
       r.source,
-      r.nat ?? `${r.code} (8 орон дутуу)`,
+      r.nat ?? `${r.code} (дутуу)`,
       codeName(r),
       q.unit ? `${unitLabel(q.unit)} (${q.unit})` : "",
       qtyCell(q.qty),
@@ -153,8 +153,8 @@ export async function buildWorkbook(
 
   const audit = wb.addWorksheet(sheetName(wb, "Үндэслэл"));
   audit.addRow([
-    "№", "Барааны тайлбар", "Эцсийн код", "Шийдсэн", "AI-ийн санал", "Тохирох магадлал", "Ангиллын дүрэм", "Үндэслэл",
-    "Ангиллын зам", "AI-ийн алхмууд", "gaali.mn",
+    "№", "Барааны нэр", "Эцсийн код", "Хэрхэн сонгосон", "AI-ийн санал", "Тохирох магадлал", "Ангиллын дүрэм", "Үндэслэл",
+    "Бүлэг, зүйл, дэд зүйл", "AI-ийн алхмууд", "gaali.mn",
   ]);
   rows.forEach((r, i) => {
     const res = r.result;
@@ -171,7 +171,7 @@ export async function buildWorkbook(
       formatCode(res.code),
       res.confidence != null ? `${Math.round(res.confidence * 100)}%` : "",
       res.gir_rule ?? "",
-      r.edited ? `AI-ийн ${formatCode(res.code)} кодыг гараар өөрчилсөн.` : res.reason,
+      r.edited ? `AI-ийн санал болгосон ${formatCode(res.code)} кодын оронд гараар сонгосон.` : res.reason,
       path,
       steps(res.steps),
       link ? gaaliUrl(link) : "",

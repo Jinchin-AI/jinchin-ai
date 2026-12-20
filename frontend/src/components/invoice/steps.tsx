@@ -4,7 +4,7 @@ import { CheckIcon } from "../icons";
 export function Steps({ step }: { step: number }) {
   return (
     <ol aria-label="Алхмууд" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-      {["Нэхэмжлэхээ оруулна", "Анхаарах мөрүүдийг нягтална", "Excel татаж авна"].map((label, idx) => {
+      {["Нэхэмжлэхээ оруулах", "Эргэлзээтэй кодыг шалгах", "Excel татах"].map((label, idx) => {
         const n = idx + 1;
         const current = n === step;
         const done = n < step;

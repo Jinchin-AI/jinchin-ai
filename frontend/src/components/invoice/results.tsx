@@ -160,8 +160,8 @@ export function Results({
     try {
       const { blob, fileName, keptOriginal } = await buildWorkbook(sourceData, rows, { settings, fx });
       download(fileName, blob);
-      const copied = /\.xlsx$/i.test(sourceData.file?.name ?? "") && !keptOriginal ? " Эх файлыг хуулж чадсангүй, нэхэмжлэхийг шинэ хуудсанд хууллаа." : "";
-      setExcel({ ok: true, text: `Excel файл амжилттай татагдлаа.${copied}` });
+      const copied = /\.xlsx$/i.test(sourceData.file?.name ?? "") && !keptOriginal ? " Эх файлыг хэвээр нь хадгалж чадаагүй тул нэхэмжлэхийг шинэ хуудсанд хуулсан." : "";
+      setExcel({ ok: true, text: `Excel файлыг татлаа.${copied}` });
     } catch {
       setExcel({ ok: false, text: "Excel файл үүсгэж чадсангүй." });
       return;
@@ -235,7 +235,7 @@ export function Results({
 
       {!progress && batch.complete && check > 0 && (
         <p className="px-2 text-xs text-ink/65">
-          {check} барааг нягтлах шаардлагатай. Баталгаажуулаагүй мөрүүд Excel-д «Шалгах» төлөвтэй гарна.
+          {check} барааны кодыг шалгана уу. Батлаагүй бараа Excel-д «Шалгах» төлөвтэй гарна.
         </p>
       )}
 
@@ -256,13 +256,13 @@ export function Results({
                 #
               </th>
               <th scope="col" className="px-2 py-2.5 font-medium">
-                Барааны тайлбар
+                Бараа
               </th>
               <th scope="col" className="w-[220px] px-2 py-2.5 font-medium">
                 БТКУС код
               </th>
               <th scope="col" className="w-[190px] px-2 py-2.5 font-medium">
-                Татвар (тооцоо)
+                Татвар (ойролцоо)
               </th>
               <th scope="col" className="hidden w-[112px] px-2 py-2.5 font-medium lg:table-cell">
                 Төлөв
@@ -308,7 +308,7 @@ export function Results({
             {shown.length === 0 && pending.length === 0 && (
               <tr>
                 <td colSpan={6} className="px-4 py-10 text-center text-ink/60">
-                  Энэ шүүлтэд бараа алга. «Бүгд»-ийг сонгоно уу.
+                  Тохирох бараа алга. «Бүгд»-ийг сонгох эсвэл хайлтаа арилгана уу.
                 </td>
               </tr>
             )}

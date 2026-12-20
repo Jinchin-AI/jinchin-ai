@@ -64,7 +64,7 @@ function Pages({ source, rows, costs, settings, fx }: Props) {
     <article className="print-report text-[12px] leading-[1.45]">
       <header className="flex items-end justify-between gap-6 border-b-2 border-ink pb-3">
         <div>
-          <h1 className="text-[20px] font-bold">БТКУС ангиллын тайлан</h1>
+          <h1 className="text-[20px] font-bold">Барааны БТКУС кодын тайлан</h1>
           <p className="mt-1">
             {source} · {isoDay(new Date())} · {rows.length} бараа: {ready} бэлэн{ready < rows.length && `, ${rows.length - ready} шалгах`}
           </p>
@@ -87,7 +87,7 @@ function Pages({ source, rows, costs, settings, fx }: Props) {
             1 {settings.currency} = {fxRate}₮{settings.fx == null && ` (гаалийн ханш, ${fx.date})`}.
             {!!parseAmount(settings.freight) && ` Гаалийн үнэд тээвэр, даатгалын ${settings.freight} ${settings.currency} орсон.`}
             {sum.saves > 0 && ` Гарал үүслийн гэрчилгээ бүрдүүлбэл ${mnt(sum.saves)} хэмнэх боломжтой.`}
-            {sum.saved > 0 && ` Гарал үүслийн гэрчилгээгээр ${mnt(sum.saved)} хэмнэв.`}
+            {sum.saved > 0 && ` Гарал үүслийн гэрчилгээгээр ${mnt(sum.saved)} хэмнэлээ.`}
           </p>
         </section>
       )}
@@ -148,18 +148,18 @@ function Pages({ source, rows, costs, settings, fx }: Props) {
                 <p>{codeName(r)}</p>
                 {r.state !== "ready" && (
                   <p>
-                    <b>{ask ? "Тодруулах" : STATE_LABEL[r.state]}:</b> {ask || "гаалийн зуучлагч нягтална."}
+                    <b>{ask ? "Тодруулах" : STATE_LABEL[r.state]}:</b> {ask || "мэдүүлэхийн өмнө гаалийн зуучлагч кодыг батална."}
                   </p>
                 )}
                 <p>
-                  {r.edited ? `AI-ийн санал болгосон ${formatCode(r.result.code)} кодыг гараар өөрчилсөн.` : r.result.reason}
-                  {r.natBy && ` 8 оронтой кодыг «${r.natBy}» гэснээс сонгов.`}
-                  {!!r.clarified?.length && ` Тодруулга: ${answersOf(r.clarified).join(", ")}.`}
+                  {r.edited ? `AI-ийн санал болгосон ${formatCode(r.result.code)} кодын оронд гараар сонгосон.` : r.result.reason}
+                  {r.natBy && ` «${r.natBy}» гэж бичсэн тул энэ 8 оронтой кодыг сонгосон.`}
+                  {!!r.clarified?.length && ` Тодруулсан мэдээлэл: ${answersOf(r.clarified).join(", ")}.`}
                 </p>
                 {facts.length > 0 && <p>{facts.join(" · ")}</p>}
                 {c.state === "done" && c.cost.deal && <p>{dealText(c.cost.deal)}</p>}
                 <p className="text-[11px] text-ink/75">
-                  {r.state === "ready" && `Шийдсэн: ${decidedBy(r)}. `}
+                  {r.state === "ready" && `Хэрхэн сонгосон: ${decidedBy(r)}. `}
                   {!r.edited && r.result.steps?.map((s, k) => `${k + 1}) ${stepText(s)}. `)}
                 </p>
               </div>
@@ -169,9 +169,9 @@ function Pages({ source, rows, costs, settings, fx }: Props) {
       </ol>
 
       <footer className="mt-3 break-inside-avoid border-t border-ink pt-2 text-[11px]">
-        Кодын жагсаалт, татварын хувь хэмжээ: gaali.mn, {TARIFF_DATE}. Татвар нь ойролцоо тооцоо, чөлөөлөлт, гаалийн хураамж ороогүй. «
-        {STATE_LABEL.check}» төлөвтэй кодыг мэдүүлэхийн өмнө гаалийн зуучлагч баталгаажуулна.
-        {model?.model && ` Загвар: ${model.model}${model.prompt_version ? `, ${model.prompt_version}` : ""}.`}
+        Кодын жагсаалт, татварын хувь хэмжээ: gaali.mn, {TARIFF_DATE}. Татварыг ойролцоогоор тооцсон, чөлөөлөлт, гаалийн хураамж ороогүй. «
+        {STATE_LABEL.check}» төлөвтэй кодыг мэдүүлэхийн өмнө гаалийн зуучлагч шалгаж батална.
+        {model?.model && ` AI загвар: ${model.model}${model.prompt_version ? `, ${model.prompt_version}` : ""}.`}
       </footer>
     </article>
   );

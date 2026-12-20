@@ -12,7 +12,7 @@ const KIND_NAME: Record<Kind, string> = {
   cc: "хөдөлгүүрийн багтаамж",
   octane: "октаны тоо",
   alcohol: "спиртийн хатуулаг",
-  season: "өвлийн эсвэл зуных",
+  season: "улирал (өвөл эсвэл зун)",
 };
 
 const WINTER = 1;

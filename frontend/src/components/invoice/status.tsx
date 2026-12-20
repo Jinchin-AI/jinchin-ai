@@ -35,7 +35,7 @@ export function StatusChip({ state, stamp }: { state: RowState | "pending"; stam
     return (
       <span className="inline-flex items-center gap-1.5 text-xs text-ink/55">
         <span className="size-1.5 animate-pulse rounded-full bg-brand" aria-hidden />
-        Шалгаж байна…
+        Код хайж байна…
       </span>
     );
   if (state === "ready")
@@ -50,7 +50,7 @@ export function StatusChip({ state, stamp }: { state: RowState | "pending"; stam
         <AlertIcon className="size-3.5" /> {STATE_LABEL.check}
       </span>
     );
-  return <span className="inline-flex rounded-full bg-ink/[0.06] px-2.5 py-1 text-xs font-semibold text-ink/70">Ахлахад</span>;
+  return <span className="inline-flex rounded-full bg-ink/[0.06] px-2.5 py-1 text-xs font-semibold text-ink/70">Ахлах хянана</span>;
 }
 
 /** Shown while the server's request limit (HTTP 429) is being waited out. */
@@ -69,7 +69,7 @@ export function BusyNotice({ until }: { until: number }) {
     <div className="flex items-start gap-2 rounded-2xl border border-ink/15 bg-paper px-4 py-3 text-sm">
       <AlertIcon className="mt-0.5 size-4 shrink-0 text-warn" />
       <p>
-        <span role="status">Хэт олон хүсэлт илгээсэн тул түр хүлээж байна. Ангилал автоматаар үргэлжилнэ.</span>{" "}
+        <span role="status">Хэт олон удаа хандсан тул түр хүлээж байна. Дараа нь автоматаар үргэлжилнэ.</span>{" "}
         {left !== null && (
           <span className="tabular font-semibold" aria-hidden>
             {left} сек

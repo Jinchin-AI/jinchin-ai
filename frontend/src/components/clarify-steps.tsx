@@ -13,7 +13,7 @@ function Code({ label, was }: { label: CodeLabel; was?: boolean }) {
 export function ClarifySteps({ steps }: { steps: ClarifyStep[] }) {
   if (steps.length === 0) return null;
   return (
-    <ol aria-label="Өгсөн тодруулга" className="flex flex-col gap-2 text-xs">
+    <ol aria-label="Таны хариулт" className="flex flex-col gap-2 text-xs">
       {steps.map((s, i) => (
         <li key={i} className="flex flex-col gap-0.5 border-l-2 border-brand/40 pl-2.5">
           <span className="break-words text-ink/60">
@@ -39,7 +39,7 @@ export function Answering({ answer }: { answer: string }) {
   return (
     <p role="status" className="inline-flex items-center gap-2 text-xs font-medium text-brand">
       <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-brand" aria-hidden />
-      <span className="min-w-0 break-words">«{answer}» мэдээллээр дахин ангилж байна…</span>
+      <span className="min-w-0 break-words">«{answer}» гэсэн хариултаар кодыг дахин тодорхойлж байна…</span>
     </p>
   );
 }
@@ -50,7 +50,7 @@ export function ClarifyError({ failure, onRetry }: { failure: ClarifyFailure; on
   return (
     <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-warn">
       <span className="min-w-0 break-words">
-        «{failure.answer}» хариултаар дахин ангилж чадсангүй. {failure.message}
+        «{failure.answer}» гэсэн хариултаар кодыг дахин тодорхойлж чадсангүй. {failure.message}
       </span>
       {failure.canRetry && onRetry && (
         <button

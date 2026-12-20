@@ -96,7 +96,7 @@ test("codes are text and what is missing is written next to the product", async 
   assert.deepEqual(["K10", "M10", "N10", "O10"].map((ref) => calc(ws, ref)), ["", "", "", ""], "no total without the excise");
   assert.match(ws.getCell("P11").value, /8 оронтой код/);
   assert.match(ws.getCell("P12").value, /үнэ дутуу/);
-  assert.match(ws.getCell("P8").value, /Япон .*гэрчилгээтэй бол гааль 0%/);
+  assert.match(ws.getCell("P8").value, /Япон: .*гэрчилгээтэй бол гаалийн татвар 0%/);
 });
 
 test("the reasons sheet says who settled each code", async () => {
@@ -105,7 +105,7 @@ test("the reasons sheet says who settled each code", async () => {
   const ws = (await open(null, [sure, confirmRow(unsure), pickCode(unsure, "851713"), unsure])).getWorksheet("Үндэслэл");
   assert.deepEqual(
     [2, 3, 4, 5].map((n) => ws.getCell(`D${n}`).value),
-    ["AI", "AI, зуучлагч баталгаажуулсан", "Зуучлагч гараар сонгосон", "Шийдээгүй"],
+    ["AI", "AI, зуучлагч баталсан", "Зуучлагч гараар сонгосон", "Батлаагүй"],
   );
 });
 

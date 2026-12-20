@@ -18,7 +18,7 @@ export function CostCell({ r, i, c, currency, editable, onValue, onQty }: {
   onValue: (v: string) => void;
   onQty: (v: string) => void;
 }) {
-  if (c.state === "rates") return <p className="text-xs text-ink/55">gaali.mn дээр хувь хэмжээ алга</p>;
+  if (c.state === "rates") return <p className="text-xs text-ink/55">gaali.mn дээр татварын хувь хэмжээ алга</p>;
   const q = declQuantity(r);
   const labels = c.state === "code" ? [] : rateLabels(c.code, q.unit);
   const total = c.state === "done" ? c.cost.total : null;
@@ -32,21 +32,21 @@ export function CostCell({ r, i, c, currency, editable, onValue, onQty }: {
     <div className="flex flex-col gap-1">
       {total != null && <p className="tabular text-[15px] leading-tight font-semibold">{mnt(total)}</p>}
       {c.state === "code" ? (
-        <p className="text-xs text-ink/55">8 оронтой кодоос татвар нь хамаарна</p>
+        <p className="text-xs text-ink/55">8 оронтой кодоо сонговол татвар гарна</p>
       ) : (
         <p className="text-xs text-ink/60">{labels.map((l) => `${l.name} ${l.rate}`).join(" · ")}</p>
       )}
       {deal && (deal.applied ? (
         <p className="text-xs font-medium text-brand">
-          {deal.name}: гааль {percent(deal.rate)}
+          {deal.name}: гаалийн татвар {percent(deal.rate)}
         </p>
       ) : (
         deal.saves >= 1 && <p className="text-xs font-medium text-brand">Гэрчилгээтэй бол −{mnt(deal.saves)}</p>
       ))}
-      {perUnit && total == null && asked && <p className="text-xs text-warn">Тоог {unitBy(q.unit)} оруулна уу</p>}
+      {perUnit && total == null && asked && <p className="text-xs text-warn">Тоо хэмжээг {unitBy(q.unit)} оруулна уу</p>}
       {askQty && (
         <label className="flex items-center gap-1.5 text-xs text-ink/65">
-          <NumberInput value={r.declQty ?? ""} onChange={onQty} required label={`${i + 1}-р барааны тоо, ${unitBy(q.unit)}`} className={small} />
+          <NumberInput value={r.declQty ?? ""} onChange={onQty} required label={`${i + 1}-р барааны тоо хэмжээ, ${unitBy(q.unit)}`} className={small} />
           {unitLabel(q.unit)}
         </label>
       )}

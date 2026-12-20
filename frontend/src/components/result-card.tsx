@@ -24,12 +24,12 @@ const pill =
 
 const TOOL_LABEL: Record<string, string> = {
   translate: "Орчуулга",
-  wording: "Тарифын нэр",
-  search_btkus: "БТКУС хайлт",
-  gaali_notes: "gaali.mn тайлбар",
-  lookup_heading: "Зүйл шүүлт",
+  wording: "Тарифын нэршил",
+  search_btkus: "Хайлт",
+  gaali_notes: "gaali.mn-ийн тайлбар",
+  lookup_heading: "Зүйлийн жагсаалт",
   re_search: "Дахин хайлт",
-  gir_decide: "GIR шийдвэр",
+  gir_decide: "Сонгосон код",
 };
 
 function formatStep(step: AgentStep): { tool?: string; summary: string } {
@@ -114,7 +114,7 @@ export function ResultCard({
       <div className="flex flex-wrap items-center gap-6">
         <div className="flex flex-col gap-1.5">
           <p className="text-xs font-medium text-ink/70">
-            {!nat8 ? "6 оронтой код, мэдүүлэгт бичихэд хараахан бэлэн биш" : changed ? "Таны сонгосон код" : "Мэдүүлэгт бичих код"}
+            {!nat8 ? "6 оронтой код. Мэдүүлэгт 8 оронтой код бичнэ" : changed ? "Таны сонгосон код" : "Мэдүүлэгт бичих код"}
           </p>
           <div className="relative flex flex-wrap items-center gap-3">
             <button
@@ -151,7 +151,7 @@ export function ResultCard({
               {pickNat ? pickNatReason(result, chosen.hs6) : NO_NAT}
             </p>
           )}
-          {fromLine && nat8 === fromLine.code && <p className="text-sm text-brand">8 оронтой кодыг «{fromLine.by}» гэснээс сонгов.</p>}
+          {fromLine && nat8 === fromLine.code && <p className="text-sm text-brand">«{fromLine.by}» гэж бичсэн тул энэ 8 оронтой кодыг сонгосон.</p>}
         </div>
 
         <div className="grid w-full grid-cols-3 gap-2 sm:ml-auto sm:flex sm:w-auto sm:items-center sm:gap-2.5">
@@ -171,7 +171,7 @@ export function ResultCard({
             onClick={() => setEditing((v) => !v)}
             disabled={locked || decision !== null}
           >
-            {editing ? "Болих" : "Засах"}
+            {editing ? "Болих" : "Код солих"}
           </button>
           <button
             type="button"
@@ -194,21 +194,21 @@ export function ResultCard({
           {save.decision === "accepted" ? <CheckIcon className="size-4" /> : <AlertIcon className="size-4" />}
           <span className="font-semibold">
             {save.decision === "accepted"
-              ? `${formatNatCode(save.code)} батлагдаж хадгалагдлаа.`
-              : `${formatNatCode(save.code)} хянах дараалалд илгээгдлээ.`}
+              ? `${formatNatCode(save.code)} кодыг баталж, түүхэнд хадгаллаа.`
+              : `${formatNatCode(save.code)} кодыг ахлахад хянуулахаар илгээлээ.`}
           </span>
           <Link
             href={save.decision === "accepted" ? "/history" : "/queue"}
             className="text-ink/70 underline underline-offset-4 hover:text-ink"
           >
-            {save.decision === "accepted" ? "Түүх харах" : "Дараалал харах"}
+            {save.decision === "accepted" ? "Түүх харах" : "Хянах барааг харах"}
           </Link>
           <button
             type="button"
             onClick={onNewSearch}
             className="ml-auto font-semibold text-ink underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand"
           >
-            Шинэ хайлт
+            Өөр бараа хайх
           </button>
         </div>
       )}
@@ -224,7 +224,7 @@ export function ResultCard({
       {/* The question comes first: its answer can change the code. */}
       {steps.length > 0 && (
         <div className="flex flex-col gap-2 rounded-2xl bg-paper p-5">
-          <p className="text-xs font-medium text-ink/60">Өгсөн тодруулга</p>
+          <p className="text-xs font-medium text-ink/60">Таны хариулт</p>
           <ClarifySteps steps={steps} />
         </div>
       )}
@@ -264,7 +264,7 @@ export function ResultCard({
               value={clarify}
               onChange={(e) => setClarify(e.target.value)}
               placeholder="Эсвэл өөрөө бичих…"
-              aria-label="Тодруулга бичих"
+              aria-label="Хариултаа бичих"
               disabled={locked}
               className="min-w-0 flex-1 basis-[160px] disabled:opacity-50 rounded-full border border-ink/20 bg-paper px-3 py-1.5 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
             />
@@ -273,7 +273,7 @@ export function ResultCard({
               disabled={locked || !clarify.trim()}
               className="rounded-full bg-brand px-3.5 py-1.5 text-xs font-semibold text-on-brand hover:bg-brand-strong disabled:opacity-50"
             >
-              Дахин ангилах
+              Хариулах
             </button>
           </div>
           {answering !== null && <Answering answer={answering} />}
@@ -282,7 +282,7 @@ export function ResultCard({
       )}
 
       {/* Chapter → heading → subheading */}
-      <ol aria-label="Кодын зам" className="grid gap-3 md:grid-cols-[1fr_auto_1fr_auto_1fr]">
+      <ol aria-label="Бүлэг, зүйл, дэд зүйл" className="grid gap-3 md:grid-cols-[1fr_auto_1fr_auto_1fr]">
         {codePath(chosen.hs6, chosen.text_mn || chosen.text).map((step, i, all) => (
           <li key={step.level} className="contents">
             <div className="flex flex-col gap-0.5">
@@ -302,7 +302,7 @@ export function ResultCard({
         <div className="flex flex-col gap-2 rounded-2xl bg-paper p-5">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-medium text-ink/70">
-              Монголын 8 оронтой үндэсний код — gaali.mn ({nats.length})
+              gaali.mn дээрх 8 оронтой код ({nats.length})
             </p>
             <a
               href={gaaliUrl(nats[0].gaali_id)}
@@ -354,7 +354,7 @@ export function ResultCard({
                   {preferences(n.code, null).map((p) => (
                     <span
                       key={p.kind}
-                      title={`${p.name} гарал үүслийн гэрчилгээтэй бол гааль ${percent(p.rate)}`}
+                      title={`${p.name}: гарал үүслийн гэрчилгээтэй бол гаалийн татвар ${percent(p.rate)}`}
                       className="tabular rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand"
                     >
                       {p.name} {percent(p.rate)}
@@ -362,12 +362,12 @@ export function ResultCard({
                   ))}
                   {n.lab_required && (
                     <span className="rounded-full bg-warn/10 px-2 py-0.5 text-[11px] font-semibold text-warn">
-                      Лаборатори
+                      Лаб. дүгнэлт
                     </span>
                   )}
                   {n.gs_license && (
                     <span className="rounded-full bg-warn/10 px-2 py-0.5 text-[11px] font-semibold text-warn">
-                      Тусгай зөвшөөрөл
+                      Лиценз
                     </span>
                   )}
                 </div>
@@ -376,7 +376,7 @@ export function ResultCard({
           </ul>
           {fits.length < nats.length && (
             <button type="button" onClick={() => setAllNats(true)} className="self-start text-sm text-ink/65 underline-offset-4 hover:underline">
-              Тайлбарт таарахгүй {nats.length - fits.length} кодыг харах
+              Барааны тайлбартай таарахгүй {nats.length - fits.length} кодыг мөн харах
             </button>
           )}
         </div>
@@ -389,7 +389,7 @@ export function ResultCard({
         <div className="flex flex-col gap-1.5 self-start rounded-2xl bg-paper p-5">
           <p className="text-xs font-medium text-ink/70">Үндэслэл</p>
           <p className="text-[15px] leading-[22px]">
-            {changed ? "Ойролцоо кодуудаас гараар сонгосон." : result.reason}
+            {changed ? "Энэ кодыг AI-ийн санал болгосон кодын оронд гараар сонгосон." : result.reason}
           </p>
           {!changed && result.gir_rule && <p className="text-[13px] text-ink/70">Ангиллын дүрэм: {result.gir_rule}</p>}
           {!changed && result.notes_used && result.notes_used.length > 0 && (
@@ -398,7 +398,7 @@ export function ResultCard({
                 AI-д өгсөн бүлгийн тайлбар ({result.notes_used.map((n) => `${n.chapter}-р бүлэг`).join(", ")})
               </summary>
               <p className="mt-1 text-xs text-ink/55">
-                Үндэслэл эндээс өөр тайлбар иш татсан бол gaali.mn дээрээс шалгана уу.
+                Үндэслэлд энд байхгүй тайлбар иш татсан бол gaali.mn дээрээс шалгана уу.
               </p>
               {result.notes_used.map((n) => (
                 <blockquote
@@ -413,7 +413,7 @@ export function ResultCard({
           )}
           {!changed && result.steps && result.steps.length > 0 && (
             <div className="mt-2 border-t border-ink/10 pt-3 text-[13px]">
-              <p className="mb-2 text-xs font-medium text-ink/60">Шалгасан дараалал ({result.steps.length})</p>
+              <p className="mb-2 text-xs font-medium text-ink/60">AI-ийн алхмууд ({result.steps.length})</p>
               <ol className="flex flex-col gap-1.5 text-ink/80">
                 {result.steps.map((raw, idx) => {
                   const s = formatStep(raw);
@@ -444,7 +444,7 @@ export function ResultCard({
         {/* Alternatives */}
         <div className="flex flex-col gap-2 rounded-2xl bg-paper p-5">
           <p className="text-xs text-ink/70 font-medium">
-            {editing ? `Ойролцоо бүх код (${result.candidates.length})` : "Ойролцоо бусад код"}
+            {editing ? `Боломжит бүх код (${result.candidates.length})` : "Бусад боломжит код"}
           </p>
           <ul className={editing ? "max-h-[320px] overflow-y-auto" : ""}>
             {shown.map((c) => (
@@ -461,14 +461,14 @@ export function ResultCard({
                   <span className="line-clamp-2 flex-1 text-sm text-ink/75">{leafText(c.text_mn || c.text)}</span>
                   {c.hs6 === result.code && (
                     <span className="shrink-0 rounded-full bg-brand/10 px-2 py-0.5 text-xs font-semibold text-brand">
-                      Санал
+                      AI-ийн санал
                     </span>
                   )}
                 </button>
               </li>
             ))}
           </ul>
-          <p className="text-xs text-ink/50">Тохирох кодоо дарж шууд сонгоно уу.</p>
+          <p className="text-xs text-ink/50">Тохирох код дээр дарж сонгоно уу.</p>
           {!editing && others.length > shown.length && (
             <button
               type="button"

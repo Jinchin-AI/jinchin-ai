@@ -9,7 +9,7 @@ import type { LineInfo } from "./spreadsheet";
 
 export type RowState = "ready" | "check" | "senior";
 /** The same status words on every page and in the Excel file. */
-export const STATE_LABEL: Record<RowState, string> = { ready: "Бэлэн", check: "Шалгах", senior: "Ахлахад илгээсэн" };
+export const STATE_LABEL: Record<RowState, string> = { ready: "Бэлэн", check: "Шалгах", senior: "Ахлах хянана" };
 export type ReadyBy = "memory" | "similar" | "supplier" | "sure" | "clarified";
 
 export type Row = {
@@ -238,7 +238,7 @@ export function choices(row: Row): Choice[] {
   return list.length > 1 ? list : [];
 }
 
-export const PICK_NAT = "Энэ ангилалд 8 оронтой хэд хэдэн дэд код байна. Тохирохыг нь сонгоно уу.";
+export const PICK_NAT = "Энэ 6 оронтой кодод 8 оронтой хэд хэдэн код багтана. Тохирохыг нь сонгоно уу.";
 
 /** What to look up before picking an 8-digit code, when the codes differ by a number. */
 export function pickNatReason(result: ClassifyResult, hs6: string): string {
@@ -246,25 +246,25 @@ export function pickNatReason(result: ClassifyResult, hs6: string): string {
   const list = missing.length > 1 ? `${missing.slice(0, -1).join(", ")} болон ${missing.at(-1)}` : missing[0];
   return list ? `8 оронтой код нь дараах мэдээллээс хамаарна: ${list}. Тохирохыг нь сонгоно уу.` : PICK_NAT;
 }
-export const NO_NAT = "Энэ кодод 8 оронтой үндэсний код олдсонгүй. Өөр код сонгох эсвэл ахлахад илгээнэ үү.";
+export const NO_NAT = "Энэ 6 оронтой кодод багтах 8 оронтой код олдсонгүй. Өөр код сонгох эсвэл ахлахаар хянуулна уу.";
 
 /** Why a row needs the clerk, in plain words. */
 export function checkReason(row: Row): string {
   if (row.state !== "check") return "";
   if (!row.edited && !row.memory?.similar && memoryConflict(row.memory, row.code))
-    return `Энэ барааг өмнө ${fmt(row.memory!.code)} гэж баталсан, AI одоо ${fmt(row.code)} гэж санал болгож байна. Аль нь зөвийг сонгоно уу.`;
+    return `Энэ бараанд өмнө ${fmt(row.memory!.code)} кодыг баталсан. AI одоо ${fmt(row.code)} кодыг санал болгож байна. Зөвийг нь сонгоно уу.`;
   if (row.result.clarifying_question && !row.edited) return row.result.clarifying_question;
   if (needsNat(row)) return natsFor(row.result, row.code).length ? pickNatReason(row.result, row.code) : NO_NAT;
-  if (row.result.decided_by !== "agent") return "Кодыг нягталж баталгаажуулна уу.";
+  if (row.result.decided_by !== "agent") return "Кодыг шалгаад батална уу.";
   const rival = row.edited ? null : borderRival(row.result, row.code, row.nat);
   if (rival)
-    return `AI-ийн код болон хайлтын 1-р код (${fmt(rival.code)}) хил дээрх шаардлагаараа ялгаатай (${rival.flags
+    return `AI-ийн код болон хайлтын эхний кодын (${fmt(rival.code)}) гаалийн шаардлага өөр байна (${rival.flags
       .map((f) => FLAG_LABEL[f])
-      .join(", ")}). Аль нь зөвийг сонгоно уу.`;
-  if (choices(row).length > 1) return "Өөр өөр санал байна. Аль нь зөвийг сонгоно уу.";
+      .join(", ")}). Зөвийг нь сонгоно уу.`;
+  if (choices(row).length > 1) return "Өөр өөр код санал болгосон байна. Зөвийг нь сонгоно уу.";
   if (row.supplierHs && !inCandidates(row.result, row.supplierHs))
-    return `Нийлүүлэгчийн код (${fmt(row.supplierHs)}) AI-ийн саналтай таарахгүй байна. Кодыг шалгана уу.`;
-  return "Кодыг шалгаад таарч байвал «Зөв» дарна уу, эсвэл доороос өөр код сонгоно уу.";
+    return `Нийлүүлэгчийн код (${fmt(row.supplierHs)}) AI-ийн кодтой таарахгүй байна. Кодыг шалгана уу.`;
+  return "Кодыг шалгана уу. Зөв бол «Батлах» дээр дарж, буруу бол доороос өөр код сонгоно уу.";
 }
 
 export const READY_LABEL: Record<ReadyBy, string | null> = {

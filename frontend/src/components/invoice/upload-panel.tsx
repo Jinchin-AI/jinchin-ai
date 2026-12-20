@@ -81,9 +81,9 @@ export function UploadPanel({
         ) : (
           <>
             <UploadIcon className="size-6 text-brand" />
-            <p className="text-[16px] font-semibold">Нэхэмжлэхээ энд чирж оруулна уу (Excel, CSV, PDF, зураг)</p>
+            <p className="text-[16px] font-semibold">Нэхэмжлэхийн файлаа энд чирж оруулна уу (Excel, CSV, PDF, зураг)</p>
             <p className="text-sm text-ink/65">
-              Үнэ болон нийлүүлэгчийн мэдээлэл гадагш илгээгдэхгүй, зөвхөн барааны нэр, тайлбарыг уншина.
+              Үнэ, нийлүүлэгчийн мэдээллийг гадагш илгээхгүй. Зөвхөн барааны нэр, тайлбарыг уншина.
             </p>
           </>
         )}
@@ -91,13 +91,13 @@ export function UploadPanel({
           htmlFor="invoice-file"
           className="mt-1 cursor-pointer rounded-full border border-ink/20 bg-paper px-4 py-2 text-sm font-semibold hover:bg-ink/5"
         >
-          {upload ? "Өөр файл" : "Файл сонгох"}
+          {upload ? "Өөр файл сонгох" : "Файл сонгох"}
         </label>
       </div>
 
       {upload && upload.sheet.columns.length > 1 && (
         <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-paper px-4 py-2.5 text-sm text-ink/75">
-          <label htmlFor="desc-col">Тайлбарын багана:</label>
+          <label htmlFor="desc-col">Барааны нэр бичсэн багана:</label>
           <select
             id="desc-col"
             value={upload.column}
@@ -118,11 +118,11 @@ export function UploadPanel({
               onChange={(e) => changeUpload({ skipHeader: e.target.checked })}
               className="accent-brand"
             />
-            Эхний мөр гарчиг
+            Эхний мөр нь баганын гарчиг
           </label>
           {upload.sheet.attributeColumns.filter((c) => c !== upload.column && c !== upload.hsColumn).length > 0 && (
             <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5">
-              <span>Хамт илгээх мэдээлэл:</span>
+              <span>Нэмж илгээх багана:</span>
               {upload.sheet.attributeColumns
                 .filter((c) => c !== upload.column && c !== upload.hsColumn)
                 .map((c) => (
@@ -138,11 +138,11 @@ export function UploadPanel({
                     {upload.sheet.columns[c].label}
                   </label>
                 ))}
-              <span className="text-xs text-ink/55">материал, найрлага зэрэг. Үнэ, нийлүүлэгч хэзээ ч илгээгдэхгүй.</span>
+              <span className="text-xs text-ink/55">Материал, найрлага зэрэг. Үнэ, нийлүүлэгчийн мэдээллийг хэзээ ч илгээхгүй.</span>
             </div>
           )}
           <div className="flex w-full flex-wrap items-center gap-3">
-            <label htmlFor="hs-col">Нийлүүлэгчийн бичсэн код:</label>
+            <label htmlFor="hs-col">Нийлүүлэгчийн код бичсэн багана:</label>
             <select
               id="hs-col"
               value={upload.hsColumn ?? -1}
@@ -159,7 +159,7 @@ export function UploadPanel({
                   </option>
                 ))}
             </select>
-            <span className="text-xs text-ink/55">Таарвал «Бэлэн», зөрвөл сонголтод гарна.</span>
+            <span className="text-xs text-ink/55">AI-ийн кодтой таарвал «Бэлэн», зөрвөл «Шалгах» болно.</span>
           </div>
         </div>
       )}
@@ -192,7 +192,7 @@ export function UploadPanel({
       {!upload && (showPaste || text) && (
         <>
           <label htmlFor="lines" className="text-sm text-ink/70">
-            Барааны нэр, тайлбарыг мөр бүрээр нь оруулна уу:
+            Мөр бүрд нэг барааны нэр, тайлбарыг бичнэ үү:
           </label>
           <textarea
             id="lines"
@@ -226,14 +226,14 @@ export function UploadPanel({
               }}
               className="font-semibold text-brand underline-offset-4 hover:underline"
             >
-              Жишээ оруулах
+              Жишээгээр турших
             </button>
           </>
         )}
         {(text || upload) && (
           <>
             <span className={`tabular ${tooMany ? "font-semibold text-warn" : "text-ink/70"}`}>
-              {itemCount} бараа{tooMany && ` — нэг удаад ${MAX_LINES} хүртэл`}
+              {itemCount} бараа{tooMany && `. Нэг удаад ${MAX_LINES} хүртэл бараа оруулна`}
             </span>
             <button type="button" onClick={clearAll} className="text-ink/70 underline-offset-4 hover:underline">
               Цэвэрлэх

@@ -338,7 +338,7 @@ class GIRAgent:
         out = {
             "code": top["hs6"],
             "code_text": top["text"],
-            "reason": note or "Хайлтын хамгийн ойр код. Зуучлагч шалгана.",
+            "reason": note or "Хайлтаар олдсон хамгийн ойр код. Зуучлагч шалгана.",
             "gir_rule": None,
             "confidence": None,
             "needs_review": True,
@@ -375,7 +375,7 @@ class GIRAgent:
 
             steps.append({
                 "tool": "search_btkus",
-                "summary": f"5,613 кодоос ойролцоо {len(candidates)} код шүүсэн",
+                "summary": f"5,613 кодоос хамгийн ойр {len(candidates)} кодыг ялгасан",
             })
 
             # 2. First GIR decision pass (with gaali.mn chapter notes)
@@ -387,7 +387,7 @@ class GIRAgent:
             if noted:
                 steps.append({
                     "tool": "gaali_notes",
-                    "summary": f"{', '.join(noted)}-р бүлгийн тайлбар шалгасан",
+                    "summary": f"{', '.join(noted)}-р бүлгийн тайлбарыг уншсан",
                 })
             res = self._decide(prompt)
 
@@ -404,10 +404,10 @@ class GIRAgent:
                     h_fmt = ", ".join(f"{h[:2]}.{h[2:]}" for h in valid_headings)
                     steps.append({
                         "tool": "lookup_heading",
-                        "summary": f"{h_fmt} зүйлийн {len(heading_cands)} албан ёсны дэд код татсан",
+                        "summary": f"{h_fmt} зүйлийн {len(heading_cands)} дэд зүйлийг нэмж харсан",
                     })
                 if retry_cands:
-                    steps.append({"tool": "re_search", "summary": f"Түлхүүр үг өөрчилж дахин хайсан: {retry_q}"})
+                    steps.append({"tool": "re_search", "summary": f"Өөр түлхүүр үгээр хайсан («{retry_q}»)"})
                 candidates = self._combine_retry_pool(candidates, heading_cands, retry_cands)
                 priority_chs = [h[:2] for h in valid_headings] + [c["hs6"][:2] for c in retry_cands[:3]]
                 prompt2, chs = self._build_prompt(
@@ -431,7 +431,7 @@ class GIRAgent:
             gir = str(res.get("gir_rule") or "").strip() or None
             reason = str(res.get("reason") or "").strip() or "Ангиллын дүрмийн дагуу сонгосон."
             if not verified:
-                reason += " (Санал болгосон код жагсаалтад байгаагүй тул хамгийн ойр кодыг авлаа.)"
+                reason += " (AI-ийн нэрлэсэн код жагсаалтад байгаагүй тул хамгийн ойр кодыг сонгосон.)"
 
             clarify = str(res.get("clarifying_question") or "").strip() or None
             quick = [str(x).strip() for x in (res.get("quick_replies") or []) if str(x).strip()][:4]

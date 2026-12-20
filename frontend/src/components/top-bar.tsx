@@ -8,7 +8,7 @@ import { ThemeToggle } from "./theme-toggle";
 const NAV = [
   { href: "/", label: "Нэхэмжлэх", short: "Нэхэмжлэх" },
   { href: "/lookup", label: "Нэг бараа", short: "Нэг бараа" },
-  { href: "/queue", label: "Ахлахад илгээсэн", short: "Ахлах" },
+  { href: "/queue", label: "Хянах бараа", short: "Хянах" },
   { href: "/history", label: "Түүх", short: "Түүх" },
 ] as const;
 

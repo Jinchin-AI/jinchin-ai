@@ -85,7 +85,7 @@ export function Lookup() {
 
   return (
     <div className="flex w-full max-w-[880px] flex-col gap-5">
-      <h1 className="text-center text-[32px] font-bold">Нэг барааны код</h1>
+      <h1 className="text-center text-[32px] font-bold">Нэг барааны код олох</h1>
 
       <form
         role="search"
@@ -96,7 +96,7 @@ export function Lookup() {
         }}
       >
         <label htmlFor="item" className="sr-only">
-          Барааны тайлбар (англи эсвэл монгол)
+          Барааны нэр, тайлбар (монгол эсвэл англи)
         </label>
         <input
           id="item"
@@ -105,7 +105,7 @@ export function Lookup() {
           maxLength={1000}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Барааны тайлбар, жишээ нь: эрэгтэй хөвөн сүлжмэл футболк"
+          placeholder="Жишээ нь: эрэгтэй хөвөн сүлжмэл футболк"
           className="w-full min-w-0 rounded-full border sm:flex-1 border-ink/20 bg-paper px-[18px] py-[14px] text-[15px] placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
         />
         <button
@@ -121,7 +121,7 @@ export function Lookup() {
         {state.status === "idle" && (
           <div className="flex flex-col items-center gap-3 rounded-3xl bg-ink/[0.03] px-8 py-10 text-center">
             <p className="text-[15px] text-ink/75">
-              Барааны нэр, тайлбарыг монгол эсвэл англи хэлээр бичнэ үү. Материал, хийц, зориулалтыг тодорхой бичих тусам код оновчтой гарна.
+              Барааны нэр, тайлбарыг монгол эсвэл англи хэлээр бичнэ үү. Материал, хийц, зориулалтыг нь тодорхой бичвэл код илүү зөв гарна.
             </p>
             <div className="flex flex-wrap justify-center gap-2">
               {EXAMPLES.map((ex) => (
@@ -156,7 +156,7 @@ export function Lookup() {
       </div>
 
       <p className="text-center text-[13px] text-ink/70">
-        Санал болгосон 8 оронтой код gaali.mn-ийн БТКУС жагсаалтад тулгуурлана. Мэдүүлэгт оруулахын өмнө заавал нягтална уу.
+        8 оронтой кодыг gaali.mn-ийн БТКУС-ын жагсаалтаас санал болгодог. Мэдүүлэгт бичихийн өмнө заавал шалгана уу.
       </p>
     </div>
   );
@@ -165,7 +165,7 @@ export function Lookup() {
 function LoadingCard({ text }: { text: string }) {
   return (
     <div role="status" className="flex flex-col gap-4 rounded-3xl bg-ink/[0.03] p-5 md:p-8">
-      <p className="text-sm font-semibold text-brand">Ангилж байна…</p>
+      <p className="text-sm font-semibold text-brand">Код хайж байна…</p>
       <AgentStages text={text} layout="list" stepMs={700} />
       <div className="h-[52px] w-56 max-w-full animate-pulse rounded-xl bg-ink/[0.07]" />
       <div className="grid gap-4 md:grid-cols-2">
@@ -181,12 +181,12 @@ function ErrorCard({ error, onRetry }: { error: ApiError; onRetry: () => void })
     <div role="alert" className="flex flex-col gap-3 rounded-3xl bg-warn/[0.06] p-5 md:p-8">
       <p className="flex items-center gap-2 font-semibold text-warn">
         <AlertIcon className="size-4" />
-        {error.status === 422 ? "Тайлбар буруу байна" : "Код олж чадсангүй"}
+        {error.status === 422 ? "Барааны тайлбар буруу байна" : "Код олж чадсангүй"}
       </p>
       <p className="text-[15px]">{error.message}</p>
       {error.kind === "offline" && error.status && (
         <p className="text-sm text-ink/75">
-          Сервер түр амралтын горимд байж магадгүй. 15–30 секундийн дараа дахин оролдоно уу.
+          Сервер дөнгөж асаж байж магадгүй. 15–30 секундийн дараа дахин оролдоно уу.
         </p>
       )}
       {canRetry(error) && (

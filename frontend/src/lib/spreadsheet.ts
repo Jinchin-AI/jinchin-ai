@@ -232,7 +232,7 @@ async function readTable(file: File, onProgress?: ReadProgress): Promise<RawTabl
     const { default: readSheets } = await import("read-excel-file/browser");
     const sheets = (await orCorrupt(() => readSheets(file))).map((s) => ({ name: s.sheet, rows: s.data.map((r) => r.map(cellToString)) }));
     const filled = sheets.filter((s) => s.rows.some((r) => r.some(Boolean)));
-    if (filled.length === 0) throw new FileError("Excel файл хоосон байна. Бараагаа бичсэн файлаа оруулна уу.");
+    if (filled.length === 0) throw new FileError("Excel файл хоосон байна. Бараа бичсэн файлаа оруулна уу.");
     // The first sheet may be a cover page: prefer one whose header names the description column.
     const withHeader = filled.find((s) => {
       const rows = s.rows.filter((r) => r.some(Boolean));
@@ -256,12 +256,12 @@ async function readTable(file: File, onProgress?: ReadProgress): Promise<RawTabl
   const { text } = maskText(raw);
   onProgress?.("Барааны мөрүүдийг ялгаж байна…");
   const items = await extractRows(text);
-  if (items.length === 0) throw new FileError("Файлаас барааны мөр олдсонгүй. Илүү тод скан эсвэл Excel хувилбар оруулна уу.");
+  if (items.length === 0) throw new FileError("Файлаас барааны мөр олдсонгүй. Илүү тод скан эсвэл Excel файл оруулна уу.");
   const facts = factsFromText(raw, items.map((r) => r.description));
   const currency = currencyIn(raw);
   return {
     rows: [
-      ["Барааны тайлбар", "Материал, найрлага", "БТКУС код", "Гарал үүсэл", "Тоо хэмжээ", "Нэгж", `Нийт үнэ${currency ? ` (${currency})` : ""}`],
+      ["Барааны нэр", "Материал, найрлага", "БТКУС код", "Гарал үүсэл", "Тоо хэмжээ", "Нэгж", `Нийт үнэ${currency ? ` (${currency})` : ""}`],
       ...items.map((r, i) => [r.description, r.material, r.hs_code, facts[i].origin, facts[i].qty, facts[i].unit, facts[i].amount]),
     ],
     numbered: false,
@@ -288,7 +288,7 @@ export async function parseInvoiceFile(file: File, onProgress?: ReadProgress): P
     const firstVal = (hasHeader ? padded.slice(1) : padded).find((r) => r[index])?.[index] ?? "";
     return {
       index,
-      label: header || `Багана ${index + 1}`,
+      label: header || `${index + 1}-р багана`,
       sample: firstVal,
     };
   });
@@ -304,7 +304,7 @@ export async function parseInvoiceFile(file: File, onProgress?: ReadProgress): P
   }
 
   if (bestScore <= NOT_DESCRIPTION)
-    throw new FileError("Барааны тайлбарын багана олдсонгүй. Бараагаа бичсэн баганын гарчгийг «Барааны нэр» эсвэл «Description» болгоод дахин оруулна уу.");
+    throw new FileError("Барааны нэр бичсэн багана олдсонгүй. Бараагаа бичсэн баганын гарчгийг «Барааны нэр» эсвэл «Description» болгоод дахин оруулна уу.");
   const candidates = columns.filter((c) => scoreColumn(padded, c.index, hasHeader) > NOT_DESCRIPTION).length;
   const unsureColumn = hasHeader ? !DESC_WORD_RE.test(padded[0][defaultColumn]) : candidates > 1;
 
@@ -378,8 +378,8 @@ export async function parseInvoiceFile(file: File, onProgress?: ReadProgress): P
     currency,
   };
   const count = rowKinds(sheet, defaultColumn, hasHeader).filter((k) => k === "item").length;
-  if (count === 0) throw new FileError("Файлаас барааны тайлбар олдсонгүй.");
-  if (count > MAX_LINES) throw new FileError(`Файлд ${count} бараа байна. Нэг удаад ${MAX_LINES} хүртэл бараа ангилна. Файлаа хувааж оруулна уу.`);
+  if (count === 0) throw new FileError("Файлаас барааны нэр олдсонгүй.");
+  if (count > MAX_LINES) throw new FileError(`Файлд ${count} бараа байна. Нэг удаад ${MAX_LINES} хүртэл бараа оруулна. Файлаа хувааж оруулна уу.`);
   return sheet;
 }
 
@@ -410,10 +410,10 @@ export function sheetNotes(sheet: ParsedSheet, column: number, skipHeader: boole
   if (sheet.broken)
     notes.push("Файл доторх зарим үсэг (ө, ү г.м.) эвдэрсэн байна. Excel дээр «CSV UTF-8» эсвэл .xlsx болгож хадгалаад дахин оруулна уу.");
   if (sheet.unsureColumn && column === sheet.defaultColumn)
-    notes.push(`Тайлбарын багана тодорхойгүй тул «${sheet.columns[column].label}»-ийг сонголоо. Зөв эсэхийг шалгана уу.`);
+    notes.push(`Барааны нэр бичсэн багана тодорхойгүй тул «${sheet.columns[column].label}»-ийг сонголоо. Зөв эсэхийг шалгана уу.`);
   if (sheet.pages) notes.push(`PDF ${sheet.pages[1]} хуудастай. Зөвхөн эхний ${sheet.pages[0]} хуудсыг уншлаа.`);
   const missing = rowsOf("no-description");
-  if (missing.length) notes.push(`${missing.length} мөрөнд барааны тайлбар байхгүй тул орхилоо. Мөрийн дугаар: ${numberList(missing)}.`);
+  if (missing.length) notes.push(`${missing.length} мөрөнд барааны нэр байхгүй тул орхилоо. Мөрийн дугаар: ${numberList(missing)}.`);
   return notes;
 }
 

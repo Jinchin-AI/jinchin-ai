@@ -18,9 +18,9 @@ export function CostPanel({ s, set, fx, list, open, setOpen }: {
     return (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-paper px-4 py-3 text-sm">
         <button type="button" onClick={() => setOpen(true)} className={outline}>
-          Татвар, зардал тооцох
+          Татвар тооцох
         </button>
-        <span className="text-ink/65">Бараа бүрийн үнийг оруулахад гааль, НӨАТ, онцгой татварыг энэ хөтөч дээр тооцно.</span>
+        <span className="text-ink/65">Бараа бүрийн үнийг оруулбал гаалийн татвар, НӨАТ, онцгой татвар гарна. Тооцоог энэ браузерт хийнэ.</span>
       </div>
     );
 
@@ -32,23 +32,23 @@ export function CostPanel({ s, set, fx, list, open, setOpen }: {
   const missing = [noCode && `${noCode} бараанд 8 оронтой код`, noQty && `${noQty} бараанд тоо хэмжээ`, other && `${other} бараанд үнэ`].filter(Boolean).join(", ");
 
   return (
-    <section aria-label="Татвар, зардлын тооцоо" className="grid gap-x-8 gap-y-5 rounded-2xl bg-paper p-4 sm:p-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+    <section aria-label="Татвар, өртгийн тооцоо" className="grid gap-x-8 gap-y-5 rounded-2xl bg-paper p-4 sm:p-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
       <div className="flex flex-col gap-3">
         <div className="flex items-baseline gap-3">
-          <h2 className="text-base font-semibold">Татвар, зардлын тооцоо</h2>
+          <h2 className="text-base font-semibold">Татвар, өртгийн тооцоо</h2>
           <button type="button" onClick={() => setOpen(false)} className="ml-auto text-sm text-ink/60 underline-offset-4 hover:underline">
             Хаах
           </button>
         </div>
-        <p className="text-[13px] text-ink/65">Энэ хөтөч дээр тооцно. Үнэ, тээврийн зардал хаашаа ч илгээгдэхгүй.</p>
+        <p className="text-[13px] text-ink/65">Тооцоог энэ браузерт хийнэ. Үнэ, тээврийн зардлыг хаашаа ч илгээхгүй.</p>
         <div className="grid grid-cols-2 gap-x-3 gap-y-3 sm:grid-cols-3">
           <CurrencyField s={s} set={set} required />
           <RateField s={s} set={set} fx={fx} />
-          <Field label="Тээвэр, даатгал" hint="Үнэд ороогүй бол, нийт дүнгээр">
+          <Field label="Тээвэр, даатгал" hint="Үнэд ороогүй бол нийт дүнг бичнэ">
             {(id) => <NumberInput id={id} value={s.freight} onChange={(freight) => set({ freight })} placeholder={s.currency ?? "0"} />}
           </Field>
           <div className="col-span-2">
-            <OriginField value={s.origin} onChange={(origin) => set({ origin })} hint="Нэхэмжлэхэд бичээгүй бараанд хэрэглэнэ" />
+            <OriginField value={s.origin} onChange={(origin) => set({ origin })} hint="Нэхэмжлэхэд улсыг нь бичээгүй бараанд хэрэглэнэ" />
           </div>
         </div>
         <CertificateBox checked={s.certificate} onChange={(certificate) => set({ certificate })} />

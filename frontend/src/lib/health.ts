@@ -15,7 +15,7 @@ export type ServerMode = "ready" | "search" | "offline" | "checking";
 
 export const SERVER_LABEL: Record<ServerMode, string> = {
   ready: "Систем бэлэн",
-  search: "Зөвхөн хайлтын горим",
+  search: "AI ажиллахгүй байна",
   offline: "Холболт тасарсан",
   checking: "Холбогдож байна…",
 };

@@ -69,7 +69,7 @@ async function readPdf(file: File, onProgress?: ReadProgress): Promise<DocumentT
     );
     let text = piecesToLines(bits);
     if (text.replace(/\s/g, "").length < MIN_TEXT_CHARS) {
-      onProgress?.(`Хуудас ${n}/${count}: скан тул OCR-оор уншиж байна…`);
+      onProgress?.(`Хуудас ${n}/${count}: зураг дээрх бичвэрийг уншиж байна…`);
       const viewport = page.getViewport({ scale: OCR_SCALE });
       const canvas = document.createElement("canvas");
       canvas.width = viewport.width;
@@ -94,7 +94,7 @@ async function readImage(file: File, onProgress?: ReadProgress): Promise<Documen
       throw new FileError(CORRUPT);
     },
   );
-  onProgress?.("Зургийг OCR-оор уншиж байна…");
+  onProgress?.("Зураг дээрх бичвэрийг уншиж байна…");
   return { text: await ocr(file), pages: null };
 }
 
@@ -102,7 +102,7 @@ async function readImage(file: File, onProgress?: ReadProgress): Promise<Documen
 export async function readDocumentText(file: File, onProgress?: ReadProgress): Promise<DocumentText> {
   const doc = await (/\.pdf$/i.test(file.name) ? readPdf : readImage)(file, onProgress);
   if (doc.text.replace(/\s/g, "").length < MIN_TEXT_CHARS) {
-    throw new FileError("Файлаас текст уншиж чадсангүй. Илүү тод скан эсвэл Excel хувилбар оруулна уу.");
+    throw new FileError("Файлаас текст уншиж чадсангүй. Илүү тод скан эсвэл Excel файл оруулна уу.");
   }
   return doc;
 }

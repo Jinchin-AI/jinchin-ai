@@ -9,7 +9,7 @@ export function PendingRow({ number, desc, active, running }: { number: number; 
       <td className="px-2 py-3">
         <p className={`text-[15px] leading-snug ${active ? "font-medium text-ink/85" : "text-ink/45"}`}>{desc}</p>
         <div className="mt-1.5">
-          {active ? <AgentStages text={desc} /> : <span className={`text-xs ${running ? "text-ink/40" : "font-semibold text-warn"}`}>{running ? "Дараалалд" : "Ангилаагүй"}</span>}
+          {active ? <AgentStages text={desc} /> : <span className={`text-xs ${running ? "text-ink/40" : "font-semibold text-warn"}`}>{running ? "Хүлээгдэж байна" : "Код гараагүй"}</span>}
         </div>
       </td>
       <td className="px-2 py-3 max-lg:col-start-2 max-lg:row-start-2 max-lg:pt-0">

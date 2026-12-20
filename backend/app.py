@@ -103,7 +103,7 @@ async def lifespan(app):
 
 
 app = FastAPI(title="Жинчин AI", version="0.2.0", lifespan=lifespan,
-              description="Барааны тайлбараас БТКУС-ын 6/8 оронтой код санал болгох API.")
+              description="Барааны нэр, тайлбараар БТКУС-ын 6/8 оронтой код санал болгох API.")
 
 
 class RateLimiter:
@@ -164,7 +164,7 @@ async def guard(request: Request, call_next):
         window = limiter.take(client, units) if units else None
         if window:
             wait = "1 минут" if window == 60 else "1 цаг"
-            return JSONResponse({"detail": f"Хэт олон хүсэлт ирлээ. {wait} хүлээгээд дахин оролдоно уу."},
+            return JSONResponse({"detail": f"Хэт олон удаа хандсан байна. {wait} хүлээгээд дахин оролдоно уу."},
                                 status_code=429, headers={"Retry-After": str(window)})
     return await call_next(request)
 
@@ -183,7 +183,7 @@ def _clean(items):
     texts = [t.strip()[:MAX_CHARS] for t in items]
     empty = [i for i, t in enumerate(texts) if not t]
     if empty:
-        raise HTTPException(422, f"Хоосон тайлбар: мөр {empty}")
+        raise HTTPException(422, f"Барааны нэр хоосон байна. Мөр: {empty}")
     return texts
 
 
@@ -197,7 +197,7 @@ def choose(description, candidates):
     out = {
         "code": top["hs6"],
         "code_text": top["text"],
-        "reason": "Хайлтын хамгийн ойр код. Зуучлагч шалгана.",
+        "reason": "Хайлтаар олдсон хамгийн ойр код. Зуучлагч шалгана.",
         "gir_rule": None,
         "confidence": None,
         "needs_review": True,
@@ -223,7 +223,7 @@ def chapter_notes(chapter: str):
     ch = chapter.strip().zfill(2)[:2]
     note = state.get("notes", {}).get(ch)
     if note is None:
-        raise HTTPException(404, f"Бүлэг {ch} олдсонгүй")
+        raise HTTPException(404, f"{ch}-р бүлгийн тайлбар олдсонгүй")
     return {"chapter": ch, "note_mn": note}
 
 
@@ -270,12 +270,12 @@ def extract(req: ExtractReq):
     """Invoice line items from masked PDF/OCR text. The browser masks prices and parties first."""
     agent = state.get("agent")
     if not (agent and agent.enabled):
-        raise HTTPException(503, "LLM тохируулаагүй тул PDF-ээс мөр ялгах боломжгүй.")
+        raise HTTPException(503, "AI тохируулаагүй тул PDF-ээс барааны мөр ялгах боломжгүй.")
     t = time.perf_counter()
     try:
         rows = extract_rows(req.text, agent.api_key, agent.model)
     except Exception as e:  # Gemini quota, timeout, bad JSON
-        raise HTTPException(502, f"Мөр ялгаж чадсангүй: {type(e).__name__}")
+        raise HTTPException(502, f"Барааны мөр ялгаж чадсангүй: {type(e).__name__}")
     return {"ms": round((time.perf_counter() - t) * 1000), "rows": rows}
 
 
@@ -295,7 +295,7 @@ def ask_supplier(req: SupplierReq):
     """The open questions in the supplier's language. Gets product lines and questions only, never prices or names."""
     agent = state.get("agent")
     if not (agent and agent.enabled):
-        raise HTTPException(503, "LLM тохируулаагүй байна.")
+        raise HTTPException(503, "AI тохируулаагүй байна.")
     t = time.perf_counter()
     try:
         questions = supplier_questions([i.model_dump() for i in req.items], req.lang, agent.api_key, agent.model)

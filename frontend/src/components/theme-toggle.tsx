@@ -42,8 +42,8 @@ export function ThemeToggle() {
     <button
       type="button"
       onClick={toggle}
-      aria-label={dark ? "Гэгээлэг горим" : "Харанхуй горим"}
-      title={dark ? "Гэгээлэг горим" : "Харанхуй горим"}
+      aria-label={dark ? "Цайвар горимд шилжих" : "Бараан горимд шилжих"}
+      title={dark ? "Цайвар горимд шилжих" : "Бараан горимд шилжих"}
       className="flex size-8 items-center justify-center rounded-full border border-ink/20 text-ink/75 transition-colors hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
     >
       {theme === null ? null : dark ? (

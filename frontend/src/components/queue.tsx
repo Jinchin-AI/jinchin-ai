@@ -50,16 +50,16 @@ export function Queue() {
   return (
     <div className="flex w-full max-w-[880px] flex-col gap-5">
       <div className="flex flex-col gap-1 text-center">
-        <h1 className="text-[32px] font-bold">Ахлахад илгээсэн</h1>
-        <p className="text-[15px] text-ink/70">Хянуулахаар шилжүүлсэн бараанууд. Ахлах зуучлагч кодыг нягталж баталгаажуулна.</p>
+        <h1 className="text-[32px] font-bold">Хянах бараа</h1>
+        <p className="text-[15px] text-ink/70">Ажилтны хянуулахаар илгээсэн бараа. Ахлах зуучлагч кодыг хянаж батална.</p>
       </div>
 
       <div className="flex items-center gap-3 text-sm">
         <span className="text-ink/70">
           {state.status === "done" && (
             <>
-              <span className="tabular font-semibold text-ink">{state.rows.length}</span> хүлээгдэж буй
-              {resolved > 0 && <> · {resolved} шийдсэн</>}
+              <span className="tabular font-semibold text-ink">{state.rows.length}</span> бараа хянуулахаар хүлээж байна
+              {resolved > 0 && <> · {resolved} бараа хянасан</>}
             </>
           )}
         </span>
@@ -88,9 +88,9 @@ export function Queue() {
         {state.status === "done" && state.rows.length === 0 && (
           <div className="flex flex-col items-center gap-3 rounded-3xl bg-ink/[0.03] px-8 py-12 text-center">
             <CheckIcon className="size-6 text-brand" />
-            <p className="text-[15px] text-ink/75">Хянах зүйл алга.</p>
+            <p className="text-[15px] text-ink/75">Хянах бараа алга.</p>
             <Link href="/" className="text-sm font-semibold text-brand underline-offset-4 hover:underline">
-              Нэхэмжлэх рүү
+              Нэхэмжлэх рүү буцах
             </Link>
           </div>
         )}
@@ -154,15 +154,15 @@ function ReviewItem({
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <p className="text-[17px] font-semibold">{d.description}</p>
           <p className="text-xs text-ink/60">
-            {formatDate(d.created_at)} · AI санал <span className="tabular font-semibold">{formatCode(d.suggested_code)}</span>
+            {formatDate(d.created_at)} · AI-ийн санал <span className="tabular font-semibold">{formatCode(d.suggested_code)}</span>
             {d.changed && (
               <>
-                {" "}· зуучлагч <span className="tabular font-semibold">{formatCode(d.chosen_code)}</span> сонгосон
+                {" "}· зуучлагчийн сонгосон код <span className="tabular font-semibold">{formatCode(d.chosen_code)}</span>
               </>
             )}
           </p>
         </div>
-        <span className="rounded-full bg-warn/10 px-2.5 py-1 text-xs font-semibold text-warn">Хянагдаж буй</span>
+        <span className="rounded-full bg-warn/10 px-2.5 py-1 text-xs font-semibold text-warn">Ахлах хянана</span>
         {d.reason && <p className="w-full text-sm text-ink/75">{d.reason}</p>}
       </div>
 
@@ -214,7 +214,7 @@ function ReviewItem({
             onChange={(e) => setNote(e.target.value)}
             rows={3}
             maxLength={500}
-            placeholder="Яагаад энэ кодыг сонгосон бэ"
+            placeholder="Яагаад энэ кодыг сонгосноо бичнэ үү"
             className="resize-none rounded-xl border border-ink/20 bg-paper px-3 py-2 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
           />
         </div>
@@ -227,7 +227,7 @@ function ReviewItem({
           </p>
         )}
         <button type="button" onClick={resolve} disabled={busy} className={`${pill} ml-auto bg-brand text-on-brand hover:bg-brand-strong`}>
-          {busy ? "Хадгалж байна…" : `Шийдэх · ${formatCode(code)}`}
+          {busy ? "Хадгалж байна…" : `Батлах · ${formatCode(code)}`}
         </button>
       </div>
     </article>

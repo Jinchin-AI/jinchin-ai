@@ -70,10 +70,10 @@ export function ResultsToolbar({
         <p className="truncate text-sm font-semibold">{source}</p>
         <p className="text-xs text-ink/60">
           {progress ? (
-            `${progress.done} / ${progress.total} бараа ангилагдлаа`
+            `${progress.done} / ${progress.total} барааны код гарлаа`
           ) : (
             <>
-              {batch.complete ? `${batch.total} бараа` : `${batch.total} бараанаас ${batch.done} ангилагдсан`} ·{" "}
+              {batch.complete ? `${batch.total} бараа` : `${batch.total} бараанаас ${batch.done} барааны код гарсан`} ·{" "}
               <button type="button" onClick={onNew} className="font-semibold text-brand underline-offset-2 hover:underline">
                 Шинэ нэхэмжлэх
               </button>
@@ -82,7 +82,7 @@ export function ResultsToolbar({
         </p>
       </div>
 
-      <div role="radiogroup" aria-label="Шүүх" className="flex flex-wrap gap-1">
+      <div role="radiogroup" aria-label="Төлөвөөр шүүх" className="flex flex-wrap gap-1">
         {filters.map((f) => (
           <button
             key={f.id}
@@ -126,34 +126,34 @@ export function ResultsToolbar({
           <>
             {check > 0 && (
               <button type="button" onClick={onNext} className={`${outline} border-warn/40 text-warn hover:bg-warn/10`}>
-                Дараагийн мөр <ArrowIcon className="size-3.5 rotate-90" />
+                Дараагийнхыг шалгах <ArrowIcon className="size-3.5 rotate-90" />
               </button>
             )}
             {questions > 0 && (
-              <button type="button" onClick={onAsk} className={outline} title="Тодруулах асуултуудыг нийлүүлэгчид илгээх захидал болгоно">
+              <button type="button" onClick={onAsk} className={outline} title="Тодруулах асуултуудаар нийлүүлэгчид илгээх захидал бэлдэнэ">
                 Нийлүүлэгчээс асуух <span className="tabular">{questions}</span>
               </button>
             )}
-            <button type="button" onClick={onCopy} disabled={!batch.complete} aria-describedby={batch.complete ? undefined : "batch-left"} className={outline} title={noNat > 0 ? `8 оронтой кодуудыг хуулах. ${noNat} мөрөнд код сонгоогүй тул хоосон үлдэнэ.` : "8 оронтой кодуудыг хуулах"}>
+            <button type="button" onClick={onCopy} disabled={!batch.complete} aria-describedby={batch.complete ? undefined : "batch-left"} className={outline} title={noNat > 0 ? `Бүх барааны 8 оронтой кодыг хуулна. ${noNat} бараанд код сонгоогүй тул мөр нь хоосон үлдэнэ.` : "Бүх барааны 8 оронтой кодыг хуулна"}>
               <CopyIcon className="size-3.5" />
-              {copied ? (noNat > 0 ? `Хуулсан · ${noNat} дутуу` : "Хуулсан") : "Кодууд"}
+              {copied ? (noNat > 0 ? `Хуулсан · ${noNat} дутуу` : "Хуулсан") : "Код хуулах"}
             </button>
             <button
               type="button"
               onClick={onReport}
               disabled={!batch.complete}
               aria-describedby={batch.complete ? undefined : "batch-left"}
-              title="Код, үндэслэл, татварын тайланг хэвлэх эсвэл PDF болгож хадгалах"
+              title="Код, үндэслэл, татварын тайланг хэвлэх эсвэл PDF-ээр хадгалах"
               className={outline}
             >
-              Тайлан
+              Тайлан хэвлэх
             </button>
             <button
               type="button"
               onClick={onExport}
               disabled={exporting || saving || !batch.complete}
               aria-describedby={batch.complete ? undefined : "batch-left"}
-              title="Нэхэмжлэх, «Мэдүүлэг», «Үндэслэл» хуудастай"
+              title="Таны нэхэмжлэх дээр «Мэдүүлэг», «Үндэслэл» хуудас нэмсэн Excel файл"
               className={`${pill} bg-brand py-2 text-on-brand hover:bg-brand-strong`}
             >
               {exporting ? "Бэлдэж байна…" : "Excel татах"}
@@ -166,7 +166,7 @@ export function ResultsToolbar({
         <div
           className="h-1.5 w-full overflow-hidden rounded-full bg-ink/10"
           role="progressbar"
-          aria-label="Шалгалтын явц"
+          aria-label="Код хайлтын явц"
           aria-valuemin={0}
           aria-valuemax={progress.total}
           aria-valuenow={progress.done}

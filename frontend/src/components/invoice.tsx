@@ -89,7 +89,7 @@ export function Invoice() {
   const long = typed.flatMap((l, i) => (l.length > MAX_DESCRIPTION ? [i + 1] : []));
   const notes = [
     ...(upload ? sheetNotes(upload.sheet, upload.column, upload.skipHeader) : []),
-    ...(long.length ? [`${long.length} барааны тайлбар хэт урт. Эхний ${MAX_DESCRIPTION} тэмдэгтийг л ашиглана. Барааны дугаар: ${numberList(long)}.`] : []),
+    ...(long.length ? [`${long.length} барааны тайлбар хэт урт тул эхний ${MAX_DESCRIPTION} тэмдэгтийг л ашиглана. Барааны дугаар: ${numberList(long)}.`] : []),
   ];
   const tooMany = items.length > MAX_LINES;
   const rows = state.status === "done" || state.status === "loading" ? state.rows : [];
@@ -274,9 +274,9 @@ export function Invoice() {
   return (
     <div className="flex w-full max-w-[1040px] flex-col gap-5">
       <div className="flex flex-col gap-1.5 text-center">
-        <h1 className="text-[30px] font-bold md:text-[32px]">Нэхэмжлэхийн БТКУС код</h1>
+        <h1 className="text-[30px] font-bold md:text-[32px]">Нэхэмжлэхээс БТКУС код олох</h1>
         <p className="mx-auto max-w-[640px] text-[15px] text-ink/70">
-          Нэхэмжлэхээ оруулахад бараа тус бүрийн 8 оронтой БТКУС кодыг тодорхойлж өгнө.
+          Нэхэмжлэхээ оруулбал бараа бүрийн 8 оронтой БТКУС кодыг олж өгнө.
         </p>
       </div>
 
@@ -334,11 +334,11 @@ export function Invoice() {
           batch={batch}
           progress={state.status === "loading" ? { done: state.done, total: state.total } : null}
           waitUntil={waitUntil}
-          source={upload ? upload.sheet.fileName : "Хуулж тавьсан жагсаалт"}
+          source={upload ? upload.sheet.fileName : "Бичиж оруулсан жагсаалт"}
           sourceData={
             upload
               ? { fileName: upload.sheet.fileName, file: upload.file, rows: [...upload.sheet.before, ...upload.sheet.rows], sheetName: upload.sheet.sheetName, currency: upload.sheet.currency }
-              : { fileName: "nekhemjlekh", file: null, rows: [["Барааны тайлбар"], ...items.map((l) => [l])] }
+              : { fileName: "nekhemjlekh", file: null, rows: [["Барааны нэр"], ...items.map((l) => [l])] }
           }
           warning={state.status === "done" ? state.warning : undefined}
           seconds={state.status === "done" ? state.seconds : null}

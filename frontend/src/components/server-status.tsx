@@ -42,9 +42,9 @@ export function ServerStatus() {
 
   const info = state !== "checking" && state?.codes != null ? `${state.codes.toLocaleString("en-US")} код` : "";
   const title = {
-    ready: `${[info, state !== "checking" && state?.agent].filter(Boolean).join(" · ")}. Дахин шалгах`,
-    search: "AI (Gemini) идэвхгүй. Зөвхөн хайлтын код гарах тул бүх барааг нягтална уу. Дахин шалгах",
-    offline: "Сервертэй холбогдож чадсангүй. Дахин шалгах",
+    ready: `${[info, state !== "checking" && state?.agent].filter(Boolean).join(" · ")}. Дарж холболтыг дахин шалгана`,
+    search: "AI (Gemini) ажиллахгүй байна. Зөвхөн хайлтаар олдсон код гарах тул бүх кодыг шалгана уу. Дарж холболтыг дахин шалгана",
+    offline: "Сервертэй холбогдож чадсангүй. Дарж холболтыг дахин шалгана",
     checking: "Холболтыг шалгаж байна",
   }[mode];
 

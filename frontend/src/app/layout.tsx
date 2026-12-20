@@ -12,8 +12,8 @@ const manrope = Manrope({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Жинчин — БТКУС код тодорхойлогч", template: "%s · Жинчин" },
-  description: "Нэхэмжлэхийн бараа тус бүрийн 8 оронтой БТКУС кодыг тодорхойлж өгнө.",
+  title: { default: "Жинчин AI: барааны БТКУС код", template: "%s · Жинчин" },
+  description: "Нэхэмжлэхийн бараа бүрийн 8 оронтой БТКУС кодыг олж өгнө.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

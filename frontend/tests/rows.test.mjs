@@ -139,13 +139,13 @@ test("every combination: any warning means check", () => {
 });
 
 for (const [name, over, label, why] of [
-  ["sure and clean", {}, "Бэлэн", /Анхааруулга алга/],
+  ["sure and clean", {}, "Бэлэн", /Эргэлзээтэй зүйл илрээгүй/],
   ["needs_review with high confidence", { needs_review: true }, "Шалгах", /тэмдэглэсэн/],
-  ["null confidence", { confidence: null }, "Шалгах", /тооцоогдоогүй/],
+  ["null confidence", { confidence: null }, "Шалгах", /магадлалыг тооцоогүй/],
   ["low confidence", { confidence: 0.5, needs_review: true }, "Шалгах", /70%-иас бага/],
   ["question", { confidence: 0.55, needs_review: true, clarifying_question: "Сүлжмэл үү?" }, "Шалгах", /асуултад/],
   ["Gemini unavailable", { decided_by: "retrieval", confidence: null, needs_review: true }, "Шалгах", /AI ажиллаагүй/],
-  ["several national codes", { natCount: 2 }, "Шалгах", /дэд код/],
+  ["several national codes", { natCount: 2 }, "Шалгах", /8 оронтой хэд хэдэн код/],
   ["no national code", { natCount: 0 }, "Шалгах", /олдсонгүй/],
   ["medium confidence", { confidence: 0.75 }, "Шалгах", /хүрэлцэхгүй/],
 ])
@@ -238,6 +238,6 @@ test("Excel: a missing 8-digit code is marked, and leading zeros stay", async ()
   await wb.xlsx.load(await blob.arrayBuffer());
   const ws = wb.getWorksheet("Мэдүүлэг");
   const cells = (n) => ws.getRow(n).values;
-  assert.deepEqual([2, 3, 4].map((n) => cells(n)[4]), ["09012100", `${CODE} (8 орон дутуу)`, `${CODE} (8 орон дутуу)`]);
+  assert.deepEqual([2, 3, 4].map((n) => cells(n)[4]), ["09012100", `${CODE} (дутуу)`, `${CODE} (дутуу)`]);
   assert.deepEqual([2, 3, 4].map((n) => cells(n).includes("Бэлэн")), [true, false, false]);
 });

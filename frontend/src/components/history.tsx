@@ -62,15 +62,15 @@ export function History() {
     <div className="flex w-full max-w-[1040px] flex-col gap-5">
       <div className="flex flex-col gap-1 text-center">
         <h1 className="text-[32px] font-bold">Түүх</h1>
-        <p className="text-[15px] text-ink/70">Батлагдсан болон хянуулсан бүх код.</p>
+        <p className="text-[15px] text-ink/70">Баталсан болон ахлахад хянуулсан барааны код.</p>
       </div>
 
       {state.status === "done" && all.length > 0 && (
         <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Stat label="Нийт" value={all.length} />
           <Stat label={STATUS_LABEL.accepted} value={all.filter((d) => d.status === "accepted").length} />
-          <Stat label="Хянах дараалалд" value={all.filter((d) => d.status === "review").length} />
-          <Stat label="Гараар зассан" value={`${Math.round((changed / all.length) * 100)}%`} />
+          <Stat label="Ахлах хянана" value={all.filter((d) => d.status === "review").length} />
+          <Stat label="Кодыг нь сольсон" value={`${Math.round((changed / all.length) * 100)}%`} />
         </dl>
       )}
 
@@ -92,13 +92,13 @@ export function History() {
           ))}
         </div>
         <label htmlFor="hq" className="sr-only">
-          Тайлбар эсвэл кодоор хайх
+          Барааны нэр, кодоор хайх
         </label>
         <input
           id="hq"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Тайлбар эсвэл код…"
+          placeholder="Барааны нэр эсвэл код…"
           className="ml-auto w-full rounded-full border border-ink/20 bg-paper px-4 py-2 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25 md:w-40 md:max-w-64 md:flex-1"
         />
         {rows.length > 0 && (
@@ -131,9 +131,9 @@ export function History() {
               <thead className="text-xs text-ink/70">
                 <tr>
                   <th scope="col" className="px-4 py-3 font-medium">Огноо</th>
-                  <th scope="col" className="px-4 py-3 font-medium">Тайлбар</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Бараа</th>
                   <th scope="col" className="px-4 py-3 font-medium">Код</th>
-                  <th scope="col" className="px-4 py-3 font-medium">Санал болгосон</th>
+                  <th scope="col" className="px-4 py-3 font-medium">AI-ийн санал</th>
                   <th scope="col" className="px-4 py-3 font-medium">Төлөв</th>
                 </tr>
               </thead>
@@ -159,7 +159,7 @@ export function History() {
                 {rows.length === 0 && (
                   <tr>
                     <td colSpan={5} className="px-4 py-10 text-center text-ink/60">
-                      {all.length === 0 ? "Одоогоор хадгалсан код алга." : "Шүүлтэд тохирох мөр алга."}
+                      {all.length === 0 ? "Одоогоор хадгалсан код алга." : "Тохирох бараа алга."}
                     </td>
                   </tr>
                 )}
