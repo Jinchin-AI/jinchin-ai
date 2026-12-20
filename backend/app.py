@@ -8,6 +8,7 @@ import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -19,11 +20,13 @@ try:
     from .extract import MAX_TEXT, extract_rows
     from .jinchin_search import Searcher
     from .query import clean_query
+    from .supplier import supplier_questions
 except ImportError:
     from agent import PROMPT_VERSION, TARIFF_EDITION, GIRAgent
     from extract import MAX_TEXT, extract_rows
     from jinchin_search import Searcher
     from query import clean_query
+    from supplier import supplier_questions
 
 ROOT = Path(__file__).resolve().parents[1]
 try:
@@ -132,7 +135,7 @@ limiter = RateLimiter(RATE_PER_MIN, RATE_PER_HOUR)
 
 
 def _units(path, body):
-    if path in ("/classify", "/search", "/codes"):
+    if path in ("/classify", "/search", "/codes", "/supplier-questions"):
         try:
             data = json.loads(body or b"{}")
             return max(1, len(data.get("items") or data.get("codes") or []))
@@ -274,6 +277,31 @@ def extract(req: ExtractReq):
     except Exception as e:  # Gemini quota, timeout, bad JSON
         raise HTTPException(502, f"Мөр ялгаж чадсангүй: {type(e).__name__}")
     return {"ms": round((time.perf_counter() - t) * 1000), "rows": rows}
+
+
+class OpenQuestion(BaseModel):
+    product: str = Field(..., min_length=1, max_length=MAX_CHARS)
+    question: str = Field(..., min_length=1, max_length=MAX_CHARS)
+    answers: list[str] = Field(default=[], max_length=10)
+
+
+class SupplierReq(BaseModel):
+    items: list[OpenQuestion] = Field(..., min_length=1, max_length=50)
+    lang: Literal["en", "zh"] = "en"
+
+
+@app.post("/supplier-questions")
+def ask_supplier(req: SupplierReq):
+    """The open questions in the supplier's language. Gets product lines and questions only, never prices or names."""
+    agent = state.get("agent")
+    if not (agent and agent.enabled):
+        raise HTTPException(503, "LLM тохируулаагүй байна.")
+    t = time.perf_counter()
+    try:
+        questions = supplier_questions([i.model_dump() for i in req.items], req.lang, agent.api_key, agent.model)
+    except Exception as e:  # Gemini quota, timeout, bad JSON
+        raise HTTPException(502, f"Асуултыг орчуулж чадсангүй: {type(e).__name__}")
+    return {"ms": round((time.perf_counter() - t) * 1000), "questions": questions}
 
 
 @app.get("/", include_in_schema=False)

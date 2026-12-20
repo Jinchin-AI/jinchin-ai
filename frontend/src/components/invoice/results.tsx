@@ -1,13 +1,15 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { canRetry, errorText } from "@/lib/api";
 import type { Batch } from "@/lib/batch";
 import { rowCosts, type CostSettings } from "@/lib/cost";
 import { buildWorkbook, type Source } from "@/lib/declaration";
 import { saveDecisions } from "@/lib/decisions";
 import { toSave, type Unsaved } from "@/lib/export-history";
+import type { Saved } from "@/lib/draft";
+import { openQuestions } from "@/lib/supplier-letter";
 import { confirmRow, pickCode, pickNat, pickTyped, type Row } from "@/lib/rows";
 import type { ClarifyFailure } from "../clarify-steps";
-import { NO_SETTINGS, useFx } from "../cost-fields";
+import { useFx } from "../cost-fields";
 import { CostPanel } from "./cost-panel";
 import { GoodsRow } from "./goods-row";
 import { PendingRow } from "./pending-row";
@@ -15,6 +17,7 @@ import { Report } from "./report";
 import { BorderSummary, ExportStatus, IncompleteNotice, RunStats, type ExcelMessage, type HistoryState } from "./results-notices";
 import { ResultsToolbar, type Filter, type Progress } from "./results-toolbar";
 import { BusyNotice } from "./status";
+import { SupplierLetter } from "./supplier-letter";
 
 /** backend/agent.py runs 10 rows in parallel per request. */
 export const CHUNK = 10;
@@ -37,6 +40,10 @@ export function Results({
   batch,
   warning,
   seconds,
+  settings,
+  setSettings,
+  saved,
+  setSaved,
   setRow,
   onClarify,
   onRetry,
@@ -53,6 +60,11 @@ export function Results({
   warning?: string;
   /** How long classifying took; null while it runs. */
   seconds: number | null;
+  settings: CostSettings;
+  setSettings: Dispatch<SetStateAction<CostSettings>>;
+  /** What the history already has, by row, so a second download does not save it twice. */
+  saved: Saved;
+  setSaved: Dispatch<SetStateAction<Saved>>;
   setRow: (i: number, next: (r: Row) => Row) => void;
   onClarify: (i: number, answer: string) => Promise<void>;
   onRetry: () => void;
@@ -66,7 +78,6 @@ export function Results({
   const [busy, setBusy] = useState<{ index: number; answer: string } | null>(null);
   const [rowError, setRowError] = useState<Record<number, ClarifyFailure | null>>({});
   const [copied, setCopied] = useState(false);
-  const [saved, setSaved] = useState<Record<number, string>>({});
   /** The Excel download and the history save succeed or fail separately, so each has its own message. */
   const [excel, setExcel] = useState<ExcelMessage | null>(null);
   const [history, setHistory] = useState<HistoryState>({ state: "idle" });
@@ -78,7 +89,8 @@ export function Results({
   const replying = useRef(false);
   const [jump, setJump] = useState(-1);
   const [exporting, setExporting] = useState(false);
-  const [settings, setSettings] = useState<CostSettings>({ ...NO_SETTINGS, currency: sourceData.currency ?? null });
+  const [asking, setAsking] = useState(false);
+  const questions = openQuestions(rows);
   /** Null until the clerk opens or closes the cost panel: it opens by itself when the invoice has prices. */
   const [costOpen, setCostOpen] = useState<boolean | null>(null);
   const fx = useFx();
@@ -203,6 +215,8 @@ export function Results({
         copied={copied}
         exporting={exporting}
         saving={history.state === "saving"}
+        questions={questions.length}
+        onAsk={() => setAsking(true)}
         onNext={nextCheck}
         onCopy={copyCodes}
         onExport={exportExcel}
@@ -210,6 +224,8 @@ export function Results({
         onStop={onStop}
         onNew={onNew}
       />
+
+      {asking && questions.length > 0 && <SupplierLetter list={questions} onClose={() => setAsking(false)} />}
 
       {progress && waitUntil && <BusyNotice key={waitUntil} until={waitUntil} />}
 

@@ -6,7 +6,7 @@ const API_URL = (process.env.JINCHIN_API_URL || "https://joppari14--jinchin-ai.u
 const API_KEY = process.env.JINCHIN_API_KEY ?? "";
 
 // Only the endpoints the site uses; anything else is not forwarded.
-const ALLOWED = /^(health|classify|search|codes|extract|chapter-notes\/\d{1,2})$/;
+const ALLOWED = /^(health|classify|search|codes|extract|supplier-questions|chapter-notes\/\d{1,2})$/;
 const MAX_BODY = 1_000_000;
 
 // Modal scales to zero; the first request after idle starts a container and loads the model.

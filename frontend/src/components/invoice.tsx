@@ -1,15 +1,19 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, canRetry, classifyChunked, codeInfo, errorText, MAX_LINES, untilAborted, type Candidate, type ClassifyResult } from "@/lib/api";
 import { codeLabel, reclassify } from "@/lib/clarify";
 import { loadMemory } from "@/lib/decisions";
 import { appendRows, batchOf } from "@/lib/batch";
+import { dropDraft, loadDraft, saveDraft, type Draft, type Saved } from "@/lib/draft";
+import type { CostSettings } from "@/lib/cost";
 import { findMemory, type MemoryEntry } from "@/lib/memory";
 import { newRow, withCandidate, type Row } from "@/lib/rows";
 import { clip, FileError, MAX_DESCRIPTION, numberList } from "@/lib/file-check";
 import { extractItems, parseInvoiceFile, sheetNotes, type LineInfo } from "@/lib/spreadsheet";
 import { Accuracy } from "./accuracy";
+import { NO_SETTINGS } from "./cost-fields";
+import { DraftOffer } from "./invoice/draft-offer";
 import { AlertIcon } from "./icons";
 import { CHUNK, Results } from "./invoice/results";
 import { Steps } from "./invoice/steps";
@@ -45,6 +49,40 @@ export function Invoice() {
   const abortRef = useRef<AbortController | null>(null);
   /** The server refused the last request (HTTP 429); it is sent again at this time. */
   const [waitUntil, setWaitUntil] = useState<number | null>(null);
+
+  const [settings, setSettings] = useState<CostSettings>(NO_SETTINGS);
+  const [saved, setSaved] = useState<Saved>({});
+  /** Work found from an earlier visit, offered until the clerk opens it or starts something else. */
+  const [draft, setDraft] = useState<Draft | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    loadDraft().then((d) => {
+      if (alive) setDraft(d);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // A refresh or a closed tab must not lose an invoice that took an hour to check.
+  useEffect(() => {
+    if (state.status !== "done" || state.rows.length === 0) return;
+    const { rows, total, seconds } = state;
+    const timer = setTimeout(() => saveDraft({ text, upload, hints, infos, rows, total, seconds, settings, saved }), 600);
+    return () => clearTimeout(timer);
+  }, [state, text, upload, hints, infos, settings, saved]);
+
+  function openDraft(d: Draft) {
+    setText(d.text);
+    setUpload(d.upload);
+    setHints(d.hints);
+    setInfos(d.infos);
+    setSettings(d.settings);
+    setSaved(d.saved);
+    setState({ status: "done", rows: d.rows, total: d.total, seconds: d.seconds });
+    setDraft(null);
+  }
 
   const typed = lines(text);
   const items = typed.map(clip);
@@ -102,6 +140,11 @@ export function Invoice() {
     if (todo.length === 0) return;
     const controller = new AbortController();
     abortRef.current = controller;
+    if (!retry) {
+      setSettings({ ...NO_SETTINGS, currency: upload?.sheet.currency ?? null });
+      setSaved({});
+      setDraft(null);
+    }
     const { signal } = controller;
     const before = retry && state.status === "done" ? state.seconds : 0;
     const startedAt = Date.now();
@@ -213,6 +256,7 @@ export function Invoice() {
   }
 
   function clearAll() {
+    if (rows.length > 0) dropDraft();
     abortRef.current?.abort();
     abortRef.current = null;
     setWaitUntil(null);
@@ -237,6 +281,17 @@ export function Invoice() {
       </div>
 
       <Steps step={step} />
+
+      {state.status === "idle" && draft && (
+        <DraftOffer
+          draft={draft}
+          onOpen={() => openDraft(draft)}
+          onDrop={() => {
+            dropDraft();
+            setDraft(null);
+          }}
+        />
+      )}
 
       {state.status === "done" || state.status === "loading" ? null : (
         <UploadPanel
@@ -287,6 +342,10 @@ export function Invoice() {
           }
           warning={state.status === "done" ? state.warning : undefined}
           seconds={state.status === "done" ? state.seconds : null}
+          settings={settings}
+          setSettings={setSettings}
+          saved={saved}
+          setSaved={setSaved}
           setRow={setRow}
           onClarify={clarifyRow}
           onRetry={() => run(true)}

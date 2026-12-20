@@ -23,6 +23,8 @@ export function ResultsToolbar({
   copied,
   exporting,
   saving,
+  questions,
+  onAsk,
   onNext,
   onCopy,
   onExport,
@@ -46,6 +48,9 @@ export function ResultsToolbar({
   copied: boolean;
   exporting: boolean;
   saving: boolean;
+  /** Lines only the supplier can clear up. */
+  questions: number;
+  onAsk: () => void;
   onNext: () => void;
   onCopy: () => void;
   onExport: () => void;
@@ -122,6 +127,11 @@ export function ResultsToolbar({
             {check > 0 && (
               <button type="button" onClick={onNext} className={`${outline} border-warn/40 text-warn hover:bg-warn/10`}>
                 Дараагийн мөр <ArrowIcon className="size-3.5 rotate-90" />
+              </button>
+            )}
+            {questions > 0 && (
+              <button type="button" onClick={onAsk} className={outline} title="Тодруулах асуултуудыг нийлүүлэгчид илгээх захидал болгоно">
+                Нийлүүлэгчээс асуух <span className="tabular">{questions}</span>
               </button>
             )}
             <button type="button" onClick={onCopy} disabled={!batch.complete} aria-describedby={batch.complete ? undefined : "batch-left"} className={outline} title={noNat > 0 ? `8 оронтой кодуудыг хуулах. ${noNat} мөрөнд код сонгоогүй тул хоосон үлдэнэ.` : "8 оронтой кодуудыг хуулах"}>

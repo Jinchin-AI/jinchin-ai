@@ -319,4 +319,21 @@ export async function extractRows(text: string): Promise<ExtractedRow[]> {
   }
 }
 
+export type SupplierLang = "en" | "zh";
+export type OpenQuestion = { product: string; question: string; answers: string[] };
+const MAX_QUESTIONS = 50; // backend /supplier-questions accepts 50 per request
+
+/** The clerk's open questions in the supplier's language, in the same order. */
+export async function supplierQuestions(items: OpenQuestion[], lang: SupplierLang): Promise<string[]> {
+  const out: string[] = [];
+  for (let i = 0; i < items.length; i += MAX_QUESTIONS) {
+    const part = items.slice(i, i + MAX_QUESTIONS);
+    const { questions } = await post("/supplier-questions", { items: part, lang });
+    if (!Array.isArray(questions) || questions.length !== part.length) throw incomplete();
+    if (!questions.every((q) => typeof q === "string")) throw malformed();
+    out.push(...questions);
+  }
+  return out;
+}
+
 export const MAX_LINES = 1000;
