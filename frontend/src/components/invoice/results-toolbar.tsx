@@ -25,6 +25,7 @@ export function ResultsToolbar({
   saving,
   questions,
   onAsk,
+  onReplyFrom,
   onNext,
   onCopy,
   onExport,
@@ -50,7 +51,10 @@ export function ResultsToolbar({
   saving: boolean;
   /** Lines only the supplier can clear up. */
   questions: number;
-  onAsk: () => void;
+  /** Null once the supplier has every question. */
+  onAsk: (() => void) | null;
+  /** Set once the supplier was asked. */
+  onReplyFrom: (() => void) | null;
   onNext: () => void;
   onCopy: () => void;
   onExport: () => void;
@@ -90,7 +94,7 @@ export function ResultsToolbar({
             role="radio"
             aria-checked={filter === f.id}
             onClick={() => setFilter(f.id)}
-            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+            className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
               filter === f.id ? "bg-brand/10 text-brand" : "text-ink/65 hover:bg-ink/5"
             }`}
           >
@@ -112,12 +116,12 @@ export function ResultsToolbar({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Бараа эсвэл код хайх…"
-            className="w-44 rounded-md border border-ink/20 bg-paper px-3.5 py-1.5 text-xs placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
+            className="w-44 rounded-full border border-ink/20 bg-paper px-3.5 py-1.5 text-xs placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
           />
         </>
       )}
 
-      <div className="ml-auto flex flex-wrap items-center gap-2">
+      <div className="ml-auto flex flex-wrap items-center gap-2 sm:justify-end">
         {progress ? (
           <button type="button" onClick={onStop} className={outline}>
             Зогсоох
@@ -129,9 +133,14 @@ export function ResultsToolbar({
                 Дараагийнхыг шалгах <ArrowIcon className="size-3.5 rotate-90" />
               </button>
             )}
-            {questions > 0 && (
+            {questions > 0 && onAsk && (
               <button type="button" onClick={onAsk} className={outline} title="Тодруулах асуултуудаар нийлүүлэгчид илгээх захидал бэлдэнэ">
                 Нийлүүлэгчээс асуух <span className="tabular">{questions}</span>
+              </button>
+            )}
+            {onReplyFrom && (
+              <button type="button" onClick={onReplyFrom} className={`${outline} border-brand/40 text-brand hover:bg-brand/10`} title="Ирсэн имэйлийг хуулж тавихад AI уншаад кодыг шинэчилнэ">
+                Нийлүүлэгчийн хариу оруулах
               </button>
             )}
             <button type="button" onClick={onCopy} disabled={!batch.complete} aria-describedby={batch.complete ? undefined : "batch-left"} className={outline} title={noNat > 0 ? `Бүх барааны 8 оронтой кодыг хуулна. ${noNat} бараанд код сонгоогүй тул мөр нь хоосон үлдэнэ.` : "Бүх барааны 8 оронтой кодыг хуулна"}>
@@ -172,7 +181,7 @@ export function ResultsToolbar({
           aria-valuenow={progress.done}
         >
           <div
-            className="h-full rounded-md bg-brand transition-[width] duration-700 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
+            className="h-full rounded-full bg-brand transition-[width] duration-700 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
             style={{ width: `${Math.max(4, Math.round((progress.done / Math.max(progress.total, 1)) * 100))}%` }}
           />
         </div>

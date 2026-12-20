@@ -61,11 +61,11 @@ export function SupplierReply({ count, onRead, onUndo, onClose }: {
       onClose={onClose}
       onCancel={(e) => reading && e.preventDefault()}
       aria-labelledby="reply-title"
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[min(820px,calc(100vw-2rem))] bg-paper p-6 text-ink backdrop:bg-black/50 sm:p-8"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[min(820px,calc(100vw-2rem))] rounded-3xl bg-paper p-6 text-ink backdrop:bg-black/50"
     >
       {list === null ? (
         <>
-          <h2 id="reply-title" className="text-2xl font-semibold tracking-tight">
+          <h2 id="reply-title" className="text-xl font-bold">
             Нийлүүлэгчийн хариу
           </h2>
           <p className="mt-2 text-[15px] text-ink/75">Ирсэн имэйлийг бүхэлд нь хуулж тавина уу. Англи, хятад хэл дээр байсан ч болно. AI {count} асуултын хариуг эндээс хайна.</p>
@@ -76,11 +76,11 @@ export function SupplierReply({ count, onRead, onUndo, onClose }: {
             onChange={(e) => setText(e.target.value)}
             disabled={reading}
             spellCheck={false}
-            className="mt-5 h-64 w-full resize-y border border-ink/25 bg-paper p-4 text-[15px] leading-relaxed focus:border-brand focus:outline-2 focus:outline-brand/25 disabled:opacity-60"
+            className="mt-5 h-64 w-full resize-y rounded-2xl border border-ink/20 bg-paper p-4 text-[15px] leading-relaxed focus:border-brand focus:outline-2 focus:outline-brand/25 disabled:opacity-60"
           />
           <details className="mt-2 text-sm text-ink/70">
             <summary className="cursor-pointer">Үнэ, гарын үсэг, холбоо барих мэдээллийг нуугаад AI-д илгээнэ. Илгээх бичвэрийг харах</summary>
-            <pre className="mt-2 max-h-48 overflow-auto bg-ink/5 p-3 font-sans text-[13px] whitespace-pre-wrap">{masked.text || "Хариугаа тавихад энд харагдана."}</pre>
+            <pre className="mt-2 max-h-48 overflow-auto rounded-xl bg-ink/5 p-3 font-sans text-[13px] whitespace-pre-wrap">{masked.text || "Хариугаа тавихад энд харагдана."}</pre>
           </details>
           {error && (
             <p role="alert" className="mt-3 text-[15px] text-warn">
@@ -103,7 +103,7 @@ export function SupplierReply({ count, onRead, onUndo, onClose }: {
         </>
       ) : (
         <>
-          <h2 id="reply-title" className="text-2xl font-semibold tracking-tight">
+          <h2 id="reply-title" className="text-xl font-bold">
             {answered.length === 0
               ? "Хариулт олдсонгүй"
               : `${list.length} асуултаас ${answered.length} асуултад хариулсан байна`}

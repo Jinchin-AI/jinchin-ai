@@ -2,11 +2,8 @@ import { useState, type RefObject } from "react";
 import { MAX_LINES } from "@/lib/api";
 import { sampleLines } from "@/lib/samples";
 import type { ParsedSheet } from "@/lib/spreadsheet";
-import { AlertIcon } from "../icons";
-import { Ring } from "./ring";
+import { AlertIcon, UploadIcon } from "../icons";
 import { pill } from "./styles";
-
-const NONE: never[] = [];
 
 export type UploadInfo = { sheet: ParsedSheet; file: File; column: number; skipHeader: boolean; details: number[]; hsColumn: number | null };
 
@@ -47,11 +44,9 @@ export function UploadPanel({
   clearAll: () => void;
 }) {
   const [dragging, setDragging] = useState(false);
-  /** Nothing given yet: the page is one big place to drop a file. */
-  const big = !upload && !text && !showPaste;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3 rounded-3xl bg-ink/[0.03] p-4 md:p-6">
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -65,9 +60,9 @@ export function UploadPanel({
           setDragging(false);
           handleFile(e.dataTransfer.files?.[0]);
         }}
-        className={`relative flex flex-col items-start justify-between gap-8 overflow-hidden px-6 transition-colors sm:px-10 ${big ? "min-h-[min(26rem,62vh)] py-8 sm:py-10" : "py-6"} ${
-          dragging ? "bg-night-2 text-white" : "bg-field text-white"
-        }`}
+        className={`flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed px-4 text-center transition-colors ${
+          upload ? "py-4" : "py-8"
+        } ${dragging ? "border-brand bg-brand/[0.06]" : "border-ink/20 bg-paper"}`}
       >
         <input
           ref={fileRef}
@@ -80,43 +75,30 @@ export function UploadPanel({
             e.target.value = ""; // so the same file can be chosen again after it is fixed
           }}
         />
-        {big && (
-          <div className="pointer-events-none absolute inset-y-6 right-6 hidden w-[42%] lg:block">
-            <Ring glow={NONE} landed={NONE} done={!reading} dot="#b5e3c6" />
-          </div>
-        )}
         {upload ? (
-          <h1 className="text-2xl font-semibold break-words">
-            {upload.sheet.fileName} <span className="font-light">{itemCount} бараа</span>
-          </h1>
+          <p className="text-[15px] font-semibold">
+            {upload.sheet.fileName}
+            <span className="ml-2 font-normal text-ink/65">· {itemCount} бараа</span>
+          </p>
         ) : (
-          <div>
-            <h1 className={`max-w-[16ch] leading-[1.06] font-semibold tracking-[-0.025em] text-balance ${big ? "text-[clamp(2.4rem,7vw,5rem)]" : "text-3xl"}`}>
-              {dragging ? "Файлаа тавина уу" : "Нэхэмжлэхээ оруулна уу"}
-            </h1>
-            {big && (
-              <p className="mt-5 max-w-[46ch] text-lg leading-relaxed font-light sm:text-xl">
-                AI бараа бүрийн 8 оронтой БТКУС кодыг олно. Эргэлзвэл танаас асууна. Үнэ нь байвал татварыг ойролцоогоор тооцно.
-              </p>
-            )}
-          </div>
+          <>
+            <UploadIcon className="size-6 text-brand" />
+            <p className="text-[16px] font-semibold">Нэхэмжлэхийн файлаа энд чирж оруулна уу (Excel, CSV, PDF, зураг)</p>
+            <p className="text-sm text-ink/65">
+              Үнэ, нийлүүлэгчийн мэдээллийг энэ браузерт нуугаад, үлдсэн бичвэрийг л AI-д илгээнэ.
+            </p>
+          </>
         )}
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 peer-focus-visible:[&_label]:outline-3 peer-focus-visible:[&_label]:outline-offset-3 peer-focus-visible:[&_label]:outline-amber">
-          <label
-            htmlFor="invoice-file"
-            className={`cursor-pointer bg-white font-semibold text-[#0b3b20] hover:opacity-90 ${big ? "px-8 py-4 text-xl" : "px-5 py-2.5 text-base"}`}
-          >
-            {upload ? "Өөр файл сонгох" : "Файл сонгох"}
-          </label>
-          <span role="status" className="text-base">
-            {reading ?? "Excel, CSV, PDF эсвэл зураг"}
-          </span>
-        </div>
+        <label
+          htmlFor="invoice-file"
+          className="mt-1 cursor-pointer rounded-full border border-ink/20 bg-paper px-4 py-2 text-sm font-semibold hover:bg-ink/5 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand"
+        >
+          {upload ? "Өөр файл сонгох" : "Файл сонгох"}
+        </label>
       </div>
-      <p className="text-[15px] text-ink/75">Үнэ, нийлүүлэгчийн мэдээллийг энэ браузерт нуугаад, үлдсэн бичвэрийг л AI-д илгээнэ.</p>
 
       {upload && upload.sheet.columns.length > 1 && (
-        <div className="flex flex-wrap items-center gap-3 bg-ink/[0.04] px-5 py-4 text-[15px] text-ink/80">
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-paper px-4 py-2.5 text-sm text-ink/75">
           <label htmlFor="desc-col">Барааны нэр бичсэн багана:</label>
           <select
             id="desc-col"
@@ -184,6 +166,7 @@ export function UploadPanel({
         </div>
       )}
 
+      {reading && <p className="text-sm text-ink/65" aria-live="polite">{reading}</p>}
       {uploadError && (
         <p role="alert" className="flex items-start gap-2 text-sm text-warn">
           <AlertIcon className="mt-0.5 size-4 shrink-0" /> <span className="min-w-0 break-words">{uploadError}</span>
@@ -193,7 +176,7 @@ export function UploadPanel({
         <button
           type="button"
           onClick={() => handleFile(failedFile)}
-          className="self-start rounded-md border border-ink/20 bg-paper px-4 py-2 text-sm font-semibold hover:bg-ink/5"
+          className="self-start rounded-full border border-ink/20 bg-paper px-4 py-2 text-sm font-semibold hover:bg-ink/5"
         >
           Дахин оролдох ({failedFile.name})
         </button>
@@ -231,7 +214,7 @@ export function UploadPanel({
         </>
       )}
 
-      <div className="flex flex-wrap items-center gap-x-8 gap-y-3 text-[17px]">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         {!text && !upload && (
           <>
             <button type="button" onClick={() => setShowPaste(true)} className="text-ink/75 underline-offset-4 hover:underline">
@@ -259,16 +242,14 @@ export function UploadPanel({
             </button>
           </>
         )}
-        {!big && (
-          <button
-            type="button"
-            onClick={() => run()}
-            disabled={itemCount === 0 || tooMany}
-            className={`${pill} ml-auto bg-brand px-8 py-4 text-lg text-on-brand hover:bg-brand-strong`}
-          >
-            Код олох
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => run()}
+          disabled={itemCount === 0 || tooMany}
+          className={`${pill} ml-auto bg-brand text-on-brand hover:bg-brand-strong`}
+        >
+          Код олох
+        </button>
       </div>
     </div>
   );

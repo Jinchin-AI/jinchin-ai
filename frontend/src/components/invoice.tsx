@@ -18,6 +18,7 @@ import { DraftOffer } from "./invoice/draft-offer";
 import { AlertIcon } from "./icons";
 import { Results } from "./invoice/results";
 import type { Outcome } from "./invoice/supplier-reply";
+import { Steps } from "./invoice/steps";
 import { UploadPanel, type UploadInfo } from "./invoice/upload-panel";
 import { CHUNK, Working } from "./invoice/working";
 
@@ -58,7 +59,7 @@ export function Invoice() {
   const [settings, setSettings] = useState<CostSettings>(NO_SETTINGS);
   const [saved, setSaved] = useState<Saved>({});
   const [sent, setSent] = useState<Sent | null>(null);
-  /** The full-screen view of the AI at work is open. */
+  /** The view of the AI at work is open. */
   const [working, setWorking] = useState(false);
   /** Work found from an earlier visit, offered until the clerk opens it or starts something else. */
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -105,6 +106,7 @@ export function Invoice() {
   const rows = state.status === "done" || state.status === "loading" ? state.rows : [];
   // The count stored when classification started, not the number of rows that came back.
   const batch = batchOf("total" in state ? state.total : 0, rows.length);
+  const step = rows.length === 0 || state.status === "loading" ? 1 : rows.some((r) => r.state === "check") ? 2 : batch.complete ? 3 : 1;
 
   async function handleFile(file: File | undefined) {
     if (!file || reading) return;
@@ -324,7 +326,16 @@ export function Invoice() {
   }
 
   return (
-    <div className="flex w-full max-w-[1280px] flex-1 flex-col gap-8">
+    <div className="flex w-full max-w-[1040px] flex-col gap-5">
+      <div className="flex flex-col gap-1.5 text-center">
+        <h1 className="text-[30px] font-bold md:text-[32px]">Нэхэмжлэхээс БТКУС код олох</h1>
+        <p className="mx-auto max-w-[640px] text-[15px] text-ink/70">
+          Нэхэмжлэхээ оруулбал бараа бүрийн 8 оронтой БТКУС кодыг олж өгнө.
+        </p>
+      </div>
+
+      <Steps step={step} />
+
       {state.status === "idle" && draft && (
         <DraftOffer
           draft={draft}

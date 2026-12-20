@@ -20,7 +20,7 @@ type Decision = "accepted" | "review";
 type Save = { state: "idle" } | { state: "saving"; decision: Decision } | { state: "saved"; decision: Decision; code: string } | { state: "error"; message: string };
 
 const pill =
-  "rounded-md px-1 py-[11px] text-[13px] font-semibold sm:px-[22px] sm:text-sm transition-colors outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50";
+  "rounded-full px-1 py-[11px] text-[13px] font-semibold sm:px-[22px] sm:text-sm transition-colors outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50";
 
 const TOOL_LABEL: Record<string, string> = {
   translate: "Орчуулга",
@@ -132,13 +132,13 @@ export function ResultCard({
               <span className="tabular text-[40px] leading-none font-bold tracking-[-0.8px] sm:text-[48px]">
                 {nat8 ? formatNatCode(nat8) : formatCode(chosen.hs6)}
               </span>
-              <span className="inline-flex items-center gap-1 rounded-md border border-ink/15 bg-paper px-2 py-1 text-xs font-medium text-ink/60 group-hover:border-brand/40 group-hover:text-brand">
+              <span className="inline-flex items-center gap-1 rounded-full border border-ink/15 bg-paper px-2 py-1 text-xs font-medium text-ink/60 group-hover:border-brand/40 group-hover:text-brand">
                 <CopyIcon className="size-3.5" />
                 {copied ? "Хуулсан" : "Хуулах"}
               </span>
             </button>
             {changed ? (
-              <span className="rounded-md border border-ink/20 px-2.5 py-[5px] text-[13px] font-semibold text-ink/75">
+              <span className="rounded-full border border-ink/20 px-2.5 py-[5px] text-[13px] font-semibold text-ink/75">
                 Гараар сонгосон
               </span>
             ) : (
@@ -248,7 +248,7 @@ export function ResultCard({
                   disabled={locked}
                   aria-pressed={given === opt}
                   onClick={() => onClarify(opt, nat8)}
-                  className={`rounded-md border px-3 py-1 text-xs font-semibold transition-colors ${
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
                     given === opt
                       ? "border-brand bg-brand text-on-brand disabled:opacity-80"
                       : "border-brand/30 bg-paper text-brand hover:bg-brand hover:text-on-brand disabled:opacity-50"
@@ -266,12 +266,12 @@ export function ResultCard({
               placeholder="Эсвэл өөрөө бичих…"
               aria-label="Хариултаа бичих"
               disabled={locked}
-              className="min-w-0 flex-1 basis-[160px] disabled:opacity-50 rounded-md border border-ink/20 bg-paper px-3 py-1.5 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
+              className="min-w-0 flex-1 basis-[160px] disabled:opacity-50 rounded-full border border-ink/20 bg-paper px-3 py-1.5 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
             />
             <button
               type="submit"
               disabled={locked || !clarify.trim()}
-              className="rounded-md bg-brand px-3.5 py-1.5 text-xs font-semibold text-on-brand hover:bg-brand-strong disabled:opacity-50"
+              className="rounded-full bg-brand px-3.5 py-1.5 text-xs font-semibold text-on-brand hover:bg-brand-strong disabled:opacity-50"
             >
               Хариулах
             </button>
@@ -347,7 +347,7 @@ export function ResultCard({
                 </label>
                 <div className="flex flex-wrap gap-1">
                   {rateLabels(n.code, n.measure).map((t) => (
-                    <span key={t.name} className="tabular rounded-md bg-ink/[0.06] px-2 py-0.5 text-[11px] font-medium text-ink/75">
+                    <span key={t.name} className="tabular rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-medium text-ink/75">
                       {t.name} {t.rate}
                     </span>
                   ))}
@@ -355,18 +355,18 @@ export function ResultCard({
                     <span
                       key={p.kind}
                       title={`${p.name}: гарал үүслийн гэрчилгээтэй бол гаалийн татвар ${percent(p.rate)}`}
-                      className="tabular rounded-md bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand"
+                      className="tabular rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand"
                     >
                       {p.name} {percent(p.rate)}
                     </span>
                   ))}
                   {n.lab_required && (
-                    <span className="rounded-md bg-warn/10 px-2 py-0.5 text-[11px] font-semibold text-warn">
+                    <span className="rounded-full bg-warn/10 px-2 py-0.5 text-[11px] font-semibold text-warn">
                       Лаб. дүгнэлт
                     </span>
                   )}
                   {n.gs_license && (
-                    <span className="rounded-md bg-warn/10 px-2 py-0.5 text-[11px] font-semibold text-warn">
+                    <span className="rounded-full bg-warn/10 px-2 py-0.5 text-[11px] font-semibold text-warn">
                       Лиценз
                     </span>
                   )}
@@ -424,7 +424,7 @@ export function ResultCard({
                       <span>
                         {s.tool && (
                           <span
-                            className={`mr-1.5 inline-block rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                            className={`mr-1.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                               isRetry ? "bg-warn/15 text-warn" : "bg-brand/10 text-brand"
                             }`}
                           >
@@ -460,7 +460,7 @@ export function ResultCard({
                   <span className="tabular w-8 shrink-0 text-[13px] text-ink/70">{c.similarity.toFixed(2)}</span>
                   <span className="line-clamp-2 flex-1 text-sm text-ink/75">{leafText(c.text_mn || c.text)}</span>
                   {c.hs6 === result.code && (
-                    <span className="shrink-0 rounded-md bg-brand/10 px-2 py-0.5 text-xs font-semibold text-brand">
+                    <span className="shrink-0 rounded-full bg-brand/10 px-2 py-0.5 text-xs font-semibold text-brand">
                       AI-ийн санал
                     </span>
                   )}

@@ -3,8 +3,6 @@ import { useEffect, useRef } from "react";
 export type Landed = { hs6: string; ok: boolean };
 
 const DEPTH = 15; // codes on one spoke
-const MINT = "#8ee6b0";
-const AMBER = "#f2b84b";
 
 /** One point per 6-digit code in tariff order, with a gap between chapters. */
 function layout(codes: string[]) {
@@ -26,7 +24,7 @@ function layout(codes: string[]) {
 }
 
 /** The whole tariff as a ring. `glow`: the codes being compared now. `landed`: the codes decided so far. */
-export function Ring({ glow, landed, done, dot = "#5fa37f" }: { glow: string[]; landed: Landed[]; done: boolean; dot?: string }) {
+export function Ring({ glow, landed, done }: { glow: string[]; landed: Landed[]; done: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef({ glow, landed, done });
 
@@ -54,6 +52,19 @@ export function Ring({ glow, landed, done, dot = "#5fa37f" }: { glow: string[]; 
     const watch = new ResizeObserver(size);
     watch.observe(cv);
     size();
+    // The page's own colours, so the ring follows the light and dark themes.
+    let ink = "";
+    let brand = "";
+    let warn = "";
+    let readAt = -1e9;
+    const colours = (now: number) => {
+      if (now - readAt < 400) return;
+      readAt = now;
+      const css = getComputedStyle(cv);
+      ink = css.getPropertyValue("--ink");
+      brand = css.getPropertyValue("--brand");
+      warn = css.getPropertyValue("--warn");
+    };
 
     import("@/lib/tariff-codes").then(({ CODES }) => {
       if (stopped) return;
@@ -69,6 +80,7 @@ export function Ring({ glow, landed, done, dot = "#5fa37f" }: { glow: string[]; 
         const { glow: compare, landed: codes, done: over } = live.current;
         const fade = Math.pow(0.972, Math.min(60, now - prev) / 16.7);
         prev = now;
+        colours(now);
         if (compare !== seen) {
           seen = compare;
           for (const c of compare) if (index.has(c)) heat[index.get(c)!] = 1;
@@ -95,10 +107,10 @@ export function Ring({ glow, landed, done, dot = "#5fa37f" }: { glow: string[]; 
           const h = heat[i];
           if (end || h > 0.02) {
             const fresh = end && !calm ? Math.max(0, 1 - (now - end.since) / 900) : 0;
-            g.fillStyle = end && !end.ok ? AMBER : MINT;
+            g.fillStyle = end && !end.ok ? warn : brand;
             const r = end ? 5 + fresh * 9 : 3.6;
             const light = end ? 1 : h;
-            g.globalAlpha = light * 0.16;
+            g.globalAlpha = light * 0.14;
             g.beginPath();
             g.arc(x, y, r * 3, 0, 7);
             g.fill();
@@ -108,7 +120,7 @@ export function Ring({ glow, landed, done, dot = "#5fa37f" }: { glow: string[]; 
             g.fill();
             if (!end) {
               g.globalAlpha = h * 0.55;
-              g.strokeStyle = MINT;
+              g.strokeStyle = brand;
               g.lineWidth = 0.8;
               g.beginPath();
               g.moveTo(x, y);
@@ -118,8 +130,8 @@ export function Ring({ glow, landed, done, dot = "#5fa37f" }: { glow: string[]; 
             }
           } else {
             const w = Math.max(0, 1 - Math.abs(part - wave) * 9);
-            g.globalAlpha = 0.5 + w * 0.5;
-            g.fillStyle = w > 0.3 ? "#c4f2d6" : dot;
+            g.globalAlpha = 0.28 + w * 0.6;
+            g.fillStyle = w > 0.3 ? brand : ink;
             g.fillRect(x - 1.1, y - 1.1, 2.2, 2.2);
           }
         }
@@ -133,7 +145,7 @@ export function Ring({ glow, landed, done, dot = "#5fa37f" }: { glow: string[]; 
       cancelAnimationFrame(raf);
       watch.disconnect();
     };
-  }, [dot]);
+  }, []);
 
   return <canvas ref={canvas} aria-hidden className="absolute inset-0 size-full" />;
 }

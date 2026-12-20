@@ -50,7 +50,7 @@ export function AgentStages({ text, layout = "line", stepMs = 900 }: { text: str
 
   const shown = n < searchAt ? ALL : n > searchAt ? SHORTLIST : count;
   const counter = (
-    <span className="tabular rounded-md bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">
+    <span className="tabular rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">
       {shown.toLocaleString("en-US")} код
     </span>
   );

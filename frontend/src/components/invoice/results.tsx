@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { canRetry, errorText } from "@/lib/api";
-import { askOf, nextAsk } from "@/lib/ask";
+import { askOf, nextAsk, tally } from "@/lib/ask";
 import type { Batch } from "@/lib/batch";
 import { rowCosts, type CostSettings } from "@/lib/cost";
 import { buildWorkbook, type Source } from "@/lib/declaration";
@@ -20,7 +20,6 @@ import { Report } from "./report";
 import { BorderSummary, ExportStatus, IncompleteNotice, RunStats, type ExcelMessage, type HistoryState } from "./results-notices";
 import { ResultsToolbar, type Filter, type Progress } from "./results-toolbar";
 import { BusyNotice } from "./status";
-import { Summary } from "./summary";
 import { SupplierLetter } from "./supplier-letter";
 import { SupplierReply, type Outcome } from "./supplier-reply";
 import { CHUNK } from "./working";
@@ -37,10 +36,10 @@ function codeText(i: number, r: Row): string {
   return `${i + 1}-р барааны код: ${r.nat ? formatNatCode(r.nat) : formatCode(r.code)}`;
 }
 
-/** summary: what the AI did and needs. ask: one question at a time. table: every detail at once. */
-type View = "summary" | "ask" | "table";
+/** table: every product with its details. ask: one question at a time. */
+type View = "table" | "ask";
 
-/** The classified products, in one of three views, with the download and the supplier's message. */
+/** The classified products, as a table or one question at a time, with the download and the supplier's message. */
 export function Results({
   rows,
   pending,
@@ -110,7 +109,7 @@ export function Results({
   const [exporting, setExporting] = useState(false);
   const [asking, setAsking] = useState(false);
   const [reading, setReading] = useState(false);
-  const [view, setView] = useState<View>("summary");
+  const [view, setView] = useState<View>("table");
   const [current, setCurrent] = useState(0);
   /** The row settled last, as it was before, so one click brings it back. */
   const [last, setLast] = useState<(Done & { before: Row }) | null>(null);
@@ -127,6 +126,9 @@ export function Results({
   const check = rows.filter((r) => r.state === "check").length;
   const senior = rows.filter((r) => r.state === "senior").length;
   const noNat = rows.filter((r) => !r.nat).length;
+  const { mine } = tally(rows);
+  /** The supplier already has every open question. */
+  const allSent = !!sent && questions.every((q) => sent.list.some((s) => s.line === q.line && s.question === q.question));
 
   const needle = query.trim().toLowerCase();
   const shown = rows
@@ -141,12 +143,12 @@ export function Results({
     window.scrollTo({ top: 0 });
   }, [view, current]);
 
-  /** After row `i` became `next`: its next question, the next row, or the summary when nothing is left. */
+  /** After row `i` became `next`: its next question, the next row, or the table when nothing is left. */
   function move(i: number, next: Row, text: string) {
     setLast({ index: i, text, before: rows[i] });
     if (askOf(next) && !next.asked) return;
     const target = nextAsk(rows.map((r, j) => (j === i ? next : r)), i);
-    if (target === null) setView("summary");
+    if (target === null) setView("table");
     else setCurrent(target);
   }
 
@@ -309,47 +311,14 @@ export function Results({
           onSupplier={() => settle(current, (r) => ({ ...r, asked: true }), `${current + 1}-р барааны асуултыг нийлүүлэгчээс асууна.`)}
           onSenior={() => settle(current, (r) => ({ ...r, state: "senior" }), `${current + 1}-р барааг ахлах хянана.`)}
           onUndo={undo}
-          onAll={() => setView("summary")}
+          onAll={() => setView("table")}
         />
-        {report}
-      </>
-    );
-
-  if (view !== "table")
-    return (
-      <>
-        {!progress && !batch.complete && <IncompleteNotice batch={batch} warning={warning} onRetry={onRetry} />}
-        <Summary
-          rows={rows}
-          batch={batch}
-          seconds={seconds}
-          costs={costs}
-          sent={!!sent && questions.every((q) => sent.list.some((s) => s.line === q.line && s.question === q.question))}
-          busy={exporting || history.state === "saving"}
-          onAsk={ask}
-          onLetter={() => setAsking(true)}
-          onReplyFrom={() => setReading(true)}
-          onExport={exportExcel}
-          onReport={() => window.print()}
-          onTable={() => setView("table")}
-          onNew={onNew}
-          onNat={(i, code) => setRow(i, (row) => pickNat(row, code))}
-          onCode={(i, hs6) => setRow(i, (row) => pickCode(row, hs6))}
-          onTyped={(i, { cand, nat }) => setRow(i, (row) => pickTyped(row, cand, nat))}
-          onSenior={(i, to) => setRow(i, (row) => ({ ...row, state: to ? "senior" : "check" }))}
-          onQty={(i, v) => setRow(i, (row) => ({ ...row, declQty: v }))}
-          status={<ExportStatus excel={excel} history={history} onRetry={retrySave} />}
-        />
-        {dialogs}
         {report}
       </>
     );
 
   return (
     <section aria-label="Үр дүн" className="flex flex-col gap-3 rounded-3xl bg-ink/[0.03] p-3 md:p-4">
-      <button type="button" onClick={() => setView("summary")} className="self-start text-[15px] underline underline-offset-4">
-        Үр дүн рүү буцах
-      </button>
       <ResultsToolbar
         source={source}
         progress={progress}
@@ -367,7 +336,8 @@ export function Results({
         exporting={exporting}
         saving={history.state === "saving"}
         questions={questions.length}
-        onAsk={() => setAsking(true)}
+        onAsk={allSent ? null : () => setAsking(true)}
+        onReplyFrom={sent && questions.length > 0 ? () => setReading(true) : null}
         onNext={nextCheck}
         onCopy={copyCodes}
         onExport={exportExcel}
@@ -386,7 +356,12 @@ export function Results({
 
       {!progress && batch.complete && check > 0 && (
         <p className="px-2 text-xs text-ink/65">
-          {check} барааны кодыг шалгана уу. Батлаагүй бараа Excel-д «Шалгах» төлөвтэй гарна.
+          {check} барааны кодыг шалгана уу. Батлаагүй бараа Excel-д «Шалгах» төлөвтэй гарна.{" "}
+          {mine > 0 && (
+            <button type="button" onClick={() => ask(null)} className="font-semibold text-brand underline-offset-2 hover:underline">
+              Асуултад нэг нэгээр нь хариулах
+            </button>
+          )}
         </p>
       )}
 

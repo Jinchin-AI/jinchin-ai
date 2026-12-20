@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
-import { Geologica } from "next/font/google";
+import { Manrope } from "next/font/google";
 import Script from "next/script";
 import { THEME_SCRIPT } from "@/components/theme-toggle";
 import { TopBar } from "@/components/top-bar";
 import "./globals.css";
 
 // cyrillic-ext carries the Mongolian letters Ө ө Ү ү.
-const geologica = Geologica({
-  variable: "--font-geologica",
+const manrope = Manrope({
+  variable: "--font-manrope",
   subsets: ["latin", "cyrillic", "cyrillic-ext"],
 });
 
@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="mn" className={`${geologica.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang="mn" className={`${manrope.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="flex min-h-full flex-col font-sans">
         <Script id="theme" strategy="beforeInteractive">
           {THEME_SCRIPT}

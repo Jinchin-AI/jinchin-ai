@@ -43,7 +43,7 @@ export function Border({ r, i, onQty }: { r: Row; i: number; onQty: (v: string) 
       {(flags.length > 0 || deals.length > 0) && (
         <div className="flex flex-wrap gap-1">
           {flags.map((f) => (
-            <span key={f} title={FLAG_HINT[f]} className="rounded-md bg-ink/[0.06] px-2 py-0.5 text-[11px] font-semibold text-ink/75">
+            <span key={f} title={FLAG_HINT[f]} className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-semibold text-ink/75">
               {FLAG_LABEL[f]}
             </span>
           ))}
@@ -51,7 +51,7 @@ export function Border({ r, i, onQty }: { r: Row; i: number; onQty: (v: string) 
             <span
               key={d.kind}
               title={`Гарал үүслийн гэрчилгээтэй бол гаалийн татвар ${percent(d.rate)}`}
-              className="tabular rounded-md bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand"
+              className="tabular rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand"
             >
               {d.name} {percent(d.rate)}
             </span>

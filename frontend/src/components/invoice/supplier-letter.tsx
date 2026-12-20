@@ -59,7 +59,7 @@ export function SupplierLetter({ list, onCopied, onClose }: { list: Asked[]; onC
       ref={box}
       onClose={onClose}
       aria-labelledby="letter-title"
-      className="m-auto w-[min(720px,calc(100vw-2rem))] bg-paper p-6 sm:p-8 text-ink backdrop:bg-black/50"
+      className="m-auto w-[min(720px,calc(100vw-2rem))] rounded-3xl bg-paper p-6 text-ink backdrop:bg-black/50"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="letter-title" className="text-xl font-bold">
@@ -77,7 +77,7 @@ export function SupplierLetter({ list, onCopied, onClose }: { list: Asked[]; onC
                 setLang(l.id);
                 setError(null);
               }}
-              className={`rounded-md px-3.5 py-1.5 text-sm font-semibold ${lang === l.id ? "bg-brand/10 text-brand" : "text-ink/65 hover:bg-ink/5"}`}
+              className={`rounded-full px-3.5 py-1.5 text-sm font-semibold ${lang === l.id ? "bg-brand/10 text-brand" : "text-ink/65 hover:bg-ink/5"}`}
             >
               {l.label}
             </button>
