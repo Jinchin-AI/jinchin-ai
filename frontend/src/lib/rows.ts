@@ -266,7 +266,7 @@ export function checkReason(row: Row): string {
   if (choices(row).length > 1) return "Өөр өөр код санал болгосон байна. Зөвийг нь сонгоно уу.";
   if (row.supplierHs && !inCandidates(row.result, row.supplierHs))
     return `Нийлүүлэгчийн код (${fmt(row.supplierHs)}) AI-ийн кодтой таарахгүй байна. Кодыг шалгана уу.`;
-  return "Кодыг шалгана уу. Зөв бол «Батлах» дээр дарж, буруу бол доороос өөр код сонгоно уу.";
+  return "Кодыг шалгана уу. Буруу бол өөр код сонгоно уу.";
 }
 
 export const READY_LABEL: Record<ReadyBy, string | null> = {

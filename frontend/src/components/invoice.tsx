@@ -335,9 +335,14 @@ export function Invoice() {
   }
 
   return (
-    <div className={`flex w-full flex-col gap-5 ${state.status === "loading" || state.status === "done" ? "max-w-[1040px]" : "max-w-[680px]"}`}>
+    <div className={`flex w-full flex-col gap-5 ${state.status === "loading" || state.status === "done" ? "max-w-[1040px]" : "max-w-[760px]"}`}>
       {state.status !== "loading" && state.status !== "done" && (
-        <h1 className="pt-4 text-center text-[26px] leading-tight font-bold sm:text-[30px] md:pt-8 md:text-[34px]">Нэхэмжлэхээ оруулна уу</h1>
+        <div className="flex flex-col gap-2 pt-2 text-center md:pt-4">
+          <h1 className="text-[26px] leading-tight font-bold sm:text-[30px] md:text-[34px]">Нэхэмжлэхээс БТКУС код олох</h1>
+          <p className="mx-auto max-w-[56ch] text-[15px] text-balance text-ink/70">
+            Бараа бүрийн 8 оронтой код, татвар, гаалийн шаардлагыг гаргаж, мэдүүлгийн Excel бэлдэнэ.
+          </p>
+        </div>
       )}
 
       {state.status === "idle" && draft && (
@@ -405,6 +410,7 @@ export function Invoice() {
               : { fileName: "nekhemjlekh", file: null, rows: [["Барааны нэр"], ...items.map((l) => [l])] }
           }
           warning={state.warning}
+          seconds={state.seconds}
           settings={settings}
           setSettings={setSettings}
           saved={saved}

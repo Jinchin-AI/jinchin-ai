@@ -6,7 +6,7 @@ import { borderRival, codeFlags, codeName, type Row } from "@/lib/rows";
 import type { TypedCode } from "@/lib/typed-code";
 import { Answering, ClarifyError, type ClarifyFailure } from "../clarify-steps";
 import { ArrowIcon } from "../icons";
-import { CodePicker } from "./row-parts";
+import { CodePicker, Why } from "./row-parts";
 import { outline } from "./styles";
 
 export type Done = { index: number; text: string };
@@ -18,7 +18,7 @@ const solid = `${block} border-brand bg-brand text-on-brand hover:bg-brand-stron
 const link = "text-sm text-ink/65 underline-offset-4 hover:text-ink hover:underline disabled:opacity-50";
 
 /** One question about one product, with nothing else to decide on the screen. */
-export function AskScreen({ r, i, n, total, busy, error, done, onReply, onConfirm, onNat, onCode, onTyped, onUnknown, onUndo, onAll }: {
+export function AskScreen({ r, i, n, total, busy, error, done, onReply, onConfirm, onNat, onCode, onTyped, onSupplier, onSenior, onUndo, onAll }: {
   r: Row;
   i: number;
   /** This is question `n` of `total`. */
@@ -34,7 +34,9 @@ export function AskScreen({ r, i, n, total, busy, error, done, onReply, onConfir
   onNat: (code: string) => void;
   onCode: (hs6: string) => void;
   onTyped: (c: TypedCode) => void;
-  onUnknown: () => void;
+  /** Null when the supplier cannot answer this one. */
+  onSupplier: (() => void) | null;
+  onSenior: () => void;
   onUndo: () => void;
   onAll: () => void;
 }) {
@@ -74,8 +76,8 @@ export function AskScreen({ r, i, n, total, busy, error, done, onReply, onConfir
   });
 
   if (!ask) return null;
-  // Most questions say it all. These need the reason: a supplier's or an earlier code that differs, or no code to offer.
-  const why = ask.kind === "pick" || (ask.kind === "confirm" && (r.supplierHs || r.memory)) ? ask.why : null;
+  // "Is this code right?" needs a reason only when a supplier's or an earlier code differs.
+  const why = ask.kind !== "confirm" || r.supplierHs || r.memory ? ask.why : null;
   const another = ask.kind === "code" || ask.kind === "confirm";
 
   return (
@@ -145,8 +147,13 @@ export function AskScreen({ r, i, n, total, busy, error, done, onReply, onConfir
         </div>
 
         <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
-          <button type="button" disabled={busy !== null} onClick={onUnknown} className={outline}>
-            Мэдэхгүй
+          {onSupplier && (
+            <button type="button" disabled={busy !== null} onClick={onSupplier} className={outline}>
+              Нийлүүлэгчээс асуух
+            </button>
+          )}
+          <button type="button" disabled={busy !== null} onClick={onSenior} className={outline}>
+            Ахлахаар хянуулах
           </button>
           {!more && (another || (ask.kind === "nat" && ask.rest.length > 0)) && (
             <button type="button" disabled={busy !== null} onClick={() => setMore(true)} className={link}>
@@ -154,6 +161,15 @@ export function AskScreen({ r, i, n, total, busy, error, done, onReply, onConfir
             </button>
           )}
         </div>
+
+        <details className="mt-6 border-t border-ink/10 pt-4 text-sm">
+          <summary className="cursor-pointer text-ink/75">
+            AI-ийн санал <span className="tabular font-semibold text-ink">{r.nat ? formatNatCode(r.nat) : formatCode(r.code)}</span>, үндэслэлийг харах
+          </summary>
+          <div className="mt-3">
+            <Why row={r} />
+          </div>
+        </details>
       </div>
 
       <div aria-live="polite" className="min-h-6 text-center text-sm">

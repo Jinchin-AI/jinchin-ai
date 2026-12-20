@@ -46,7 +46,7 @@ export function UploadPanel({ upload, changeUpload, uploadError, failedFile, rea
           setDragging(false);
           handleFile(e.dataTransfer.files?.[0]);
         }}
-        className={`flex flex-col items-center justify-center gap-5 rounded-3xl border-2 border-dashed px-5 text-center transition-colors ${upload ? "py-8" : "min-h-72 py-12"} ${
+        className={`flex flex-col items-center justify-center gap-5 rounded-3xl border-2 border-dashed px-5 text-center transition-colors ${upload ? "py-8" : "min-h-64 py-9"} ${
           dragging ? "border-brand bg-brand/[0.06]" : "border-ink/20 bg-ink/[0.02]"
         }`}
       >
@@ -70,8 +70,8 @@ export function UploadPanel({ upload, changeUpload, uploadError, failedFile, rea
               Файл сонгох
             </label>
             <p role="status" className="text-sm text-ink/65">
-              {reading ?? "Excel, PDF, зураг"}
-              {!reading && <span className="mt-1 block text-ink/55">Үнэ, нийлүүлэгчийн мэдээллийг нууна</span>}
+              {reading ?? "Excel, CSV, PDF, зураг"}
+              {!reading && <span className="mt-1 block">Үнэ, нийлүүлэгчийн мэдээллийг энэ браузерт нуугаад, үлдсэн бичвэрийг л AI-д илгээнэ.</span>}
             </p>
           </>
         )}

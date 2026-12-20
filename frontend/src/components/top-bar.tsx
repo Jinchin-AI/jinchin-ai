@@ -6,28 +6,30 @@ import { ServerStatus } from "./server-status";
 import { ThemeToggle } from "./theme-toggle";
 
 const NAV = [
-  { href: "/", label: "Нэхэмжлэх", on: ["/", "/lookup"] },
-  { href: "/history", label: "Түүх", on: ["/history", "/queue"] },
-];
+  { href: "/", label: "Нэхэмжлэх", short: "Нэхэмжлэх" },
+  { href: "/lookup", label: "Нэг бараа", short: "Нэг бараа" },
+  { href: "/queue", label: "Хянах бараа", short: "Хянах" },
+  { href: "/history", label: "Түүх", short: "Түүх" },
+] as const;
 
 export function TopBar() {
   const pathname = usePathname();
 
   return (
-    <header className="flex items-center gap-2 px-4 py-4 sm:px-6 md:px-10">
+    <header className="flex flex-wrap items-center gap-2 px-4 py-4 sm:px-6 md:px-10">
       <Link href="/" className="flex flex-1 items-center gap-2.5">
         <span className="flex size-7 items-center justify-center rounded-full bg-brand text-sm font-bold text-on-brand" aria-hidden>
           Ж
         </span>
-        <span className="text-base font-bold max-[430px]:sr-only">Жинчин AI</span>
+        <span className="text-base font-bold">Жинчин AI</span>
       </Link>
 
       <nav
         aria-label="Үндсэн цэс"
-        className="flex items-center whitespace-nowrap sm:gap-2"
+        className="relative order-last -mx-2 flex w-[calc(100%+1rem)] items-center justify-between overflow-x-auto whitespace-nowrap sm:justify-start sm:gap-2 md:order-none md:mx-0 md:w-auto"
       >
-        {NAV.map(({ href, label, on }) => {
-          const active = on.includes(pathname);
+        {NAV.map(({ href, label, short }) => {
+          const active = pathname === href;
           return (
             <Link
               key={href}
@@ -37,7 +39,10 @@ export function TopBar() {
                 active ? "bg-brand/10 font-semibold text-brand" : "text-ink/70 hover:bg-ink/5 hover:text-ink"
               }`}
             >
-              {label}
+              <span aria-hidden className="sm:hidden">
+                {short}
+              </span>
+              <span className="sr-only sm:not-sr-only">{label}</span>
             </Link>
           );
         })}

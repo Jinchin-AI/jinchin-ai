@@ -8,18 +8,17 @@ import { saveDecisions } from "@/lib/decisions";
 import { toSave, type Unsaved } from "@/lib/export-history";
 import type { Saved } from "@/lib/draft";
 import { formatCode, formatNatCode } from "@/lib/hs";
-import { mnt } from "@/lib/money";
 import { factOf, openQuestions, type Sent } from "@/lib/supplier-letter";
-import { confirmRow, pickCode, pickNat, pickTyped, type Row } from "@/lib/rows";
+import { confirmRow, pickCode, pickNat, pickTyped, STATE_LABEL, type Row } from "@/lib/rows";
 import type { ClarifyFailure } from "../clarify-steps";
 import { AskScreen, type Done } from "./ask";
 import { useFx } from "../cost-fields";
 import { CostPanel } from "./cost-panel";
-import { GoodsItem } from "./goods-item";
-import { MoreMenu } from "./more-menu";
+import { GOODS_GRID, GoodsItem } from "./goods-item";
+import { Overview } from "./overview";
 import { Report } from "./report";
 import { ExportStatus, IncompleteNotice, type ExcelMessage, type HistoryState } from "./results-notices";
-import { pill } from "./styles";
+import { outline, pill } from "./styles";
 import { SupplierLetter } from "./supplier-letter";
 import { SupplierReply, type Outcome } from "./supplier-reply";
 
@@ -36,7 +35,9 @@ function codeText(i: number, r: Row): string {
 }
 
 /** Longer invoices get a search box. */
-const SEARCH_FROM = 20;
+const SEARCH_FROM = 8;
+
+type Filter = "all" | "check" | "ready";
 
 /** list: every product. ask: one question at a time. */
 type View = "list" | "ask";
@@ -48,6 +49,7 @@ export function Results({
   sourceData,
   batch,
   warning,
+  seconds,
   settings,
   setSettings,
   saved,
@@ -65,6 +67,8 @@ export function Results({
   sourceData: Source;
   batch: Batch;
   warning?: string;
+  /** How long the AI took. */
+  seconds: number;
   settings: CostSettings;
   setSettings: Dispatch<SetStateAction<CostSettings>>;
   /** What the history already has, by row, so a second download does not save it twice. */
@@ -81,6 +85,8 @@ export function Results({
   onNew: () => void;
 }) {
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [copied, setCopied] = useState(false);
   const [open, setOpen] = useState<Record<number, boolean>>({});
   const [busy, setBusy] = useState<{ index: number; answer: string } | null>(null);
   const [rowError, setRowError] = useState<Record<number, ClarifyFailure | null>>({});
@@ -119,7 +125,8 @@ export function Results({
     .map((row, index) => ({ row, index }))
     .filter(
       ({ row }) =>
-        !needle || row.result.description.toLowerCase().includes(needle) || (row.nat ?? row.code).startsWith(needle.replaceAll(".", "")),
+        (filter === "all" || (filter === "ready") === (row.state === "ready")) &&
+        (!needle || row.result.description.toLowerCase().includes(needle) || (row.nat ?? row.code).startsWith(needle.replaceAll(".", ""))),
     );
 
   useEffect(() => {
@@ -227,7 +234,8 @@ export function Results({
   async function copyCodes() {
     try {
       await navigator.clipboard.writeText(rows.map((r) => r.nat ?? "").join("\n"));
-      setExcel({ ok: true, text: "Кодыг хууллаа." });
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
     } catch {}
   }
 
@@ -279,11 +287,8 @@ export function Results({
           onNat={(code) => settle(current, (r) => pickNat(r, code))}
           onCode={(hs6) => settle(current, (r) => pickCode(r, hs6))}
           onTyped={({ cand, nat }) => settle(current, (r) => pickTyped(r, cand, nat))}
-          onUnknown={() =>
-            factOf(rows[current])
-              ? settle(current, (r) => ({ ...r, asked: true }), `${current + 1}-р барааг нийлүүлэгчээс асууна.`)
-              : settle(current, (r) => ({ ...r, state: "senior" }), `${current + 1}-р барааг ахлах хянана.`)
-          }
+          onSupplier={factOf(rows[current]) ? () => settle(current, (r) => ({ ...r, asked: true }), `${current + 1}-р барааг нийлүүлэгчээс асууна.`) : null}
+          onSenior={() => settle(current, (r) => ({ ...r, state: "senior" }), `${current + 1}-р барааг ахлах хянана.`)}
           onUndo={undo}
           onAll={() => setView("list")}
         />
@@ -310,12 +315,23 @@ export function Results({
           ? `${ready} код бэлэн, ${senior} барааг ахлах хянана`
           : "Бүх код бэлэн";
 
+  const filters = [
+    { id: "all", label: "Бүгд", n: rows.length },
+    { id: "check", label: STATE_LABEL.check, n: rows.length - ready },
+    { id: "ready", label: STATE_LABEL.ready, n: ready },
+  ] as const;
+
   return (
     <section aria-label="Үр дүн" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-4 px-1 md:pt-2">
         <div className="min-w-0 flex-1 basis-64">
           <h1 className="text-[26px] leading-tight font-bold">{title}</h1>
-          <p className="truncate text-sm text-ink/60">{source}</p>
+          <p className="flex gap-x-2 text-sm text-ink/65">
+            <span className="truncate">{source}</span>
+            <button type="button" onClick={onNew} className="shrink-0 font-semibold text-brand underline-offset-4 hover:underline">
+              Шинэ нэхэмжлэх
+            </button>
+          </p>
         </div>
         <div className="flex items-center gap-1.5">
           {batch.complete && next !== excelOut && (
@@ -328,35 +344,71 @@ export function Results({
               {next.label}
             </button>
           )}
-          <MoreMenu
-            items={[
-              ...(questions.length > 0 && next !== write ? [write] : []),
-              ...(sent && questions.length > 0 && next !== read ? [read] : []),
-              { label: "Татвар тооцох", run: () => setCostOpen(true) },
-              { label: "Код хуулах", run: copyCodes, off: !batch.complete },
-              { label: "Тайлан хэвлэх", run: () => window.print(), off: !batch.complete },
-              { label: "Шинэ нэхэмжлэх", run: onNew },
-            ]}
-          />
         </div>
       </div>
 
       {dialogs}
       {!batch.complete && <IncompleteNotice batch={batch} warning={warning} onRetry={onRetry} />}
       <ExportStatus excel={excel} history={history} onRetry={retrySave} onNew={onNew} />
-      {costOpen && <CostPanel s={settings} set={(patch) => setSettings((prev) => ({ ...prev, ...patch }))} fx={fx} list={costs} onClose={() => setCostOpen(false)} />}
-
-      {rows.length > SEARCH_FROM && (
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          aria-label="Бараа эсвэл код хайх"
-          placeholder="Хайх"
-          className="w-full rounded-full border border-ink/20 bg-paper px-5 py-2.5 text-sm placeholder:text-ink/55 focus:border-brand focus:outline-2 focus:outline-brand/25"
-        />
+      <Overview rows={rows} ready={ready} seconds={batch.complete ? seconds : null} total={total} costOpen={costOpen} onCost={() => setCostOpen((v) => !v)} />
+      {costOpen && (
+        <div className="overflow-hidden rounded-2xl border border-ink/15">
+          <CostPanel s={settings} set={(patch) => setSettings((prev) => ({ ...prev, ...patch }))} fx={fx} list={costs} onClose={() => setCostOpen(false)} />
+        </div>
       )}
 
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div role="radiogroup" aria-label="Төлөвөөр шүүх" className="flex flex-wrap gap-1">
+          {filters.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              role="radio"
+              aria-checked={filter === f.id}
+              onClick={() => setFilter(f.id)}
+              className={`rounded-full px-3.5 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-brand ${filter === f.id ? "bg-brand/10 font-semibold text-brand" : "text-ink/70 hover:bg-ink/5"}`}
+            >
+              {f.label} <span className="tabular">{f.n}</span>
+            </button>
+          ))}
+        </div>
+        {rows.length > SEARCH_FROM && (
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label="Бараа эсвэл код хайх"
+            placeholder="Бараа, код хайх"
+            className="w-44 rounded-full border border-ink/20 bg-paper px-4 py-1.5 text-sm placeholder:text-ink/55 focus:border-brand focus:outline-2 focus:outline-brand/25"
+          />
+        )}
+        <div className="flex flex-wrap gap-2 sm:ml-auto">
+          {questions.length > 0 && !allSent && next !== write && (
+            <button type="button" onClick={write.run} className={outline}>
+              {write.label} <span className="tabular">{questions.length}</span>
+            </button>
+          )}
+          {sent && questions.length > 0 && next !== read && (
+            <button type="button" onClick={read.run} className={outline}>
+              {read.label}
+            </button>
+          )}
+          <button type="button" onClick={copyCodes} disabled={!batch.complete} className={outline}>
+            {copied ? "Хуулсан" : "Код хуулах"}
+          </button>
+          <button type="button" onClick={() => window.print()} disabled={!batch.complete} className={outline}>
+            Тайлан хэвлэх
+          </button>
+        </div>
+      </div>
+
       <div className="rounded-3xl bg-ink/[0.03] p-2">
+        <div aria-hidden className={`${GOODS_GRID} px-4 pt-1.5 pb-2.5 text-xs text-ink/65 max-lg:hidden md:px-5`}>
+          <span>#</span>
+          <span>Бараа</span>
+          <span>БТКУС код</span>
+          <span>Татвар (ойролцоо)</span>
+          <span>Төлөв</span>
+        </div>
         <ol className="overflow-hidden rounded-2xl bg-paper">
           {shown.map(({ row: r, index: i }) => (
             <GoodsItem
@@ -380,12 +432,6 @@ export function Results({
           ))}
           {shown.length === 0 && <li className="px-4 py-10 text-center text-sm text-ink/65">Олдсонгүй.</li>}
         </ol>
-        {total.counted > 0 && !costOpen && (
-          <button type="button" onClick={() => setCostOpen(true)} className="flex w-full flex-wrap items-baseline justify-end gap-x-3 rounded-2xl px-4 py-3.5 text-sm text-ink/65 hover:text-ink">
-            Нийт татвар (ойролцоо{total.missing > 0 ? `, ${total.missing} бараа ороогүй` : ""})
-            <span className="tabular text-lg font-bold text-ink">{mnt(total.total)}</span>
-          </button>
-        )}
       </div>
 
       {report}
