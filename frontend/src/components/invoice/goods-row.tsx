@@ -102,13 +102,13 @@ export function GoodsRow({
             </span>
             {r.state === "ready" && r.edited && <span>Гараар сонгосон</span>}
             {!r.edited && r.readyBy && READY_LABEL[r.readyBy] && (
-              <span className="rounded-full bg-brand/10 px-2 py-0.5 font-semibold text-brand">
+              <span className="rounded-md bg-brand/10 px-2 py-0.5 font-semibold text-brand">
                 {READY_LABEL[r.readyBy]}
                 {r.fromMemory && r.result.code !== r.code ? ` · AI: ${formatCode(r.result.code)}` : ""}
               </span>
             )}
-            {!r.edited && rule && <span className="rounded-full bg-ink/[0.05] px-2 py-0.5">{rule}</span>}
-            {!r.edited && retried && <span className="rounded-full bg-ink/[0.05] px-2 py-0.5">Дахин хайж олсон</span>}
+            {!r.edited && rule && <span className="rounded-md bg-ink/[0.05] px-2 py-0.5">{rule}</span>}
+            {!r.edited && retried && <span className="rounded-md bg-ink/[0.05] px-2 py-0.5">Дахин хайж олсон</span>}
           </div>
           {r.clarified && (
             <div className="mt-2">
@@ -142,7 +142,7 @@ export function GoodsRow({
             aria-expanded={open}
             aria-label={`${i + 1}-р барааны дэлгэрэнгүй`}
             title="Үндэслэл харах, код солих"
-            className="rounded-full p-1.5 text-ink/55 hover:bg-ink/5 hover:text-ink"
+            className="rounded-md p-1.5 text-ink/55 hover:bg-ink/5 hover:text-ink"
           >
             <ChevronIcon className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} />
           </button>
@@ -184,7 +184,7 @@ export function GoodsRow({
                     placeholder="эсвэл өөрөө бичих…"
                     aria-label="Хариултаа бичих"
                     disabled={busy !== null}
-                    className="min-w-0 flex-1 basis-[180px] rounded-full border border-ink/20 bg-paper px-3 py-1.5 text-sm focus:border-brand focus:outline-2 focus:outline-brand/25 disabled:opacity-50"
+                    className="min-w-0 flex-1 basis-[180px] rounded-md border border-ink/20 bg-paper px-3 py-1.5 text-sm focus:border-brand focus:outline-2 focus:outline-brand/25 disabled:opacity-50"
                   />
                   <button type="button" disabled={busy !== null || !answer.trim()} onClick={() => onReply(answer)} className={replyChip}>
                     Хариулах
@@ -265,7 +265,7 @@ export function GoodsRow({
             )}
             <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
               {!askNat && options.length === 0 && (
-                <button type="button" onClick={onConfirm} className="rounded-full bg-brand px-4 py-1.5 font-semibold text-on-brand hover:bg-brand-strong">
+                <button type="button" onClick={onConfirm} className="rounded-md bg-brand px-4 py-1.5 font-semibold text-on-brand hover:bg-brand-strong">
                   Батлах
                 </button>
               )}

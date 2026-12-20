@@ -336,4 +336,34 @@ export async function supplierQuestions(items: OpenQuestion[], lang: SupplierLan
   return out;
 }
 
+export type SentQuestion = OpenQuestion & { n: number; line: number };
+/** `quote`: the supplier's own words the answer rests on. */
+export type SupplierAnswer = { n: number; answer: string; quote: string };
+
+/** What the supplier's reply says about each question. Questions it does not answer are left out. */
+export async function supplierReply(items: SentQuestion[], reply: string): Promise<SupplierAnswer[]> {
+  const out: SupplierAnswer[] = [];
+  try {
+    for (let i = 0; i < items.length; i += MAX_QUESTIONS) {
+      const { answers } = await post("/supplier-reply", { items: items.slice(i, i + MAX_QUESTIONS), reply });
+      if (!Array.isArray(answers)) throw incomplete();
+      for (const a of answers as unknown[]) {
+        if (!isObject(a) || typeof a.n !== "number" || typeof a.answer !== "string" || typeof a.quote !== "string") throw malformed();
+        out.push({ n: a.n, answer: a.answer, quote: a.quote });
+      }
+    }
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) throw new ApiError("Хариу унших үйлчилгээ одоогоор ажиллахгүй байна. Асуултад өөрөө хариулна уу.", "config", 404);
+    throw e;
+  }
+  return out;
+}
+
+/** The 6-digit codes the search finds closest to each line, best first. */
+export async function closestCodes(items: string[], signal?: AbortSignal): Promise<string[][]> {
+  const { results } = await post("/search", { items, k: 15 }, signal);
+  if (!Array.isArray(results)) throw incomplete();
+  return results.map((r: unknown) => (isObject(r) && Array.isArray(r.candidates) ? r.candidates.filter(isCandidate).map((c) => c.hs6) : []));
+}
+
 export const MAX_LINES = 1000;

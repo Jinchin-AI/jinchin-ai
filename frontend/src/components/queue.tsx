@@ -10,7 +10,7 @@ import { AlertIcon, CheckIcon } from "./icons";
 import { formatDate, useDecisions } from "./use-decisions";
 
 const pill =
-  "rounded-full px-[22px] py-[11px] text-sm font-semibold transition-colors outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50";
+  "rounded-md px-[22px] py-[11px] text-sm font-semibold transition-colors outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50";
 
 export function Queue() {
   const { state, reload, setRows } = useDecisions("review");
@@ -162,7 +162,7 @@ function ReviewItem({
             )}
           </p>
         </div>
-        <span className="rounded-full bg-warn/10 px-2.5 py-1 text-xs font-semibold text-warn">Ахлах хянана</span>
+        <span className="rounded-md bg-warn/10 px-2.5 py-1 text-xs font-semibold text-warn">Ахлах хянана</span>
         {d.reason && <p className="w-full text-sm text-ink/75">{d.reason}</p>}
       </div>
 

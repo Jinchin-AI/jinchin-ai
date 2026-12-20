@@ -56,7 +56,7 @@ export function ClarifyError({ failure, onRetry }: { failure: ClarifyFailure; on
         <button
           type="button"
           onClick={onRetry}
-          className="rounded-full border border-warn/50 bg-paper px-3 py-1 font-semibold hover:bg-warn/10 focus-visible:outline-2 focus-visible:outline-brand"
+          className="rounded-md border border-warn/50 bg-paper px-3 py-1 font-semibold hover:bg-warn/10 focus-visible:outline-2 focus-visible:outline-brand"
         >
           Дахин оролдох
         </button>

@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ApiError, canRetry, classifyChunked, codeInfo, errorText, MAX_LINES, untilAborted, type Candidate, type ClassifyResult } from "@/lib/api";
-import { codeLabel, reclassify } from "@/lib/clarify";
+import { ApiError, canRetry, classifyChunked, codeInfo, errorText, MAX_LINES, supplierReply, untilAborted, type Candidate, type ClassifyResult } from "@/lib/api";
+import { codeLabel, reclassify, reclassifyMany } from "@/lib/clarify";
 import { loadMemory } from "@/lib/decisions";
 import { appendRows, batchOf } from "@/lib/batch";
 import { dropDraft, loadDraft, saveDraft, type Draft, type Saved } from "@/lib/draft";
@@ -11,19 +11,24 @@ import { findMemory, type MemoryEntry } from "@/lib/memory";
 import { newRow, withCandidate, type Row } from "@/lib/rows";
 import { clip, FileError, MAX_DESCRIPTION, numberList } from "@/lib/file-check";
 import { extractItems, parseInvoiceFile, sheetNotes, type LineInfo } from "@/lib/spreadsheet";
+import { openQuestions, type Sent } from "@/lib/supplier-letter";
 import { Accuracy } from "./accuracy";
 import { NO_SETTINGS } from "./cost-fields";
 import { DraftOffer } from "./invoice/draft-offer";
 import { AlertIcon } from "./icons";
-import { CHUNK, Results } from "./invoice/results";
-import { Steps } from "./invoice/steps";
+import { Results } from "./invoice/results";
+import type { Outcome } from "./invoice/supplier-reply";
 import { UploadPanel, type UploadInfo } from "./invoice/upload-panel";
+import { CHUNK, Working } from "./invoice/working";
 
 type State =
   | { status: "idle" }
   | { status: "loading"; done: number; total: number; rows: Row[] }
   | { status: "done"; total: number; rows: Row[]; warning?: string; /** How long classifying took. */ seconds: number }
   | { status: "error"; message: string };
+
+/** What one run classifies: the lines, and what the file says about each. */
+type Input = { items: string[]; hints: (string | null)[]; infos: LineInfo[]; currency: string | null };
 
 function lines(text: string): string[] {
   return text
@@ -52,6 +57,9 @@ export function Invoice() {
 
   const [settings, setSettings] = useState<CostSettings>(NO_SETTINGS);
   const [saved, setSaved] = useState<Saved>({});
+  const [sent, setSent] = useState<Sent | null>(null);
+  /** The full-screen view of the AI at work is open. */
+  const [working, setWorking] = useState(false);
   /** Work found from an earlier visit, offered until the clerk opens it or starts something else. */
   const [draft, setDraft] = useState<Draft | null>(null);
 
@@ -69,9 +77,9 @@ export function Invoice() {
   useEffect(() => {
     if (state.status !== "done" || state.rows.length === 0) return;
     const { rows, total, seconds } = state;
-    const timer = setTimeout(() => saveDraft({ text, upload, hints, infos, rows, total, seconds, settings, saved }), 600);
+    const timer = setTimeout(() => saveDraft({ text, upload, hints, infos, rows, total, seconds, settings, saved, sent }), 600);
     return () => clearTimeout(timer);
-  }, [state, text, upload, hints, infos, settings, saved]);
+  }, [state, text, upload, hints, infos, settings, saved, sent]);
 
   function openDraft(d: Draft) {
     setText(d.text);
@@ -80,6 +88,7 @@ export function Invoice() {
     setInfos(d.infos);
     setSettings(d.settings);
     setSaved(d.saved);
+    setSent(d.sent ?? null);
     setState({ status: "done", rows: d.rows, total: d.total, seconds: d.seconds });
     setDraft(null);
   }
@@ -92,11 +101,10 @@ export function Invoice() {
     ...(long.length ? [`${long.length} барааны тайлбар хэт урт тул эхний ${MAX_DESCRIPTION} тэмдэгтийг л ашиглана. Барааны дугаар: ${numberList(long)}.`] : []),
   ];
   const tooMany = items.length > MAX_LINES;
+  const current: Input = { items, hints: upload ? hints : [], infos: upload ? infos : [], currency: upload?.sheet.currency ?? null };
   const rows = state.status === "done" || state.status === "loading" ? state.rows : [];
-  const pending = rows.filter((r) => r.state === "check").length;
   // The count stored when classification started, not the number of rows that came back.
   const batch = batchOf("total" in state ? state.total : 0, rows.length);
-  const step = rows.length === 0 ? 1 : pending > 0 ? 2 : batch.complete ? 3 : 1;
 
   async function handleFile(file: File | undefined) {
     if (!file || reading) return;
@@ -106,7 +114,9 @@ export function Invoice() {
     try {
       const sheet = await parseInvoiceFile(file, setReading);
       const info = { sheet, file, column: sheet.defaultColumn, skipHeader: sheet.defaultSkipHeader, details: sheet.detailColumns, hsColumn: sheet.hsColumn };
-      applyUpload(info);
+      const input = applyUpload(info);
+      // A file that reads cleanly starts by itself. One with a warning waits for the clerk.
+      if (input.items.length <= MAX_LINES && sheetNotes(sheet, info.column, info.skipHeader).length === 0) run(false, input);
     } catch (e) {
       if (e instanceof ApiError && canRetry(e)) setFailedFile(file);
       setUploadError(e instanceof FileError || e instanceof ApiError ? e.message : "Файлыг уншиж чадсангүй. Дахин оролдоно уу.");
@@ -115,13 +125,14 @@ export function Invoice() {
     }
   }
 
-  function applyUpload(info: UploadInfo) {
+  function applyUpload(info: UploadInfo): Input {
     const extracted = extractItems(info.sheet, info.column, info.skipHeader, info.details, info.hsColumn);
     setUpload(info);
     setText(extracted.map((x) => x.line).join("\n"));
     setHints(extracted.map((x) => x.hs));
     setInfos(extracted.map((x) => x.info));
     setState({ status: "idle" });
+    return { items: extracted.map((x) => clip(x.line)), hints: extracted.map((x) => x.hs), infos: extracted.map((x) => x.info), currency: info.sheet.currency ?? null };
   }
 
   function changeUpload(patch: Partial<UploadInfo>) {
@@ -132,8 +143,9 @@ export function Invoice() {
   }
 
   /** Classify every product, or with `retry` only the ones that are still missing. */
-  async function run(retry = false) {
-    if (items.length === 0 || tooMany || abortRef.current) return; // one run at a time
+  async function run(retry = false, input?: Input) {
+    const { items, hints: supplier, infos: lineInfo, currency } = input ?? current;
+    if (items.length === 0 || items.length > MAX_LINES || abortRef.current) return; // one run at a time
     const start = retry ? rows.length : 0;
     const todo = items.slice(start);
     const total = items.length;
@@ -141,8 +153,9 @@ export function Invoice() {
     const controller = new AbortController();
     abortRef.current = controller;
     if (!retry) {
-      setSettings({ ...NO_SETTINGS, currency: upload?.sheet.currency ?? null });
+      setSettings({ ...NO_SETTINGS, currency });
       setSaved({});
+      setSent(null);
       setDraft(null);
     }
     const { signal } = controller;
@@ -154,8 +167,7 @@ export function Invoice() {
       if (live()) setWaitUntil(until);
     };
     setState({ status: "loading", done: start, total, rows: retry ? rows : [] });
-    const supplier = upload ? hints : [];
-    const lineInfo = upload ? infos : [];
+    setWorking(true);
     // Codes the clerk approved before (empty without Supabase), and the supplier's codes so they can be picked.
     const infoOf = (codes: (string | null | undefined)[]) =>
       codeInfo([...new Set(codes.filter((s): s is string => !!s))], { signal, onWait })
@@ -229,29 +241,67 @@ export function Invoice() {
     );
   }
 
-  async function clarifyRow(i: number, answer: string) {
-    if (state.status !== "done" && state.status !== "loading") return;
-    const prevRow = state.rows[i];
-    const steps = prevRow.clarified ?? [];
-    const question = prevRow.result.clarifying_question ?? "";
-    const next = await reclassify(prevRow.source, steps, question, answer);
+  /** The row after the AI classified it again with one more answer. */
+  function answeredRow(prevRow: Row, next: ClassifyResult, question: string, answer: string): Row {
     const known = (code: string | null | undefined) => prevRow.result.candidates.find((c) => c.hs6 === code);
-    const same = (r: Row) =>
-      r.result === prevRow.result && r.code === prevRow.code && r.nat === prevRow.nat && r.state === prevRow.state;
-    // If the clerk changed this row (or opened another invoice) while waiting, their version stays.
-    setRow(i, (r) => {
-      if (!same(r)) return r;
-      const row = newRow(withCandidate(withCandidate(next, known(prevRow.supplierHs)), known(prevRow.memory?.code)), {
-        source: prevRow.source,
-        memory: prevRow.memory,
-        supplierHs: prevRow.supplierHs,
-        clarified: true,
-        line: prevRow.line,
-      });
-      const from = codeLabel(prevRow.result, prevRow.code, prevRow.nat);
-      const to = codeLabel(row.result, row.code, row.nat);
-      const { declQty, value, origin } = r;
-      return { ...row, auto: prevRow.auto, declQty, value, origin, clarified: [...steps, { question, answer, from, to }] };
+    const row = newRow(withCandidate(withCandidate(next, known(prevRow.supplierHs)), known(prevRow.memory?.code)), {
+      source: prevRow.source,
+      memory: prevRow.memory,
+      supplierHs: prevRow.supplierHs,
+      clarified: true,
+      line: prevRow.line,
+    });
+    const from = codeLabel(prevRow.result, prevRow.code, prevRow.nat);
+    const to = codeLabel(row.result, row.code, row.nat);
+    return { ...row, auto: prevRow.auto, clarified: [...(prevRow.clarified ?? []), { question, answer, from, to }] };
+  }
+
+  /** Put `row` in place. If the clerk changed the row (or opened another invoice) while waiting, their version stays. */
+  function replaceRow(i: number, prevRow: Row, row: Row) {
+    setRow(i, (r) =>
+      r.result === prevRow.result && r.code === prevRow.code && r.nat === prevRow.nat && r.state === prevRow.state
+        ? { ...row, declQty: r.declQty, value: r.value, origin: r.origin }
+        : r,
+    );
+  }
+
+  async function clarifyRow(i: number, answer: string): Promise<Row | null> {
+    const prevRow = rows[i];
+    if (!prevRow) return null;
+    const question = prevRow.result.clarifying_question ?? "";
+    const row = answeredRow(prevRow, await reclassify(prevRow.source, prevRow.clarified ?? [], question, answer), question, answer);
+    replaceRow(i, prevRow, row);
+    return row;
+  }
+
+  /** Match the supplier's reply to the open questions, and classify every answered product again. */
+  async function readReply(masked: string): Promise<Outcome[]> {
+    const asked = (sent?.list ?? openQuestions(rows))
+      .map((q, k) => ({ ...q, n: k + 1, theirs: sent?.questions[k] ?? q.question }))
+      .filter((q) => rows[q.line - 1]?.source === q.product && rows[q.line - 1].state !== "ready");
+    if (asked.length === 0) return [];
+    const answers = await supplierReply(
+      asked.map(({ n, line, product, theirs, answers }) => ({ n, line, product, question: theirs, answers })),
+      masked,
+    );
+    const found = asked.flatMap((q) => {
+      const a = answers.find((x) => x.n === q.n);
+      return a ? [{ ...q, ...a, row: rows[q.line - 1] }] : [];
+    });
+    const results = found.length
+      ? await reclassifyMany(found.map((f) => ({ source: f.product, steps: f.row.clarified ?? [], question: f.question, answer: f.answer })))
+      : [];
+    return asked.map((q) => {
+      const base = { line: q.line, product: q.product, question: q.question };
+      const k = found.findIndex((f) => f.n === q.n);
+      if (k < 0) return base;
+      const { answer, quote, row: prevRow } = found[k];
+      const next = results[k];
+      if (!next) return { ...base, answer, quote, failed: true };
+      const row = answeredRow(prevRow, next, q.question, answer);
+      replaceRow(q.line - 1, prevRow, row);
+      const step = row.clarified!.at(-1)!;
+      return { ...base, answer, quote, from: step.from, to: step.to, ready: row.state === "ready" };
     });
   }
 
@@ -267,21 +317,14 @@ export function Invoice() {
     setHints([]);
     setInfos([]);
     setShowPaste(false);
+    setWorking(false);
+    setSent(null);
     setState({ status: "idle" });
     if (fileRef.current) fileRef.current.value = "";
   }
 
   return (
-    <div className="flex w-full max-w-[1040px] flex-col gap-5">
-      <div className="flex flex-col gap-1.5 text-center">
-        <h1 className="text-[30px] font-bold md:text-[32px]">Нэхэмжлэхээс БТКУС код олох</h1>
-        <p className="mx-auto max-w-[640px] text-[15px] text-ink/70">
-          Нэхэмжлэхээ оруулбал бараа бүрийн 8 оронтой БТКУС кодыг олж өгнө.
-        </p>
-      </div>
-
-      <Steps step={step} />
-
+    <div className="flex w-full max-w-[1280px] flex-1 flex-col gap-8">
       {state.status === "idle" && draft && (
         <DraftOffer
           draft={draft}
@@ -327,7 +370,19 @@ export function Invoice() {
 
       </div>
 
-      {(state.status === "loading" || state.status === "done") && (
+      {working && (state.status === "loading" || state.status === "done") && (
+        <Working
+          file={upload ? upload.sheet.fileName : "Бичиж оруулсан жагсаалт"}
+          items={items}
+          rows={state.rows}
+          running={state.status === "loading"}
+          waitUntil={waitUntil}
+          onStop={() => abortRef.current?.abort()}
+          onClose={() => setWorking(false)}
+        />
+      )}
+
+      {!working && (state.status === "loading" || state.status === "done") && (
         <Results
           rows={state.rows}
           pending={items.slice(state.rows.length)}
@@ -346,8 +401,11 @@ export function Invoice() {
           setSettings={setSettings}
           saved={saved}
           setSaved={setSaved}
+          sent={sent}
+          setSent={setSent}
           setRow={setRow}
           onClarify={clarifyRow}
+          onReadReply={readReply}
           onRetry={() => run(true)}
           onStop={() => abortRef.current?.abort()}
           onNew={clearAll}

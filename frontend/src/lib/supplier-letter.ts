@@ -1,16 +1,32 @@
 // A message to the supplier with every question the AI could not settle from the invoice.
 import type { OpenQuestion, SupplierLang } from "./api";
-import type { Row } from "./rows";
+import { narrowNats } from "./details";
+import { natsFor, needsNat, type Row } from "./rows";
 
 export type Asked = OpenQuestion & { line: number };
+/** The message as it was copied, so a reply that says "2." can be matched to its question. */
+export type Sent = { list: Asked[]; questions: string[]; lang: SupplierLang };
 
-/** Lines still waiting for a fact about the product. Lines where the clerk only has to pick a code are left out. */
+/** What only the supplier can say about a row: the AI's question, or what decides between its 8-digit codes. */
+export function factOf(row: Row): OpenQuestion | null {
+  if (row.state === "ready") return null;
+  const question = row.edited ? "" : row.result.clarifying_question?.trim();
+  if (question) return { product: row.source, question, answers: row.result.quick_replies ?? [] };
+  if (!needsNat(row)) return null;
+  const { fits, missing } = narrowNats(row.result.description, natsFor(row.result, row.code));
+  if (fits.length < 2) return null;
+  const answers = fits.map((n) => n.mn).filter((mn) => !/^бусад$/i.test(mn.trim())).slice(0, 5);
+  return { product: row.source, question: missing.length ? `Энэ барааны дараах мэдээллийг бичнэ үү: ${missing.join(", ")}.` : "Энэ бараа дараах төрлүүдийн аль нь вэ?", answers };
+}
+
+/** Questions for the supplier: the ones the clerk left for them, or every open one when none was left. */
 export function openQuestions(rows: Row[]): Asked[] {
-  return rows.flatMap((r, i) => {
-    const question = r.result.clarifying_question?.trim();
-    if (r.state === "ready" || r.edited || !question) return [];
-    return [{ line: i + 1, product: r.source, question, answers: r.result.quick_replies ?? [] }];
+  const all = rows.flatMap((r, i) => {
+    const fact = factOf(r);
+    return fact && (r.asked || (!r.edited && r.result.clarifying_question?.trim())) ? [{ line: i + 1, ...fact, asked: !!r.asked }] : [];
   });
+  const left = all.filter((a) => a.asked);
+  return (left.length ? left : all).map(({ line, product, question, answers }) => ({ line, product, question, answers }));
 }
 
 const TEXT: Record<SupplierLang, { hello: string; intro: string; line: (n: number) => string; end: string }> = {

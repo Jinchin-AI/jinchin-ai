@@ -1,5 +1,5 @@
 // Answering the AI's questions: what is sent again, and what changed. Used by both pages.
-import { ApiError, classify, type ClassifyResult } from "./api";
+import { ApiError, classify, classifyChunked, type ClassifyResult } from "./api";
 import { MAX_DESCRIPTION } from "./file-check";
 import { formatCode, formatNatCode, leafText } from "./hs";
 import { natsFor } from "./rows";
@@ -24,6 +24,13 @@ export function codeLabel(result: ClassifyResult, hs6: string, nat: string | nul
   const cand = result.candidates.find((c) => c.hs6 === hs6);
   const name = natsFor(result, hs6).find((n) => n.code === nat)?.mn || leafText(cand?.text_mn || cand?.text || result.code_text_mn || result.code_text || "");
   return { code: nat ? formatNatCode(nat) : formatCode(hs6), name };
+}
+
+/** Classify several products again, each with one new answer. Null where the AI did not answer this time. */
+export async function reclassifyMany(list: { source: string; steps: ClarifyStep[]; question: string; answer: string }[]): Promise<(ClassifyResult | null)[]> {
+  const texts = list.map((x) => withAnswers(x.source, answersOf([...x.steps, x])));
+  const results = await classifyChunked(texts, { chunkSize: 10 });
+  return results.map((r) => (r.decided_by === "agent" ? r : null));
 }
 
 /** Classify again with all answers. `steps` are the questions answered before this one. */

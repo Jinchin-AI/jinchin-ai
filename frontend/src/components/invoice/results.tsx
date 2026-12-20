@@ -1,14 +1,17 @@
-import { useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { canRetry, errorText } from "@/lib/api";
+import { askOf, nextAsk } from "@/lib/ask";
 import type { Batch } from "@/lib/batch";
 import { rowCosts, type CostSettings } from "@/lib/cost";
 import { buildWorkbook, type Source } from "@/lib/declaration";
 import { saveDecisions } from "@/lib/decisions";
 import { toSave, type Unsaved } from "@/lib/export-history";
 import type { Saved } from "@/lib/draft";
-import { openQuestions } from "@/lib/supplier-letter";
+import { formatCode, formatNatCode } from "@/lib/hs";
+import { openQuestions, type Sent } from "@/lib/supplier-letter";
 import { confirmRow, pickCode, pickNat, pickTyped, type Row } from "@/lib/rows";
 import type { ClarifyFailure } from "../clarify-steps";
+import { AskScreen, type Done } from "./ask";
 import { useFx } from "../cost-fields";
 import { CostPanel } from "./cost-panel";
 import { GoodsRow } from "./goods-row";
@@ -17,10 +20,10 @@ import { Report } from "./report";
 import { BorderSummary, ExportStatus, IncompleteNotice, RunStats, type ExcelMessage, type HistoryState } from "./results-notices";
 import { ResultsToolbar, type Filter, type Progress } from "./results-toolbar";
 import { BusyNotice } from "./status";
+import { Summary } from "./summary";
 import { SupplierLetter } from "./supplier-letter";
-
-/** backend/agent.py runs 10 rows in parallel per request. */
-export const CHUNK = 10;
+import { SupplierReply, type Outcome } from "./supplier-reply";
+import { CHUNK } from "./working";
 
 function download(name: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
@@ -29,7 +32,15 @@ function download(name: string, blob: Blob) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** The classified products: the toolbar, the messages and the table. */
+/** "7-р барааны код: 7304.39.00" */
+function codeText(i: number, r: Row): string {
+  return `${i + 1}-р барааны код: ${r.nat ? formatNatCode(r.nat) : formatCode(r.code)}`;
+}
+
+/** summary: what the AI did and needs. ask: one question at a time. table: every detail at once. */
+type View = "summary" | "ask" | "table";
+
+/** The classified products, in one of three views, with the download and the supplier's message. */
 export function Results({
   rows,
   pending,
@@ -44,8 +55,11 @@ export function Results({
   setSettings,
   saved,
   setSaved,
+  sent,
+  setSent,
   setRow,
   onClarify,
+  onReadReply,
   onRetry,
   onStop,
   onNew,
@@ -65,8 +79,13 @@ export function Results({
   /** What the history already has, by row, so a second download does not save it twice. */
   saved: Saved;
   setSaved: Dispatch<SetStateAction<Saved>>;
+  /** The message copied for the supplier. */
+  sent: Sent | null;
+  setSent: (sent: Sent | null) => void;
   setRow: (i: number, next: (r: Row) => Row) => void;
-  onClarify: (i: number, answer: string) => Promise<void>;
+  /** The row with its new code. */
+  onClarify: (i: number, answer: string) => Promise<Row | null>;
+  onReadReply: (masked: string) => Promise<Outcome[]>;
   onRetry: () => void;
   onStop: () => void;
   onNew: () => void;
@@ -90,6 +109,13 @@ export function Results({
   const [jump, setJump] = useState(-1);
   const [exporting, setExporting] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [view, setView] = useState<View>("summary");
+  const [current, setCurrent] = useState(0);
+  /** The row settled last, as it was before, so one click brings it back. */
+  const [last, setLast] = useState<(Done & { before: Row }) | null>(null);
+  /** The rows as they were before the supplier's reply was read. */
+  const beforeReply = useRef<Row[]>([]);
   const questions = openQuestions(rows);
   /** Null until the clerk opens or closes the cost panel: it opens by itself when the invoice has prices. */
   const [costOpen, setCostOpen] = useState<boolean | null>(null);
@@ -111,17 +137,54 @@ export function Results({
         (!needle || row.result.description.toLowerCase().includes(needle) || (row.nat ?? row.code).startsWith(needle.replaceAll(".", ""))),
     );
 
-  async function reply(i: number, text: string) {
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [view, current]);
+
+  /** After row `i` became `next`: its next question, the next row, or the summary when nothing is left. */
+  function move(i: number, next: Row, text: string) {
+    setLast({ index: i, text, before: rows[i] });
+    if (askOf(next) && !next.asked) return;
+    const target = nextAsk(rows.map((r, j) => (j === i ? next : r)), i);
+    if (target === null) setView("summary");
+    else setCurrent(target);
+  }
+
+  /** A choice made on the question screen. */
+  function settle(i: number, change: (r: Row) => Row, text?: string) {
+    const next = change(rows[i]);
+    setRow(i, () => next);
+    move(i, next, text ?? codeText(i, next));
+  }
+
+  function undo() {
+    if (!last) return;
+    setRow(last.index, () => last.before);
+    setCurrent(last.index);
+    setLast(null);
+  }
+
+  function ask(i: number | null) {
+    const target = i ?? nextAsk(rows, -1);
+    if (target === null) return;
+    setLast(null);
+    setCurrent(target);
+    setView("ask");
+  }
+
+  async function reply(i: number, text: string): Promise<Row | null> {
     const a = text.trim();
-    if (!a || replying.current) return;
+    if (!a || replying.current) return null;
     replying.current = true;
     setBusy({ index: i, answer: a });
     setRowError((prev) => ({ ...prev, [i]: null }));
     try {
-      await onClarify(i, a);
+      const next = await onClarify(i, a);
       setAnswer((prev) => ({ ...prev, [i]: "" }));
+      return next;
     } catch (e) {
       setRowError((prev) => ({ ...prev, [i]: { answer: a, message: errorText(e), canRetry: canRetry(e) } }));
+      return null;
     } finally {
       replying.current = false;
       setBusy(null);
@@ -197,8 +260,96 @@ export function Results({
     } catch {}
   }
 
+  const dialogs = (
+    <>
+      {asking && questions.length > 0 && (
+        <SupplierLetter
+          list={questions}
+          onCopied={(message) => {
+            setSent(message);
+            for (const q of message.list) setRow(q.line - 1, (r) => ({ ...r, asked: true }));
+          }}
+          onClose={() => setAsking(false)}
+        />
+      )}
+      {reading && (
+        <SupplierReply
+          count={(sent?.list ?? questions).length}
+          onRead={(masked) => {
+            beforeReply.current = rows;
+            return onReadReply(masked);
+          }}
+          onUndo={() => beforeReply.current.forEach((r, i) => setRow(i, () => r))}
+          onClose={() => setReading(false)}
+        />
+      )}
+    </>
+  );
+  const report = batch.complete && <Report source={source} rows={rows} costs={costs} settings={settings} fx={fx} />;
+
+  if (view === "ask" && rows[current] && askOf(rows[current]))
+    return (
+      <>
+        <AskScreen
+          key={current}
+          rows={rows}
+          i={current}
+          busy={busy?.index === current ? busy.answer : null}
+          error={rowError[current]}
+          done={last}
+          onGo={(i) => ask(i)}
+          onReply={async (v) => {
+            const next = await reply(current, v);
+            if (next) move(current, next, codeText(current, next));
+          }}
+          onConfirm={() => settle(current, confirmRow)}
+          onNat={(code) => settle(current, (r) => pickNat(r, code))}
+          onCode={(hs6) => settle(current, (r) => pickCode(r, hs6))}
+          onTyped={({ cand, nat }) => settle(current, (r) => pickTyped(r, cand, nat))}
+          onSupplier={() => settle(current, (r) => ({ ...r, asked: true }), `${current + 1}-р барааны асуултыг нийлүүлэгчээс асууна.`)}
+          onSenior={() => settle(current, (r) => ({ ...r, state: "senior" }), `${current + 1}-р барааг ахлах хянана.`)}
+          onUndo={undo}
+          onAll={() => setView("summary")}
+        />
+        {report}
+      </>
+    );
+
+  if (view !== "table")
+    return (
+      <>
+        {!progress && !batch.complete && <IncompleteNotice batch={batch} warning={warning} onRetry={onRetry} />}
+        <Summary
+          rows={rows}
+          batch={batch}
+          seconds={seconds}
+          costs={costs}
+          sent={!!sent && questions.every((q) => sent.list.some((s) => s.line === q.line && s.question === q.question))}
+          busy={exporting || history.state === "saving"}
+          onAsk={ask}
+          onLetter={() => setAsking(true)}
+          onReplyFrom={() => setReading(true)}
+          onExport={exportExcel}
+          onReport={() => window.print()}
+          onTable={() => setView("table")}
+          onNew={onNew}
+          onNat={(i, code) => setRow(i, (row) => pickNat(row, code))}
+          onCode={(i, hs6) => setRow(i, (row) => pickCode(row, hs6))}
+          onTyped={(i, { cand, nat }) => setRow(i, (row) => pickTyped(row, cand, nat))}
+          onSenior={(i, to) => setRow(i, (row) => ({ ...row, state: to ? "senior" : "check" }))}
+          onQty={(i, v) => setRow(i, (row) => ({ ...row, declQty: v }))}
+          status={<ExportStatus excel={excel} history={history} onRetry={retrySave} />}
+        />
+        {dialogs}
+        {report}
+      </>
+    );
+
   return (
     <section aria-label="Үр дүн" className="flex flex-col gap-3 rounded-3xl bg-ink/[0.03] p-3 md:p-4">
+      <button type="button" onClick={() => setView("summary")} className="self-start text-[15px] underline underline-offset-4">
+        Үр дүн рүү буцах
+      </button>
       <ResultsToolbar
         source={source}
         progress={progress}
@@ -225,7 +376,7 @@ export function Results({
         onNew={onNew}
       />
 
-      {asking && questions.length > 0 && <SupplierLetter list={questions} onClose={() => setAsking(false)} />}
+      {dialogs}
 
       {progress && waitUntil && <BusyNotice key={waitUntil} until={waitUntil} />}
 
@@ -316,7 +467,7 @@ export function Results({
         </table>
       </div>
 
-      {batch.complete && <Report source={source} rows={rows} costs={costs} settings={settings} fx={fx} />}
+      {report}
     </section>
   );
 }

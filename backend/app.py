@@ -21,12 +21,14 @@ try:
     from .jinchin_search import Searcher
     from .query import clean_query
     from .supplier import supplier_questions
+    from .supplier_reply import read_reply
 except ImportError:
     from agent import PROMPT_VERSION, TARIFF_EDITION, GIRAgent
     from extract import MAX_TEXT, extract_rows
     from jinchin_search import Searcher
     from query import clean_query
     from supplier import supplier_questions
+    from supplier_reply import read_reply
 
 ROOT = Path(__file__).resolve().parents[1]
 try:
@@ -135,7 +137,7 @@ limiter = RateLimiter(RATE_PER_MIN, RATE_PER_HOUR)
 
 
 def _units(path, body):
-    if path in ("/classify", "/search", "/codes", "/supplier-questions"):
+    if path in ("/classify", "/search", "/codes", "/supplier-questions", "/supplier-reply"):
         try:
             data = json.loads(body or b"{}")
             return max(1, len(data.get("items") or data.get("codes") or []))
@@ -302,6 +304,30 @@ def ask_supplier(req: SupplierReq):
     except Exception as e:  # Gemini quota, timeout, bad JSON
         raise HTTPException(502, f"Асуултыг орчуулж чадсангүй: {type(e).__name__}")
     return {"ms": round((time.perf_counter() - t) * 1000), "questions": questions}
+
+
+class SentQuestion(OpenQuestion):
+    n: int = Field(..., ge=1, le=1000)
+    line: int = Field(..., ge=1, le=100000)
+
+
+class ReplyReq(BaseModel):
+    items: list[SentQuestion] = Field(..., min_length=1, max_length=50)
+    reply: str = Field(..., min_length=1, max_length=MAX_TEXT)
+
+
+@app.post("/supplier-reply")
+def supplier_reply(req: ReplyReq):
+    """What the supplier's reply answers. The browser takes out names, contacts and prices first."""
+    agent = state.get("agent")
+    if not (agent and agent.enabled):
+        raise HTTPException(503, "AI тохируулаагүй байна.")
+    t = time.perf_counter()
+    try:
+        answers = read_reply([i.model_dump() for i in req.items], req.reply, agent.api_key, agent.model)
+    except Exception as e:  # Gemini quota, timeout, bad JSON
+        raise HTTPException(502, f"Хариуг уншиж чадсангүй: {type(e).__name__}")
+    return {"ms": round((time.perf_counter() - t) * 1000), "answers": answers}
 
 
 @app.get("/", include_in_schema=False)

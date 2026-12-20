@@ -1,38 +1,44 @@
 @import "tailwindcss";
 
-/* Design tokens from Figma "02 Зөөлөн · Soft" (white + ink + green).
-   Amber is only for "Шалгах" (needs review), always with an icon and a word. */
+/* White, ink and one green; amber only for what still needs a person, always with a word.
+   `wash` is the pale green of answers and second actions. `field` is the start screen, `night` the screen shown while the AI works: the same in both themes. */
 :root {
   --page: #ffffff;
   --paper: #ffffff;
-  --ink: #1c1917;
-  --brand: #15803d;
-  --brand-strong: #166534;
+  --ink: #0b0f0d;
+  --brand: #0c7a3e;
+  --brand-strong: #0a5c30;
   --on-brand: #ffffff;
-  --warn: #b45309;
+  --wash: #dff3e7;
+  --on-wash: #0b3b20;
+  --warn: #8f5200;
   color-scheme: light;
 }
 
 /* Dark: follows Windows/macOS unless the user picked a theme with the top-bar toggle. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --page: #131210;
-    --paper: #1d1c1a;
-    --ink: #ece8e1;
-    --brand: #4ade80;
-    --brand-strong: #86efac;
-    --on-brand: #052e16;
+    --page: #0b110e;
+    --paper: #131b17;
+    --ink: #e8f0eb;
+    --brand: #5fd491;
+    --brand-strong: #8ee6b0;
+    --on-brand: #04210f;
+    --wash: #16382a;
+    --on-wash: #c9f2d9;
     --warn: #fbbf24;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --page: #131210;
-  --paper: #1d1c1a;
-  --ink: #ece8e1;
-  --brand: #4ade80;
-  --brand-strong: #86efac;
-  --on-brand: #052e16;
+  --page: #0b110e;
+  --paper: #131b17;
+  --ink: #e8f0eb;
+  --brand: #5fd491;
+  --brand-strong: #8ee6b0;
+  --on-brand: #04210f;
+  --wash: #16382a;
+  --on-wash: #c9f2d9;
   --warn: #fbbf24;
   color-scheme: dark;
 }
@@ -45,7 +51,20 @@
   --color-brand-strong: var(--brand-strong);
   --color-on-brand: var(--on-brand);
   --color-warn: var(--warn);
-  --font-sans: var(--font-manrope), system-ui, sans-serif;
+  --color-wash: var(--wash);
+  --color-on-wash: var(--on-wash);
+  --color-field: #0c7a3e;
+  --color-night: #07291a;
+  --color-night-2: #0b3b24;
+  --color-mint: #8ee6b0;
+  --color-amber: #f2b84b;
+  /* Square corners everywhere. */
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-xl: 2px;
+  --radius-2xl: 2px;
+  --radius-3xl: 2px;
+  --font-sans: var(--font-geologica), system-ui, sans-serif;
 }
 
 body {
@@ -87,6 +106,16 @@ body {
 }
 .anim-row-in {
   animation: row-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+/* A code takes its place in the list. */
+@keyframes land {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+.anim-land {
+  animation: land 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .anim-land-ok {
   animation: land-ok 1400ms ease-out both;

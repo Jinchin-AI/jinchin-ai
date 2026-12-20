@@ -44,7 +44,7 @@ export function ThemeToggle() {
       onClick={toggle}
       aria-label={dark ? "Цайвар горимд шилжих" : "Бараан горимд шилжих"}
       title={dark ? "Цайвар горимд шилжих" : "Бараан горимд шилжих"}
-      className="flex size-8 items-center justify-center rounded-full border border-ink/20 text-ink/75 transition-colors hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
+      className="flex size-8 items-center justify-center rounded-md border border-ink/20 text-ink/75 transition-colors hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
     >
       {theme === null ? null : dark ? (
         <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>

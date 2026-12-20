@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import { test } from "node:test";
-import { usable } from "../src/lib/draft.ts";
-import { letter, openQuestions } from "../src/lib/supplier-letter.ts";
+
+registerHooks({
+  resolve: (spec, ctx, next) => next(ctx.parentURL?.includes("/src/") && !ctx.parentURL.includes("/node_modules/") && /^\.\.?\//.test(spec) && !/\.\w+$/.test(spec) ? `${spec}.ts` : spec, ctx),
+});
+const { usable } = await import("../src/lib/draft.ts");
+const { letter, openQuestions } = await import("../src/lib/supplier-letter.ts");
 
 const DAY = 86_400_000;
-const row = (over = {}, result = {}) => ({ source: "Steel pipe", state: "check", edited: false, result: { clarifying_question: "Гагнаастай юу?", quick_replies: ["Гагнаастай"], ...result }, ...over });
+const row = (over = {}, result = {}) => ({ source: "Steel pipe", state: "check", edited: false, code: "730630", nat: null, result: { description: "Steel pipe", code: "730630", candidates: [], clarifying_question: "Гагнаастай юу?", quick_replies: ["Гагнаастай"], ...result }, ...over });
 
 test("only lines that still need a fact go to the supplier, with their own line numbers", () => {
   const rows = [row({ state: "ready" }), row(), row({ edited: true }), row({}, { clarifying_question: " " }), row({ state: "senior", source: "Spare parts" })];

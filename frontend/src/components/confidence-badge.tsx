@@ -21,7 +21,7 @@ export function ConfidenceBadge({ result, clarified, nat }: { result: ClassifyRe
         onBlur={() => setOpen(false)}
         onClick={() => setOpen(true)}
         onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
-        className={`inline-flex cursor-help items-center gap-1.5 rounded-full px-2.5 py-[5px] text-[13px] font-semibold outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand ${
+        className={`inline-flex cursor-help items-center gap-1.5 rounded-md px-2.5 py-[5px] text-[13px] font-semibold outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand ${
           ready ? "bg-brand/10 text-brand" : "bg-warn/10 text-warn"
         }`}
       >

@@ -39,7 +39,7 @@ export function CodeInput({ label, onCode, onCancel }: { label: string; onCode: 
         type="button"
         onClick={submit}
         disabled={busy || !text.trim()}
-        className="rounded-full border border-brand/40 bg-paper px-3 py-1 font-semibold text-brand hover:bg-brand hover:text-on-brand disabled:opacity-50"
+        className="rounded-md border border-brand/40 bg-paper px-3 py-1 font-semibold text-brand hover:bg-brand hover:text-on-brand disabled:opacity-50"
       >
         Сонгох
       </button>

@@ -35,6 +35,8 @@ export type Row = {
   declQty?: string;
   /** Typed by the clerk for the cost estimate. Like `line`, these stay in the browser. */
   value?: string;
+  /** The clerk does not know the answer, so the question goes to the supplier. */
+  asked?: boolean;
   /** "" when the clerk says the country is unknown. */
   origin?: string;
 };

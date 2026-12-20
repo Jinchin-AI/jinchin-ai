@@ -83,7 +83,7 @@ export function History() {
               role="radio"
               aria-checked={filter === f.value}
               onClick={() => setFilter(f.value)}
-              className={`rounded-full px-3.5 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-brand ${
+              className={`rounded-md px-3.5 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-brand ${
                 filter === f.value ? "bg-brand/10 font-semibold text-brand" : "text-ink/70 hover:bg-ink/5"
               }`}
             >
@@ -99,13 +99,13 @@ export function History() {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Барааны нэр эсвэл код…"
-          className="ml-auto w-full rounded-full border border-ink/20 bg-paper px-4 py-2 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25 md:w-40 md:max-w-64 md:flex-1"
+          className="ml-auto w-full rounded-md border border-ink/20 bg-paper px-4 py-2 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25 md:w-40 md:max-w-64 md:flex-1"
         />
         {rows.length > 0 && (
           <button
             type="button"
             onClick={downloadCsv}
-            className="rounded-full border border-ink/20 bg-paper px-3.5 py-1.5 text-sm font-semibold hover:bg-ink/5"
+            className="rounded-md border border-ink/20 bg-paper px-3.5 py-1.5 text-sm font-semibold hover:bg-ink/5"
           >
             CSV татах
           </button>
@@ -150,7 +150,7 @@ export function History() {
                       {formatCode(d.suggested_code)}
                     </td>
                     <td className="px-4 py-3">
-                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${STATUS_STYLE[d.status]}`}>
+                      <span className={`rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${STATUS_STYLE[d.status]}`}>
                         {STATUS_LABEL[d.status]}
                       </span>
                     </td>

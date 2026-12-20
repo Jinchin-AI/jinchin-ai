@@ -13,7 +13,7 @@ export function PendingRow({ number, desc, active, running }: { number: number; 
         </div>
       </td>
       <td className="px-2 py-3 max-lg:col-start-2 max-lg:row-start-2 max-lg:pt-0">
-        {active && <span className="inline-block h-5 w-28 animate-pulse rounded-full bg-ink/10" aria-hidden />}
+        {active && <span className="inline-block h-5 w-28 animate-pulse rounded-md bg-ink/10" aria-hidden />}
       </td>
       <td className="max-lg:hidden" />
       <td className="hidden px-2 py-3 lg:table-cell">{active && <StatusChip state="pending" />}</td>

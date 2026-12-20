@@ -40,17 +40,17 @@ export function StatusChip({ state, stamp }: { state: RowState | "pending"; stam
     );
   if (state === "ready")
     return (
-      <span className={`${s}inline-flex items-center gap-1 rounded-full bg-brand/10 px-2.5 py-1 text-xs font-semibold text-brand`}>
+      <span className={`${s}inline-flex items-center gap-1 rounded-md bg-brand/10 px-2.5 py-1 text-xs font-semibold text-brand`}>
         <CheckIcon className="size-3.5" /> {STATE_LABEL.ready}
       </span>
     );
   if (state === "check")
     return (
-      <span className={`${s}inline-flex items-center gap-1 rounded-full bg-warn/10 px-2.5 py-1 text-xs font-semibold text-warn`}>
+      <span className={`${s}inline-flex items-center gap-1 rounded-md bg-warn/10 px-2.5 py-1 text-xs font-semibold text-warn`}>
         <AlertIcon className="size-3.5" /> {STATE_LABEL.check}
       </span>
     );
-  return <span className="inline-flex rounded-full bg-ink/[0.06] px-2.5 py-1 text-xs font-semibold text-ink/70">Ахлах хянана</span>;
+  return <span className="inline-flex rounded-md bg-ink/[0.06] px-2.5 py-1 text-xs font-semibold text-ink/70">Ахлах хянана</span>;
 }
 
 /** Shown while the server's request limit (HTTP 429) is being waited out. */

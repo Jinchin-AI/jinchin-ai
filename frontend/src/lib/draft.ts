@@ -3,6 +3,7 @@
 import type { UploadInfo } from "@/components/invoice/upload-panel";
 import type { CostSettings } from "./cost";
 import type { Row } from "./rows";
+import type { Sent } from "./supplier-letter";
 import type { LineInfo } from "./spreadsheet";
 
 /** The signature of each row already in the history, by row number. */
@@ -18,6 +19,8 @@ export type Draft = {
   seconds: number;
   settings: CostSettings;
   saved: Saved;
+  /** The questions sent to the supplier, if any. */
+  sent?: Sent | null;
   at: number;
 };
 

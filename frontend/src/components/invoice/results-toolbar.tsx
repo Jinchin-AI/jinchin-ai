@@ -90,7 +90,7 @@ export function ResultsToolbar({
             role="radio"
             aria-checked={filter === f.id}
             onClick={() => setFilter(f.id)}
-            className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
               filter === f.id ? "bg-brand/10 text-brand" : "text-ink/65 hover:bg-ink/5"
             }`}
           >
@@ -112,7 +112,7 @@ export function ResultsToolbar({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Бараа эсвэл код хайх…"
-            className="w-44 rounded-full border border-ink/20 bg-paper px-3.5 py-1.5 text-xs placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
+            className="w-44 rounded-md border border-ink/20 bg-paper px-3.5 py-1.5 text-xs placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
           />
         </>
       )}
@@ -172,7 +172,7 @@ export function ResultsToolbar({
           aria-valuenow={progress.done}
         >
           <div
-            className="h-full rounded-full bg-brand transition-[width] duration-700 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
+            className="h-full rounded-md bg-brand transition-[width] duration-700 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
             style={{ width: `${Math.max(4, Math.round((progress.done / Math.max(progress.total, 1)) * 100))}%` }}
           />
         </div>
