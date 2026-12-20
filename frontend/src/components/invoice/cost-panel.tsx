@@ -3,27 +3,15 @@ import type { Fx } from "@/lib/fx";
 import { mnt } from "@/lib/money";
 import { CertificateBox, CurrencyField, Field, NumberInput, OriginField, RateField } from "../cost-fields";
 import { EstimateNote, LedgerLine } from "../cost-ledger";
-import { outline } from "./styles";
 
-/** Taxes and landed cost of the whole invoice. Closed until the clerk asks, unless the invoice already has prices. */
-export function CostPanel({ s, set, fx, list, open, setOpen }: {
+/** Taxes and landed cost of the whole invoice. Opened from the total or the menu. */
+export function CostPanel({ s, set, fx, list, onClose }: {
   s: CostSettings;
   set: (patch: Partial<CostSettings>) => void;
   fx: Fx;
   list: RowCost[];
-  open: boolean;
-  setOpen: (open: boolean) => void;
+  onClose: () => void;
 }) {
-  if (!open)
-    return (
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-paper px-4 py-3 text-sm">
-        <button type="button" onClick={() => setOpen(true)} className={outline}>
-          Татвар тооцох
-        </button>
-        <span className="text-ink/65">Бараа бүрийн үнийг оруулбал гаалийн татвар, НӨАТ, онцгой татвар гарна. Тооцоог энэ браузерт хийнэ.</span>
-      </div>
-    );
-
   const total = sumCosts(list);
   const kinds = (Object.keys(total.taxes) as TaxKind[]).filter((k) => k === "duty" || k === "vat" || total.taxes[k] > 0);
   const noCode = list.filter((r) => r.state === "code").length;
@@ -36,11 +24,11 @@ export function CostPanel({ s, set, fx, list, open, setOpen }: {
       <div className="flex flex-col gap-3">
         <div className="flex items-baseline gap-3">
           <h2 className="text-base font-semibold">Татвар, өртгийн тооцоо</h2>
-          <button type="button" onClick={() => setOpen(false)} className="ml-auto text-sm text-ink/60 underline-offset-4 hover:underline">
+          <button type="button" onClick={onClose} className="ml-auto text-sm text-ink/60 underline-offset-4 hover:underline">
             Хаах
           </button>
         </div>
-        <p className="text-[13px] text-ink/65">Тооцоог энэ браузерт хийнэ. Үнэ, тээврийн зардлыг хаашаа ч илгээхгүй.</p>
+        <p className="text-[13px] text-ink/65">Үнийг хаашаа ч илгээхгүй.</p>
         <div className="grid grid-cols-2 gap-x-3 gap-y-3 sm:grid-cols-3">
           <CurrencyField s={s} set={set} required />
           <RateField s={s} set={set} fx={fx} />

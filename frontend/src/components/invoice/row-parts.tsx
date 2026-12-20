@@ -29,53 +29,52 @@ export function stepText(raw: AgentStep): string {
   return s.tool ? `${TOOL_LABEL[s.tool] ?? s.tool}: ${s.summary}` : s.summary;
 }
 
-/** Border paperwork for the chosen code, and the quantity in the unit the declaration needs. */
-export function Border({ r, i, onQty }: { r: Row; i: number; onQty: (v: string) => void }) {
+/** What customs asks for this code, and the lower duty a certificate of origin would give. */
+export function Flags({ r }: { r: Row }) {
   const flags = codeFlags(r.result, r.code, r.nat);
   const origin = rowOrigin(r);
   const deals = origin ? preferences(r.nat ?? natsFor(r.result, r.code)[0]?.code ?? "", origin) : [];
+  if (!flags.length && !deals.length) return null;
+  return (
+    <div className="flex flex-wrap gap-1">
+      {flags.map((f) => (
+        <span key={f} title={FLAG_HINT[f]} className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-semibold text-ink/75">
+          {FLAG_LABEL[f]}
+        </span>
+      ))}
+      {deals.map((d) => (
+        <span
+          key={d.kind}
+          title={`Гарал үүслийн гэрчилгээтэй бол гаалийн татвар ${percent(d.rate)}`}
+          className="tabular rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand"
+        >
+          {d.name} {percent(d.rate)}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** The quantity in the unit the declaration needs, when the invoice counts in another one. */
+export function Quantity({ r, i, onQty }: { r: Row; i: number; onQty: (v: string) => void }) {
   const q = declQuantity(r);
   const invoiceQty = [r.line?.qty, r.line?.unit].filter(Boolean).join(" ");
-  const ask = q.unit && invoiceQty && (q.needsInput || r.declQty !== undefined);
-  if (!flags.length && !deals.length && !ask) return null;
+  if (!q.unit || !invoiceQty || !(q.needsInput || r.declQty !== undefined)) return null;
   return (
-    <div className="mt-1.5 flex flex-col gap-1.5">
-      {(flags.length > 0 || deals.length > 0) && (
-        <div className="flex flex-wrap gap-1">
-          {flags.map((f) => (
-            <span key={f} title={FLAG_HINT[f]} className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-semibold text-ink/75">
-              {FLAG_LABEL[f]}
-            </span>
-          ))}
-          {deals.map((d) => (
-            <span
-              key={d.kind}
-              title={`Гарал үүслийн гэрчилгээтэй бол гаалийн татвар ${percent(d.rate)}`}
-              className="tabular rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand"
-            >
-              {d.name} {percent(d.rate)}
-            </span>
-          ))}
-        </div>
-      )}
-      {ask && (
-        <label className="flex flex-wrap items-center gap-1.5 text-xs text-ink/65">
-          <span>
-            {invoiceQty} → {unitLabel(q.unit)}:
-          </span>
-          <input
-            inputMode="decimal"
-            value={r.declQty ?? ""}
-            onChange={(e) => onQty(e.target.value)}
-            aria-label={`${i + 1}-р барааны тоо хэмжээ, ${unitBy(q.unit)}`}
-            placeholder="тоо"
-            className={`tabular w-20 rounded-md border bg-paper px-2 py-0.5 text-xs text-ink focus:border-brand focus:outline-2 focus:outline-brand/25 ${
-              r.declQty ? "border-ink/20" : "border-warn/50"
-            }`}
-          />
-        </label>
-      )}
-    </div>
+    <label className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-ink/65">
+      {invoiceQty} =
+      <input
+        inputMode="decimal"
+        value={r.declQty ?? ""}
+        onChange={(e) => onQty(e.target.value)}
+        aria-label={`${i + 1}-р барааны тоо хэмжээ, ${unitBy(q.unit)}`}
+        placeholder="?"
+        className={`tabular w-20 rounded-md border bg-paper px-2 py-0.5 text-xs text-ink focus:border-brand focus:outline-2 focus:outline-brand/25 ${
+          r.declQty ? "border-ink/20" : "border-warn/50"
+        }`}
+      />
+      {unitLabel(q.unit)}
+    </label>
   );
 }
 

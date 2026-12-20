@@ -1,28 +1,27 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { canRetry, errorText } from "@/lib/api";
-import { askOf, nextAsk, tally } from "@/lib/ask";
+import { askOf, askQueue, nextAsk, tally } from "@/lib/ask";
 import type { Batch } from "@/lib/batch";
-import { rowCosts, type CostSettings } from "@/lib/cost";
+import { rowCosts, sumCosts, type CostSettings } from "@/lib/cost";
 import { buildWorkbook, type Source } from "@/lib/declaration";
 import { saveDecisions } from "@/lib/decisions";
 import { toSave, type Unsaved } from "@/lib/export-history";
 import type { Saved } from "@/lib/draft";
 import { formatCode, formatNatCode } from "@/lib/hs";
-import { openQuestions, type Sent } from "@/lib/supplier-letter";
+import { mnt } from "@/lib/money";
+import { factOf, openQuestions, type Sent } from "@/lib/supplier-letter";
 import { confirmRow, pickCode, pickNat, pickTyped, type Row } from "@/lib/rows";
 import type { ClarifyFailure } from "../clarify-steps";
 import { AskScreen, type Done } from "./ask";
 import { useFx } from "../cost-fields";
 import { CostPanel } from "./cost-panel";
-import { GoodsRow } from "./goods-row";
-import { PendingRow } from "./pending-row";
+import { GoodsItem } from "./goods-item";
+import { MoreMenu } from "./more-menu";
 import { Report } from "./report";
-import { BorderSummary, ExportStatus, IncompleteNotice, RunStats, type ExcelMessage, type HistoryState } from "./results-notices";
-import { ResultsToolbar, type Filter, type Progress } from "./results-toolbar";
-import { BusyNotice } from "./status";
+import { ExportStatus, IncompleteNotice, type ExcelMessage, type HistoryState } from "./results-notices";
+import { pill } from "./styles";
 import { SupplierLetter } from "./supplier-letter";
 import { SupplierReply, type Outcome } from "./supplier-reply";
-import { CHUNK } from "./working";
 
 function download(name: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
@@ -31,25 +30,24 @@ function download(name: string, blob: Blob) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** "7-р барааны код: 7304.39.00" */
+/** "7-р бараа: 7304.39.00" */
 function codeText(i: number, r: Row): string {
-  return `${i + 1}-р барааны код: ${r.nat ? formatNatCode(r.nat) : formatCode(r.code)}`;
+  return `${i + 1}-р бараа: ${r.nat ? formatNatCode(r.nat) : formatCode(r.code)}`;
 }
 
-/** table: every product with its details. ask: one question at a time. */
-type View = "table" | "ask";
+/** Longer invoices get a search box. */
+const SEARCH_FROM = 20;
 
-/** The classified products, as a table or one question at a time, with the download and the supplier's message. */
+/** list: every product. ask: one question at a time. */
+type View = "list" | "ask";
+
+/** After the AI: its questions one by one, then the list with one main button for the next step. */
 export function Results({
   rows,
-  pending,
-  progress,
-  waitUntil,
   source,
   sourceData,
   batch,
   warning,
-  seconds,
   settings,
   setSettings,
   saved,
@@ -60,19 +58,13 @@ export function Results({
   onClarify,
   onReadReply,
   onRetry,
-  onStop,
   onNew,
 }: {
   rows: Row[];
-  pending: string[];
-  progress: Progress | null;
-  waitUntil: number | null;
   source: string;
   sourceData: Source;
   batch: Batch;
   warning?: string;
-  /** How long classifying took; null while it runs. */
-  seconds: number | null;
   settings: CostSettings;
   setSettings: Dispatch<SetStateAction<CostSettings>>;
   /** What the history already has, by row, so a second download does not save it twice. */
@@ -86,16 +78,12 @@ export function Results({
   onClarify: (i: number, answer: string) => Promise<Row | null>;
   onReadReply: (masked: string) => Promise<Outcome[]>;
   onRetry: () => void;
-  onStop: () => void;
   onNew: () => void;
 }) {
-  const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Record<number, boolean>>({});
-  const [answer, setAnswer] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState<{ index: number; answer: string } | null>(null);
   const [rowError, setRowError] = useState<Record<number, ClarifyFailure | null>>({});
-  const [copied, setCopied] = useState(false);
   /** The Excel download and the history save succeed or fail separately, so each has its own message. */
   const [excel, setExcel] = useState<ExcelMessage | null>(null);
   const [history, setHistory] = useState<HistoryState>({ state: "idle" });
@@ -105,28 +93,24 @@ export function Results({
   const lock = useRef(false);
   /** True while an answer is processed, for the same reason. */
   const replying = useRef(false);
-  const [jump, setJump] = useState(-1);
   const [exporting, setExporting] = useState(false);
   const [asking, setAsking] = useState(false);
   const [reading, setReading] = useState(false);
-  const [view, setView] = useState<View>("table");
-  const [current, setCurrent] = useState(0);
+  const [view, setView] = useState<View>(() => (batch.complete && nextAsk(rows, -1) !== null ? "ask" : "list"));
+  const [current, setCurrent] = useState(() => nextAsk(rows, -1) ?? 0);
+  /** How many questions this round started with, for "2 / 5". */
+  const [round, setRound] = useState(() => askQueue(rows).length);
   /** The row settled last, as it was before, so one click brings it back. */
   const [last, setLast] = useState<(Done & { before: Row }) | null>(null);
   /** The rows as they were before the supplier's reply was read. */
   const beforeReply = useRef<Row[]>([]);
   const questions = openQuestions(rows);
-  /** Null until the clerk opens or closes the cost panel: it opens by itself when the invoice has prices. */
-  const [costOpen, setCostOpen] = useState<boolean | null>(null);
+  const [costOpen, setCostOpen] = useState(false);
   const fx = useFx();
   const costs = rowCosts(rows, settings, fx.rates);
-  const showCost = costOpen ?? rows.some((r) => r.line?.amount);
+  const total = sumCosts(costs);
 
-  const ready = rows.filter((r) => r.state === "ready").length;
-  const check = rows.filter((r) => r.state === "check").length;
-  const senior = rows.filter((r) => r.state === "senior").length;
-  const noNat = rows.filter((r) => !r.nat).length;
-  const { mine } = tally(rows);
+  const { ready, mine, supplier, senior } = tally(rows);
   /** The supplier already has every open question. */
   const allSent = !!sent && questions.every((q) => sent.list.some((s) => s.line === q.line && s.question === q.question));
 
@@ -135,20 +119,19 @@ export function Results({
     .map((row, index) => ({ row, index }))
     .filter(
       ({ row }) =>
-        (filter === "all" || (filter === "check" ? row.state !== "ready" : row.state === "ready")) &&
-        (!needle || row.result.description.toLowerCase().includes(needle) || (row.nat ?? row.code).startsWith(needle.replaceAll(".", ""))),
+        !needle || row.result.description.toLowerCase().includes(needle) || (row.nat ?? row.code).startsWith(needle.replaceAll(".", "")),
     );
 
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, [view, current]);
 
-  /** After row `i` became `next`: its next question, the next row, or the table when nothing is left. */
+  /** After row `i` became `next`: its next question, the next row, or the list when nothing is left. */
   function move(i: number, next: Row, text: string) {
     setLast({ index: i, text, before: rows[i] });
     if (askOf(next) && !next.asked) return;
     const target = nextAsk(rows.map((r, j) => (j === i ? next : r)), i);
-    if (target === null) setView("table");
+    if (target === null) setView("list");
     else setCurrent(target);
   }
 
@@ -171,6 +154,7 @@ export function Results({
     if (target === null) return;
     setLast(null);
     setCurrent(target);
+    setRound(askQueue(rows).length);
     setView("ask");
   }
 
@@ -181,9 +165,7 @@ export function Results({
     setBusy({ index: i, answer: a });
     setRowError((prev) => ({ ...prev, [i]: null }));
     try {
-      const next = await onClarify(i, a);
-      setAnswer((prev) => ({ ...prev, [i]: "" }));
-      return next;
+      return await onClarify(i, a);
     } catch (e) {
       setRowError((prev) => ({ ...prev, [i]: { answer: a, message: errorText(e), canRetry: canRetry(e) } }));
       return null;
@@ -191,18 +173,6 @@ export function Results({
       replying.current = false;
       setBusy(null);
     }
-  }
-
-  function nextCheck() {
-    const idx = rows.map((r, i) => (r.state === "check" ? i : -1)).filter((i) => i >= 0);
-    if (idx.length === 0) return;
-    const target = idx.find((i) => i > jump) ?? idx[0];
-    setJump(target);
-    if (filter === "ready") setFilter("all");
-    requestAnimationFrame(() => {
-      document.getElementById(`row-${target}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
-      document.getElementById(`work-${target}`)?.querySelector<HTMLElement>("button, input, select")?.focus({ preventScroll: true });
-    });
   }
 
   async function exportExcel() {
@@ -226,7 +196,7 @@ export function Results({
       const { blob, fileName, keptOriginal } = await buildWorkbook(sourceData, rows, { settings, fx });
       download(fileName, blob);
       const copied = /\.xlsx$/i.test(sourceData.file?.name ?? "") && !keptOriginal ? " Эх файлыг хэвээр нь хадгалж чадаагүй тул нэхэмжлэхийг шинэ хуудсанд хуулсан." : "";
-      setExcel({ ok: true, text: `Excel файлыг татлаа.${copied}` });
+      setExcel({ ok: true, text: `Excel татлаа.${copied}`, file: true });
     } catch {
       setExcel({ ok: false, text: "Excel файл үүсгэж чадсангүй." });
       return;
@@ -257,8 +227,7 @@ export function Results({
   async function copyCodes() {
     try {
       await navigator.clipboard.writeText(rows.map((r) => r.nat ?? "").join("\n"));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      setExcel({ ok: true, text: "Кодыг хууллаа." });
     } catch {}
   }
 
@@ -276,7 +245,6 @@ export function Results({
       )}
       {reading && (
         <SupplierReply
-          count={(sent?.list ?? questions).length}
           onRead={(masked) => {
             beforeReply.current = rows;
             return onReadReply(masked);
@@ -289,17 +257,20 @@ export function Results({
   );
   const report = batch.complete && <Report source={source} rows={rows} costs={costs} settings={settings} fx={fx} />;
 
-  if (view === "ask" && rows[current] && askOf(rows[current]))
+  if (view === "ask" && rows[current] && askOf(rows[current])) {
+    // A question opened from the list can be one that waits for the supplier: it stands alone.
+    const of = Math.max(1, round);
     return (
       <>
         <AskScreen
           key={current}
-          rows={rows}
+          r={rows[current]}
           i={current}
+          n={Math.min(of, Math.max(1, of - mine + 1))}
+          total={of}
           busy={busy?.index === current ? busy.answer : null}
           error={rowError[current]}
           done={last}
-          onGo={(i) => ask(i)}
           onReply={async (v) => {
             const next = await reply(current, v);
             if (next) move(current, next, codeText(current, next));
@@ -308,138 +279,113 @@ export function Results({
           onNat={(code) => settle(current, (r) => pickNat(r, code))}
           onCode={(hs6) => settle(current, (r) => pickCode(r, hs6))}
           onTyped={({ cand, nat }) => settle(current, (r) => pickTyped(r, cand, nat))}
-          onSupplier={() => settle(current, (r) => ({ ...r, asked: true }), `${current + 1}-р барааны асуултыг нийлүүлэгчээс асууна.`)}
-          onSenior={() => settle(current, (r) => ({ ...r, state: "senior" }), `${current + 1}-р барааг ахлах хянана.`)}
+          onUnknown={() =>
+            factOf(rows[current])
+              ? settle(current, (r) => ({ ...r, asked: true }), `${current + 1}-р барааг нийлүүлэгчээс асууна.`)
+              : settle(current, (r) => ({ ...r, state: "senior" }), `${current + 1}-р барааг ахлах хянана.`)
+          }
           onUndo={undo}
-          onAll={() => setView("table")}
+          onAll={() => setView("list")}
         />
         {report}
       </>
     );
+  }
+
+  const working = exporting || history.state === "saving";
+  const write = { label: "Нийлүүлэгчээс асуух", run: () => setAsking(true) };
+  const read = { label: "Нийлүүлэгчийн хариу оруулах", run: () => setReading(true) };
+  const excelOut = { label: working ? "Бэлдэж байна…" : "Excel татах", run: exportExcel };
+  /** The one next step. */
+  const next = mine > 0 ? { label: "Хариулах", run: () => ask(null) } : supplier === 0 ? excelOut : allSent ? read : write;
+  const title = !batch.complete
+    ? `${batch.done} / ${batch.total} бараа`
+    : mine > 0
+      ? `${mine} асуулт үлдлээ`
+      : supplier > 0
+        ? allSent
+          ? "Нийлүүлэгчийн хариуг хүлээж байна"
+          : `${supplier} асуултыг нийлүүлэгчээс асууна`
+        : senior > 0
+          ? `${ready} код бэлэн, ${senior} барааг ахлах хянана`
+          : "Бүх код бэлэн";
 
   return (
-    <section aria-label="Үр дүн" className="flex flex-col gap-3 rounded-3xl bg-ink/[0.03] p-3 md:p-4">
-      <ResultsToolbar
-        source={source}
-        progress={progress}
-        batch={batch}
-        rowCount={rows.length}
-        ready={ready}
-        check={check}
-        senior={senior}
-        noNat={noNat}
-        filter={filter}
-        setFilter={setFilter}
-        query={query}
-        setQuery={setQuery}
-        copied={copied}
-        exporting={exporting}
-        saving={history.state === "saving"}
-        questions={questions.length}
-        onAsk={allSent ? null : () => setAsking(true)}
-        onReplyFrom={sent && questions.length > 0 ? () => setReading(true) : null}
-        onNext={nextCheck}
-        onCopy={copyCodes}
-        onExport={exportExcel}
-        onReport={() => window.print()}
-        onStop={onStop}
-        onNew={onNew}
-      />
-
-      {dialogs}
-
-      {progress && waitUntil && <BusyNotice key={waitUntil} until={waitUntil} />}
-
-      {!progress && !batch.complete && <IncompleteNotice batch={batch} warning={warning} onRetry={onRetry} />}
-
-      {seconds !== null && batch.complete && <RunStats rows={rows} seconds={seconds} />}
-
-      {!progress && batch.complete && check > 0 && (
-        <p className="px-2 text-xs text-ink/65">
-          {check} барааны кодыг шалгана уу. Батлаагүй бараа Excel-д «Шалгах» төлөвтэй гарна.{" "}
-          {mine > 0 && (
-            <button type="button" onClick={() => ask(null)} className="font-semibold text-brand underline-offset-2 hover:underline">
-              Асуултад нэг нэгээр нь хариулах
+    <section aria-label="Үр дүн" className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-4 px-1 md:pt-2">
+        <div className="min-w-0 flex-1 basis-64">
+          <h1 className="text-[26px] leading-tight font-bold">{title}</h1>
+          <p className="truncate text-sm text-ink/60">{source}</p>
+        </div>
+        <div className="flex items-center gap-1.5">
+          {batch.complete && next !== excelOut && (
+            <button type="button" onClick={excelOut.run} disabled={working} className={`${pill} border border-ink/20 hover:bg-ink/5`}>
+              {excelOut.label}
             </button>
           )}
-        </p>
+          {batch.complete && (
+            <button type="button" onClick={next.run} disabled={next === excelOut && working} className={`${pill} bg-brand text-on-brand hover:bg-brand-strong`}>
+              {next.label}
+            </button>
+          )}
+          <MoreMenu
+            items={[
+              ...(questions.length > 0 && next !== write ? [write] : []),
+              ...(sent && questions.length > 0 && next !== read ? [read] : []),
+              { label: "Татвар тооцох", run: () => setCostOpen(true) },
+              { label: "Код хуулах", run: copyCodes, off: !batch.complete },
+              { label: "Тайлан хэвлэх", run: () => window.print(), off: !batch.complete },
+              { label: "Шинэ нэхэмжлэх", run: onNew },
+            ]}
+          />
+        </div>
+      </div>
+
+      {dialogs}
+      {!batch.complete && <IncompleteNotice batch={batch} warning={warning} onRetry={onRetry} />}
+      <ExportStatus excel={excel} history={history} onRetry={retrySave} onNew={onNew} />
+      {costOpen && <CostPanel s={settings} set={(patch) => setSettings((prev) => ({ ...prev, ...patch }))} fx={fx} list={costs} onClose={() => setCostOpen(false)} />}
+
+      {rows.length > SEARCH_FROM && (
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label="Бараа эсвэл код хайх"
+          placeholder="Хайх"
+          className="w-full rounded-full border border-ink/20 bg-paper px-5 py-2.5 text-sm placeholder:text-ink/55 focus:border-brand focus:outline-2 focus:outline-brand/25"
+        />
       )}
 
-      <ExportStatus excel={excel} history={history} onRetry={retrySave} />
-
-      {!progress && rows.length > 0 && (
-        <CostPanel s={settings} set={(patch) => setSettings((prev) => ({ ...prev, ...patch }))} fx={fx} list={costs} open={showCost} setOpen={setCostOpen} />
-      )}
-
-      {!progress && <BorderSummary rows={rows} />}
-
-      <div className="overflow-hidden rounded-2xl bg-paper">
-        {/* Phones and tablets: each row becomes a small grid (number · description, code, taxes · toggle) so nothing is cut off. */}
-        <table className="w-full border-collapse text-left text-sm max-lg:block max-lg:[&_td[colspan='5']]:col-span-2 max-lg:[&_td[colspan='6']]:col-span-full max-lg:[&_tr]:grid max-lg:[&_tr]:grid-cols-[44px_minmax(0,1fr)_44px]">
-          <thead className="max-lg:sr-only border-b border-ink/10 text-xs text-ink/60">
-            <tr>
-              <th scope="col" className="w-12 px-4 py-2.5 font-medium">
-                #
-              </th>
-              <th scope="col" className="px-2 py-2.5 font-medium">
-                Бараа
-              </th>
-              <th scope="col" className="w-[220px] px-2 py-2.5 font-medium">
-                БТКУС код
-              </th>
-              <th scope="col" className="w-[190px] px-2 py-2.5 font-medium">
-                Татвар (ойролцоо)
-              </th>
-              <th scope="col" className="hidden w-[112px] px-2 py-2.5 font-medium lg:table-cell">
-                Төлөв
-              </th>
-              <th scope="col" className="w-12 px-2 py-2.5">
-                <span className="sr-only">Дэлгэрэнгүй</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody className="max-lg:block">
-            {shown.map(({ row: r, index: i }) => (
-              <GoodsRow
-                key={`${i}:${r.state}:${r.code}:${r.nat}`}
-                i={i}
-                r={r}
-                cost={costs[i]}
-                currency={settings.currency}
-                showCost={showCost}
-                open={!!open[i]}
-                onToggle={() => setOpen((prev) => ({ ...prev, [i]: !prev[i] }))}
-                answer={answer[i] ?? ""}
-                onAnswer={(v) => setAnswer((prev) => ({ ...prev, [i]: v }))}
-                onReply={(v) => reply(i, v)}
-                busy={busy}
-                error={rowError[i]}
-                onConfirm={() => setRow(i, confirmRow)}
-                onNat={(code) => setRow(i, (row) => pickNat(row, code))}
-                onCode={(hs6) => setRow(i, (row) => pickCode(row, hs6))}
-                onTyped={({ cand, nat }) => setRow(i, (row) => pickTyped(row, cand, nat))}
-                onSenior={(to) => setRow(i, (row) => ({ ...row, state: to ? "senior" : "check" }))}
-                onQty={(v) => setRow(i, (row) => ({ ...row, declQty: v }))}
-                onValue={(v) => setRow(i, (row) => ({ ...row, value: v }))}
-                onOrigin={(v) => setRow(i, (row) => ({ ...row, origin: v }))}
-              />
-            ))}
-            {filter === "all" &&
-              !needle &&
-              pending.map((desc, k) => {
-                // The backend works on one chunk of rows at a time; the rest wait their turn.
-                const active = !!progress && !waitUntil && k < CHUNK;
-                return <PendingRow key={`p${rows.length + k}`} number={rows.length + k + 1} desc={desc} active={active} running={!!progress} />;
-              })}
-            {shown.length === 0 && pending.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-ink/60">
-                  Тохирох бараа алга. «Бүгд»-ийг сонгох эсвэл хайлтаа арилгана уу.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+      <div className="rounded-3xl bg-ink/[0.03] p-2">
+        <ol className="overflow-hidden rounded-2xl bg-paper">
+          {shown.map(({ row: r, index: i }) => (
+            <GoodsItem
+              key={i}
+              i={i}
+              r={r}
+              cost={costs[i]}
+              currency={settings.currency}
+              editCost={costOpen}
+              open={!!open[i]}
+              onToggle={() => setOpen((prev) => ({ ...prev, [i]: !prev[i] }))}
+              onAsk={() => ask(i)}
+              onNat={(code) => setRow(i, (row) => pickNat(row, code))}
+              onCode={(hs6) => setRow(i, (row) => pickCode(row, hs6))}
+              onTyped={({ cand, nat }) => setRow(i, (row) => pickTyped(row, cand, nat))}
+              onSenior={(to) => setRow(i, (row) => ({ ...row, state: to ? "senior" : "check" }))}
+              onQty={(v) => setRow(i, (row) => ({ ...row, declQty: v }))}
+              onValue={(v) => setRow(i, (row) => ({ ...row, value: v }))}
+              onOrigin={(v) => setRow(i, (row) => ({ ...row, origin: v }))}
+            />
+          ))}
+          {shown.length === 0 && <li className="px-4 py-10 text-center text-sm text-ink/65">Олдсонгүй.</li>}
+        </ol>
+        {total.counted > 0 && !costOpen && (
+          <button type="button" onClick={() => setCostOpen(true)} className="flex w-full flex-wrap items-baseline justify-end gap-x-3 rounded-2xl px-4 py-3.5 text-sm text-ink/65 hover:text-ink">
+            Нийт татвар (ойролцоо{total.missing > 0 ? `, ${total.missing} бараа ороогүй` : ""})
+            <span className="tabular text-lg font-bold text-ink">{mnt(total.total)}</span>
+          </button>
+        )}
       </div>
 
       {report}

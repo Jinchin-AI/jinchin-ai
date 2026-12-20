@@ -41,11 +41,12 @@ export function Working({ file, items, rows, running, waitUntil, onStop, onClose
     return () => clearInterval(id);
   }, [running]);
 
+  const complete = rows.length === items.length;
   useEffect(() => {
     if (running) return;
-    const id = setTimeout(onClose, STAY);
+    const id = setTimeout(onClose, complete ? STAY : 0);
     return () => clearTimeout(id);
-  }, [running, onClose]);
+  }, [running, complete, onClose]);
 
   useEffect(() => {
     // Only the list moves, not the page.
@@ -67,15 +68,15 @@ export function Working({ file, items, rows, running, waitUntil, onStop, onClose
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{file}</p>
           <p role="status" className="text-xs text-ink/65">
-            {running ? `${items.length} барааны код хайж байна` : `${ready} бараа бэлэн${left > 0 ? `, ${left} барааг шалгана` : ""}`}
+            {running ? `${items.length} бараа` : left > 0 ? `${ready} бэлэн, ${left} асуулт` : "Бүгд бэлэн"}
           </p>
         </div>
-        <button type="button" onClick={running ? onStop : onClose} className={outline}>
-          {running ? "Зогсоох" : "Үр дүнг харах"}
+        <button type="button" onClick={onStop} className={`${outline} ${running ? "" : "invisible"}`}>
+          Зогсоох
         </button>
       </div>
 
-      <div className="grid gap-3 lg:h-[clamp(440px,calc(100dvh-390px),680px)] lg:grid-cols-[minmax(0,390px)_minmax(0,1fr)]">
+      <div className="grid gap-3 lg:h-[clamp(440px,calc(100dvh-230px),720px)] lg:grid-cols-[minmax(0,390px)_minmax(0,1fr)]">
         <ol ref={list} className="overflow-y-auto rounded-2xl bg-paper max-lg:order-2 max-lg:max-h-72 lg:min-h-0">
           {items.map((text, i) => {
             const row = rows[i];
@@ -107,7 +108,7 @@ export function Working({ file, items, rows, running, waitUntil, onStop, onClose
             </div>
           </div>
           <p className="absolute inset-x-0 bottom-3.5 px-4 text-center text-[13px] text-ink/65">
-            {waitUntil ? <Waiting until={waitUntil} /> : running ? "БТКУС-ын 5,613 кодоос хамгийн тохирохыг хайж байна" : ""}
+            {waitUntil ? <Waiting until={waitUntil} /> : running ? "5,613 кодоос хайж байна" : ""}
           </p>
         </div>
       </div>

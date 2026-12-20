@@ -84,7 +84,7 @@ export function SupplierLetter({ list, onCopied, onClose }: { list: Asked[]; onC
           ))}
         </div>
       </div>
-      <p className="mt-1 text-sm text-ink/70">{asked.length} барааны асуулт. Хуулж аваад имэйлээр илгээнэ үү. Үнийн мэдээлэл ороогүй.</p>
+      <p className="mt-1 text-sm text-ink/70">Хуулж аваад имэйлээр илгээнэ үү.</p>
 
       {missing ? (
         <div className="my-4 flex h-72 flex-col items-center justify-center gap-3 rounded-xl border border-ink/15 text-sm" aria-live="polite">
@@ -111,7 +111,7 @@ export function SupplierLetter({ list, onCopied, onClose }: { list: Asked[]; onC
           className="my-4 h-72 w-full resize-y rounded-xl border border-ink/20 bg-paper p-4 text-sm leading-relaxed focus:border-brand focus:outline-2 focus:outline-brand/25"
         />
       )}
-      {copied && <p role="status" className="mb-3 text-[15px] font-semibold text-brand">Хуулсан. Хариу нь ирэхээр «Нийлүүлэгчийн хариу оруулах» дээр дарна уу.</p>}
+      {copied && <p role="status" className="mb-3 text-[15px] font-semibold text-brand">Хууллаа. Хариу нь ирэхээр эндээс үргэлжлүүлнэ үү.</p>}
       {!missing && error && <p role="alert" className="mb-3 text-sm text-warn">{error}</p>}
 
       <div className="flex justify-end gap-2">

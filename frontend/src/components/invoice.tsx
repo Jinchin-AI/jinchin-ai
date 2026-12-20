@@ -18,7 +18,6 @@ import { DraftOffer } from "./invoice/draft-offer";
 import { AlertIcon } from "./icons";
 import { Results } from "./invoice/results";
 import type { Outcome } from "./invoice/supplier-reply";
-import { Steps } from "./invoice/steps";
 import { UploadPanel, type UploadInfo } from "./invoice/upload-panel";
 import { CHUNK, Working } from "./invoice/working";
 
@@ -46,7 +45,6 @@ export function Invoice() {
   /** The file whose reading failed on the server side, so the clerk can try again without choosing it again. */
   const [failedFile, setFailedFile] = useState<File | null>(null);
   const [reading, setReading] = useState<string | null>(null);
-  const [showPaste, setShowPaste] = useState(false);
   const [hints, setHints] = useState<(string | null)[]>([]);
   const [infos, setInfos] = useState<LineInfo[]>([]);
   const [state, setState] = useState<State>({ status: "idle" });
@@ -106,7 +104,6 @@ export function Invoice() {
   const rows = state.status === "done" || state.status === "loading" ? state.rows : [];
   // The count stored when classification started, not the number of rows that came back.
   const batch = batchOf("total" in state ? state.total : 0, rows.length);
-  const step = rows.length === 0 || state.status === "loading" ? 1 : rows.some((r) => r.state === "check") ? 2 : batch.complete ? 3 : 1;
 
   async function handleFile(file: File | undefined) {
     if (!file || reading) return;
@@ -125,6 +122,19 @@ export function Invoice() {
     } finally {
       setReading(null);
     }
+  }
+
+  /** Products typed or pasted instead of a file: they start at once. */
+  function handleText(list: string) {
+    const items = lines(list).map(clip);
+    setFailedFile(null);
+    setUploadError(items.length > MAX_LINES ? `Нэг удаад ${MAX_LINES} хүртэл бараа оруулна. Та ${items.length} бараа оруулсан байна.` : null);
+    if (items.length === 0 || items.length > MAX_LINES) return;
+    setText(list);
+    setUpload(null);
+    setHints([]);
+    setInfos([]);
+    run(false, { items, hints: [], infos: [], currency: null });
   }
 
   function applyUpload(info: UploadInfo): Input {
@@ -318,7 +328,6 @@ export function Invoice() {
     setFailedFile(null);
     setHints([]);
     setInfos([]);
-    setShowPaste(false);
     setWorking(false);
     setSent(null);
     setState({ status: "idle" });
@@ -326,15 +335,10 @@ export function Invoice() {
   }
 
   return (
-    <div className="flex w-full max-w-[1040px] flex-col gap-5">
-      <div className="flex flex-col gap-1.5 text-center">
-        <h1 className="text-[30px] font-bold md:text-[32px]">Нэхэмжлэхээс БТКУС код олох</h1>
-        <p className="mx-auto max-w-[640px] text-[15px] text-ink/70">
-          Нэхэмжлэхээ оруулбал бараа бүрийн 8 оронтой БТКУС кодыг олж өгнө.
-        </p>
-      </div>
-
-      <Steps step={step} />
+    <div className={`flex w-full flex-col gap-5 ${state.status === "loading" || state.status === "done" ? "max-w-[1040px]" : "max-w-[680px]"}`}>
+      {state.status !== "loading" && state.status !== "done" && (
+        <h1 className="pt-4 text-center text-[26px] leading-tight font-bold sm:text-[30px] md:pt-8 md:text-[34px]">Нэхэмжлэхээ оруулна уу</h1>
+      )}
 
       {state.status === "idle" && draft && (
         <DraftOffer
@@ -349,26 +353,23 @@ export function Invoice() {
 
       {state.status === "done" || state.status === "loading" ? null : (
         <UploadPanel
-          text={text}
-          setText={setText}
           upload={upload}
           changeUpload={changeUpload}
           uploadError={uploadError}
           failedFile={failedFile}
           reading={reading}
           notes={notes}
-          showPaste={showPaste}
-          setShowPaste={setShowPaste}
           itemCount={items.length}
           tooMany={tooMany}
           fileRef={fileRef}
           handleFile={handleFile}
-          run={run}
-          clearAll={clearAll}
+          onText={handleText}
+          onRun={() => run()}
+          onClear={clearAll}
         />
       )}
 
-      {state.status === "idle" && !upload && !text && <Accuracy />}
+      {state.status === "idle" && !upload && <Accuracy />}
 
       <div aria-live="polite" className="contents">
 
@@ -383,7 +384,7 @@ export function Invoice() {
 
       {working && (state.status === "loading" || state.status === "done") && (
         <Working
-          file={upload ? upload.sheet.fileName : "Бичиж оруулсан жагсаалт"}
+          file={upload ? upload.sheet.fileName : "Бичсэн бараа"}
           items={items}
           rows={state.rows}
           running={state.status === "loading"}
@@ -393,21 +394,17 @@ export function Invoice() {
         />
       )}
 
-      {!working && (state.status === "loading" || state.status === "done") && (
+      {!working && state.status === "done" && (
         <Results
           rows={state.rows}
-          pending={items.slice(state.rows.length)}
           batch={batch}
-          progress={state.status === "loading" ? { done: state.done, total: state.total } : null}
-          waitUntil={waitUntil}
-          source={upload ? upload.sheet.fileName : "Бичиж оруулсан жагсаалт"}
+          source={upload ? upload.sheet.fileName : "Бичсэн бараа"}
           sourceData={
             upload
               ? { fileName: upload.sheet.fileName, file: upload.file, rows: [...upload.sheet.before, ...upload.sheet.rows], sheetName: upload.sheet.sheetName, currency: upload.sheet.currency }
               : { fileName: "nekhemjlekh", file: null, rows: [["Барааны нэр"], ...items.map((l) => [l])] }
           }
-          warning={state.status === "done" ? state.warning : undefined}
-          seconds={state.status === "done" ? state.seconds : null}
+          warning={state.warning}
           settings={settings}
           setSettings={setSettings}
           saved={saved}
@@ -418,7 +415,6 @@ export function Invoice() {
           onClarify={clarifyRow}
           onReadReply={readReply}
           onRetry={() => run(true)}
-          onStop={() => abortRef.current?.abort()}
           onNew={clearAll}
         />
       )}

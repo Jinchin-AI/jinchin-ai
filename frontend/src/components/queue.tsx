@@ -51,7 +51,6 @@ export function Queue() {
     <div className="flex w-full max-w-[880px] flex-col gap-5">
       <div className="flex flex-col gap-1 text-center">
         <h1 className="text-[32px] font-bold">Хянах бараа</h1>
-        <p className="text-[15px] text-ink/70">Ажилтны хянуулахаар илгээсэн бараа. Ахлах зуучлагч кодыг хянаж батална.</p>
       </div>
 
       <div className="flex items-center gap-3 text-sm">

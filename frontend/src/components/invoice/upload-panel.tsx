@@ -2,51 +2,37 @@ import { useState, type RefObject } from "react";
 import { MAX_LINES } from "@/lib/api";
 import { sampleLines } from "@/lib/samples";
 import type { ParsedSheet } from "@/lib/spreadsheet";
-import { AlertIcon, UploadIcon } from "../icons";
-import { pill } from "./styles";
+import { AlertIcon, ArrowIcon, UploadIcon } from "../icons";
+import { outline, pill } from "./styles";
 
 export type UploadInfo = { sheet: ParsedSheet; file: File; column: number; skipHeader: boolean; details: number[]; hsColumn: number | null };
 
-/** Where the clerk gives the invoice: a file with its column choices, or pasted lines. */
-export function UploadPanel({
-  text,
-  setText,
-  upload,
-  changeUpload,
-  uploadError,
-  failedFile,
-  reading,
-  notes,
-  showPaste,
-  setShowPaste,
-  itemCount,
-  tooMany,
-  fileRef,
-  handleFile,
-  run,
-  clearAll,
-}: {
-  text: string;
-  setText: (text: string) => void;
+const select =
+  "max-w-full truncate rounded-xl border border-ink/20 bg-paper px-3 py-2 text-sm font-semibold text-ink focus:border-brand focus:outline-2 focus:outline-brand/25";
+const start = `${pill} cursor-pointer bg-brand px-8 py-3.5 text-base text-on-brand hover:bg-brand-strong`;
+
+/** The start: drop a file, or type a product. A file that needs a look stops here with its one question. */
+export function UploadPanel({ upload, changeUpload, uploadError, failedFile, reading, notes, itemCount, tooMany, fileRef, handleFile, onText, onRun, onClear }: {
   upload: UploadInfo | null;
   changeUpload: (patch: Partial<UploadInfo>) => void;
   uploadError: string | null;
   failedFile: File | null;
   reading: string | null;
   notes: string[];
-  showPaste: boolean;
-  setShowPaste: (show: boolean) => void;
   itemCount: number;
   tooMany: boolean;
   fileRef: RefObject<HTMLInputElement | null>;
   handleFile: (file: File | undefined) => void;
-  run: () => void;
-  clearAll: () => void;
+  /** Typed or pasted products, one per line: starts at once. */
+  onText: (text: string) => void;
+  onRun: () => void;
+  onClear: () => void;
 }) {
   const [dragging, setDragging] = useState(false);
+  const [typed, setTyped] = useState("");
 
   return (
-    <div className="flex flex-col gap-3 rounded-3xl bg-ink/[0.03] p-4 md:p-6">
+    <div className="flex flex-col gap-5">
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -60,9 +46,9 @@ export function UploadPanel({
           setDragging(false);
           handleFile(e.dataTransfer.files?.[0]);
         }}
-        className={`flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed px-4 text-center transition-colors ${
-          upload ? "py-4" : "py-8"
-        } ${dragging ? "border-brand bg-brand/[0.06]" : "border-ink/20 bg-paper"}`}
+        className={`flex flex-col items-center justify-center gap-5 rounded-3xl border-2 border-dashed px-5 text-center transition-colors ${upload ? "py-8" : "min-h-72 py-12"} ${
+          dragging ? "border-brand bg-brand/[0.06]" : "border-ink/20 bg-ink/[0.02]"
+        }`}
       >
         <input
           ref={fileRef}
@@ -76,181 +62,157 @@ export function UploadPanel({
           }}
         />
         {upload ? (
-          <p className="text-[15px] font-semibold">
-            {upload.sheet.fileName}
-            <span className="ml-2 font-normal text-ink/65">· {itemCount} бараа</span>
-          </p>
+          <Check upload={upload} changeUpload={changeUpload} notes={notes} itemCount={itemCount} tooMany={tooMany} onRun={onRun} onClear={onClear} />
         ) : (
           <>
-            <UploadIcon className="size-6 text-brand" />
-            <p className="text-[16px] font-semibold">Нэхэмжлэхийн файлаа энд чирж оруулна уу (Excel, CSV, PDF, зураг)</p>
-            <p className="text-sm text-ink/65">
-              Үнэ, нийлүүлэгчийн мэдээллийг энэ браузерт нуугаад, үлдсэн бичвэрийг л AI-д илгээнэ.
+            <UploadIcon className="size-9 text-brand" />
+            <label htmlFor="invoice-file" className={`${start} peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand`}>
+              Файл сонгох
+            </label>
+            <p role="status" className="text-sm text-ink/65">
+              {reading ?? "Excel, PDF, зураг"}
+              {!reading && <span className="mt-1 block text-ink/55">Үнэ, нийлүүлэгчийн мэдээллийг нууна</span>}
             </p>
           </>
         )}
-        <label
-          htmlFor="invoice-file"
-          className="mt-1 cursor-pointer rounded-full border border-ink/20 bg-paper px-4 py-2 text-sm font-semibold hover:bg-ink/5 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand"
-        >
-          {upload ? "Өөр файл сонгох" : "Файл сонгох"}
-        </label>
       </div>
 
-      {upload && upload.sheet.columns.length > 1 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-paper px-4 py-2.5 text-sm text-ink/75">
-          <label htmlFor="desc-col">Барааны нэр бичсэн багана:</label>
-          <select
-            id="desc-col"
-            value={upload.column}
-            onChange={(e) => changeUpload({ column: Number(e.target.value) })}
-            className="max-w-[280px] truncate rounded-lg border border-ink/20 bg-paper px-2.5 py-1 text-sm font-semibold text-ink focus:border-brand focus:outline-2 focus:outline-brand/25"
-          >
-            {upload.sheet.columns.map((c) => (
-              <option key={c.index} value={c.index}>
-                {c.label}
-                {c.sample ? ` (${c.sample.slice(0, 28)})` : ""}
-              </option>
-            ))}
-          </select>
-          <label className="inline-flex cursor-pointer items-center gap-1.5">
-            <input
-              type="checkbox"
-              checked={upload.skipHeader}
-              onChange={(e) => changeUpload({ skipHeader: e.target.checked })}
-              className="accent-brand"
-            />
-            Эхний мөр нь баганын гарчиг
-          </label>
-          {upload.sheet.attributeColumns.filter((c) => c !== upload.column && c !== upload.hsColumn).length > 0 && (
-            <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5">
-              <span>Нэмж илгээх багана:</span>
-              {upload.sheet.attributeColumns
-                .filter((c) => c !== upload.column && c !== upload.hsColumn)
-                .map((c) => (
-                  <label key={c} className="inline-flex cursor-pointer items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      checked={upload.details.includes(c)}
-                      onChange={(e) =>
-                        changeUpload({ details: e.target.checked ? [...upload.details, c] : upload.details.filter((d) => d !== c) })
-                      }
-                      className="accent-brand"
-                    />
-                    {upload.sheet.columns[c].label}
-                  </label>
-                ))}
-              <span className="text-xs text-ink/55">Материал, найрлага зэрэг. Үнэ, нийлүүлэгчийн мэдээллийг хэзээ ч илгээхгүй.</span>
-            </div>
+      {uploadError && (
+        <div role="alert" className="flex flex-wrap items-center justify-center gap-3 text-sm text-warn">
+          <span className="min-w-0 break-words">{uploadError}</span>
+          {failedFile && (
+            <button type="button" onClick={() => handleFile(failedFile)} className={`${outline} text-ink`}>
+              Дахин оролдох
+            </button>
           )}
-          <div className="flex w-full flex-wrap items-center gap-3">
-            <label htmlFor="hs-col">Нийлүүлэгчийн код бичсэн багана:</label>
-            <select
-              id="hs-col"
-              value={upload.hsColumn ?? -1}
-              onChange={(e) => changeUpload({ hsColumn: Number(e.target.value) < 0 ? null : Number(e.target.value) })}
-              className="max-w-[280px] truncate rounded-lg border border-ink/20 bg-paper px-2.5 py-1 text-sm font-semibold text-ink focus:border-brand focus:outline-2 focus:outline-brand/25"
-            >
-              <option value={-1}>Байхгүй</option>
-              {upload.sheet.columns
-                .filter((c) => c.index !== upload.column)
-                .map((c) => (
-                  <option key={c.index} value={c.index}>
-                    {c.label}
-                    {c.sample ? ` (${c.sample.slice(0, 20)})` : ""}
-                  </option>
-                ))}
-            </select>
-            <span className="text-xs text-ink/55">AI-ийн кодтой таарвал «Бэлэн», зөрвөл «Шалгах» болно.</span>
-          </div>
         </div>
       )}
 
-      {reading && <p className="text-sm text-ink/65" aria-live="polite">{reading}</p>}
-      {uploadError && (
-        <p role="alert" className="flex items-start gap-2 text-sm text-warn">
-          <AlertIcon className="mt-0.5 size-4 shrink-0" /> <span className="min-w-0 break-words">{uploadError}</span>
-        </p>
+      {!upload && (
+        <>
+          <form
+            className="relative"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (typed.trim() && !reading) onText(typed);
+            }}
+          >
+            <input
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              onPaste={(e) => {
+                // A copied list has one product per line. An input would join them into one.
+                const list = e.clipboardData.getData("text");
+                if (!/\S\s*\n\s*\S/.test(list)) return;
+                e.preventDefault();
+                onText(list);
+              }}
+              aria-label="Барааны нэр"
+              placeholder="эсвэл барааны нэр бичнэ үү"
+              className="w-full rounded-full border border-ink/20 bg-paper py-3.5 pr-14 pl-6 text-[15px] placeholder:text-ink/55 focus:border-brand focus:outline-2 focus:outline-brand/25"
+            />
+            {typed.trim() && (
+              <button type="submit" aria-label="Код олох" className="absolute top-1/2 right-2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full bg-brand text-on-brand hover:bg-brand-strong">
+                <ArrowIcon />
+              </button>
+            )}
+          </form>
+          <button type="button" onClick={() => onText(sampleLines())} className="self-center text-sm font-semibold text-brand underline-offset-4 hover:underline">
+            Жишээгээр турших
+          </button>
+        </>
       )}
-      {failedFile && (
-        <button
-          type="button"
-          onClick={() => handleFile(failedFile)}
-          className="self-start rounded-full border border-ink/20 bg-paper px-4 py-2 text-sm font-semibold hover:bg-ink/5"
-        >
-          Дахин оролдох ({failedFile.name})
-        </button>
-      )}
-      {!reading && notes.length > 0 && (
-        <ul role="status" className="flex flex-col gap-1.5 text-sm text-ink/80">
-          {notes.map((n) => (
+    </div>
+  );
+}
+
+/** A file that could not start by itself: what looks wrong, the column with the product names, and one button. */
+function Check({ upload, changeUpload, notes, itemCount, tooMany, onRun, onClear }: {
+  upload: UploadInfo;
+  changeUpload: (patch: Partial<UploadInfo>) => void;
+  notes: string[];
+  itemCount: number;
+  tooMany: boolean;
+  onRun: () => void;
+  onClear: () => void;
+}) {
+  const { columns, attributeColumns } = upload.sheet;
+  const extra = attributeColumns.filter((c) => c !== upload.column && c !== upload.hsColumn);
+  const all = [...notes, ...(tooMany ? [`Нэг удаад ${MAX_LINES} хүртэл бараа оруулна. Энэ файлд ${itemCount} бараа байна.`] : [])];
+  return (
+    <>
+      <p className="max-w-full truncate text-lg font-bold">{upload.sheet.fileName}</p>
+      {all.length > 0 && (
+        <ul role="status" className="flex max-w-[60ch] flex-col gap-1.5 text-left text-sm text-ink/80">
+          {all.map((n) => (
             <li key={n} className="flex items-start gap-2">
               <AlertIcon className="mt-0.5 size-4 shrink-0 text-warn" /> <span className="min-w-0 break-words">{n}</span>
             </li>
           ))}
         </ul>
       )}
-
-      {!upload && (showPaste || text) && (
-        <>
-          <label htmlFor="lines" className="text-sm text-ink/70">
-            Мөр бүрд нэг барааны нэр, тайлбарыг бичнэ үү:
-          </label>
-          <textarea
-            id="lines"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-                e.preventDefault();
-                run();
-              }
-            }}
-            rows={5}
-            spellCheck={false}
-            placeholder={"Men's cotton knit T-shirt\nПортланд цемент, 50 кг уут"}
-            className="w-full resize-y rounded-2xl border border-ink/20 bg-paper px-4 py-3 text-[15px] leading-6 placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
-          />
-        </>
+      {columns.length > 1 && (
+        <label className="flex max-w-full flex-col items-center gap-1.5 text-sm text-ink/75">
+          Барааны нэр аль баганад байна?
+          <select value={upload.column} onChange={(e) => changeUpload({ column: Number(e.target.value) })} className={select}>
+            {columns.map((c) => (
+              <option key={c.index} value={c.index}>
+                {c.label}
+                {c.sample ? ` (${c.sample.slice(0, 28)})` : ""}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
-
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-        {!text && !upload && (
-          <>
-            <button type="button" onClick={() => setShowPaste(true)} className="text-ink/75 underline-offset-4 hover:underline">
-              Бичиж оруулах
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setShowPaste(true);
-                setText(sampleLines());
-              }}
-              className="font-semibold text-brand underline-offset-4 hover:underline"
-            >
-              Жишээгээр турших
-            </button>
-          </>
-        )}
-        {(text || upload) && (
-          <>
-            <span className={`tabular ${tooMany ? "font-semibold text-warn" : "text-ink/70"}`}>
-              {itemCount} бараа{tooMany && `. Нэг удаад ${MAX_LINES} хүртэл бараа оруулна`}
-            </span>
-            <button type="button" onClick={clearAll} className="text-ink/70 underline-offset-4 hover:underline">
-              Цэвэрлэх
-            </button>
-          </>
-        )}
-        <button
-          type="button"
-          onClick={() => run()}
-          disabled={itemCount === 0 || tooMany}
-          className={`${pill} ml-auto bg-brand text-on-brand hover:bg-brand-strong`}
-        >
-          Код олох
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <button type="button" onClick={onClear} className={`${pill} text-ink/70 hover:bg-ink/5`}>
+          Болих
+        </button>
+        <button type="button" onClick={onRun} disabled={itemCount === 0 || tooMany} className={start}>
+          {itemCount} барааны код олох
         </button>
       </div>
-    </div>
+      {columns.length > 1 && (
+        <details className="max-w-full text-sm text-ink/70">
+          <summary className="cursor-pointer">Нэмэлт тохиргоо</summary>
+          <div className="mt-3 flex flex-col items-start gap-3 text-left">
+            <label className="inline-flex cursor-pointer items-center gap-2">
+              <input type="checkbox" checked={upload.skipHeader} onChange={(e) => changeUpload({ skipHeader: e.target.checked })} className="accent-brand" />
+              Эхний мөр нь баганын гарчиг
+            </label>
+            <label className="flex max-w-full flex-wrap items-center gap-2">
+              Нийлүүлэгчийн код:
+              <select value={upload.hsColumn ?? -1} onChange={(e) => changeUpload({ hsColumn: Number(e.target.value) < 0 ? null : Number(e.target.value) })} className={select}>
+                <option value={-1}>Байхгүй</option>
+                {columns
+                  .filter((c) => c.index !== upload.column)
+                  .map((c) => (
+                    <option key={c.index} value={c.index}>
+                      {c.label}
+                      {c.sample ? ` (${c.sample.slice(0, 20)})` : ""}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            {extra.length > 0 && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                Нэмж илгээх багана:
+                {extra.map((c) => (
+                  <label key={c} className="inline-flex cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={upload.details.includes(c)}
+                      onChange={(e) => changeUpload({ details: e.target.checked ? [...upload.details, c] : upload.details.filter((d) => d !== c) })}
+                      className="accent-brand"
+                    />
+                    {columns[c].label}
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+        </details>
+      )}
+    </>
   );
 }

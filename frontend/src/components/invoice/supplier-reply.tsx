@@ -21,9 +21,7 @@ export type Outcome = {
 };
 
 /** Paste the supplier's reply; the AI finds the answers and looks for the codes again. */
-export function SupplierReply({ count, onRead, onUndo, onClose }: {
-  /** Questions still open. */
-  count: number;
+export function SupplierReply({ onRead, onUndo, onClose }: {
   onRead: (masked: string) => Promise<Outcome[]>;
   onUndo: () => void;
   onClose: () => void;
@@ -68,7 +66,7 @@ export function SupplierReply({ count, onRead, onUndo, onClose }: {
           <h2 id="reply-title" className="text-xl font-bold">
             Нийлүүлэгчийн хариу
           </h2>
-          <p className="mt-2 text-[15px] text-ink/75">Ирсэн имэйлийг бүхэлд нь хуулж тавина уу. Англи, хятад хэл дээр байсан ч болно. AI {count} асуултын хариуг эндээс хайна.</p>
+          <p className="mt-2 text-[15px] text-ink/75">Ирсэн имэйлийг хуулж тавина уу.</p>
           <textarea
             autoFocus
             aria-label="Нийлүүлэгчийн хариу"
@@ -79,7 +77,7 @@ export function SupplierReply({ count, onRead, onUndo, onClose }: {
             className="mt-5 h-64 w-full resize-y rounded-2xl border border-ink/20 bg-paper p-4 text-[15px] leading-relaxed focus:border-brand focus:outline-2 focus:outline-brand/25 disabled:opacity-60"
           />
           <details className="mt-2 text-sm text-ink/70">
-            <summary className="cursor-pointer">Үнэ, гарын үсэг, холбоо барих мэдээллийг нуугаад AI-д илгээнэ. Илгээх бичвэрийг харах</summary>
+            <summary className="cursor-pointer">Үнэ, холбоо барих мэдээллийг нууж илгээнэ</summary>
             <pre className="mt-2 max-h-48 overflow-auto rounded-xl bg-ink/5 p-3 font-sans text-[13px] whitespace-pre-wrap">{masked.text || "Хариугаа тавихад энд харагдана."}</pre>
           </details>
           {error && (

@@ -26,16 +26,11 @@ export function Accuracy() {
   const main = sets.find((r) => r.n8 > 0);
   if (!main) return null;
   return (
-    <section aria-label="Хэмжсэн нарийвчлал" className="flex flex-col gap-4 rounded-3xl bg-ink/[0.03] p-5 md:p-6">
-      <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
-        <Figure value={share(main.right8, main.n8)} text="8 оронтой код яг таарсан" />
-        <Figure value={share(main.readyRight8, main.readyN8)} text="«Бэлэн» гэсэн код зөв байсан" />
-        <p className="max-w-[360px] flex-1 basis-[260px] text-[13px] leading-5 text-ink/70">
-          gaali.mn өөрөө ангилсан, загварын сургалтад ороогүй {main.n} бараагаар {main.date}-нд хэмжсэн.
-        </p>
-      </div>
-      <details className="text-[13px]">
-        <summary className="cursor-pointer py-1 font-medium text-ink/70 hover:text-ink">Дэлгэрэнгүй</summary>
+    <section aria-label="Хэмжсэн нарийвчлал" className="text-center text-[13px] text-ink/65">
+      <details>
+        <summary className="inline-block cursor-pointer list-none underline-offset-4 hover:underline">
+          gaali.mn-ийн {main.n8} барааны <span className="tabular font-semibold text-ink">{share(main.right8, main.n8)}</span>-д 8 оронтой код яг таарсан
+        </summary>
         <div className="mt-2 overflow-x-auto">
           <table className="w-full min-w-[560px] text-left">
             <thead className="text-xs text-ink/60">
@@ -61,20 +56,12 @@ export function Accuracy() {
             </tbody>
           </table>
         </div>
-        <p className="mt-3 max-w-[720px] text-ink/65">
+        <p className="mt-3 text-left text-ink/65">
+          Загварын сургалтад ороогүй бараагаар {main.date}-нд хэмжсэн.{" "}
           gaali.mn-ийн бараа голчлон хүнсний ногоо, жимс, мах тул бусад төрлийн бараанд үр дүн өөр гарч болно. АНУ-ын шийдвэрт орсон нь ангилахад
           маргаантай байсан бараа бөгөөд кодын зөвхөн эхний 6 орныг харьцуулсан. AI загвар: {main.model}.
         </p>
       </details>
     </section>
-  );
-}
-
-function Figure({ value, text }: { value: string; text: string }) {
-  return (
-    <p className="flex flex-col gap-1">
-      <span className="tabular text-[34px] leading-none font-bold tracking-[-0.5px]">{value}</span>
-      <span className="text-[13px] text-ink/70">{text}</span>
-    </p>
   );
 }

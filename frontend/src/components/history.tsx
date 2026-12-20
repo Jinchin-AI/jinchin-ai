@@ -1,17 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { STATUS_LABEL, type DecisionStatus } from "@/lib/decisions";
 import { formatCode, isNatOf } from "@/lib/hs";
 import { AlertIcon } from "./icons";
 import { formatDate, useDecisions } from "./use-decisions";
-
-const FILTERS: { value: DecisionStatus | "all"; label: string }[] = [
-  { value: "all", label: "Бүгд" },
-  { value: "accepted", label: STATUS_LABEL.accepted },
-  { value: "review", label: STATUS_LABEL.review },
-  { value: "resolved", label: STATUS_LABEL.resolved },
-];
 
 const STATUS_STYLE: Record<DecisionStatus, string> = {
   accepted: "bg-brand/10 text-brand",
@@ -20,18 +14,16 @@ const STATUS_STYLE: Record<DecisionStatus, string> = {
 };
 
 export function History() {
-  const { state, reload } = useDecisions();
-  const [filter, setFilter] = useState<DecisionStatus | "all">("all");
+  const { state } = useDecisions();
   const [q, setQ] = useState("");
 
   const all = state.status === "done" ? state.rows : [];
   const needle = q.trim().toLowerCase();
   const rows = all.filter(
     (d) =>
-      (filter === "all" || d.status === filter) &&
-      (!needle || d.description.toLowerCase().includes(needle) || d.chosen_code.startsWith(needle.replaceAll(".", ""))),
+      !needle || d.description.toLowerCase().includes(needle) || d.chosen_code.startsWith(needle.replaceAll(".", "")),
   );
-  const changed = all.filter((d) => d.changed).length;
+  const waiting = all.filter((d) => d.status === "review").length;
 
   function downloadCsv() {
     const esc = (v: string) => `"${(/^[=+\-@]/.test(v) ? `'${v}` : v).replaceAll('"', '""')}"`;
@@ -62,35 +54,14 @@ export function History() {
     <div className="flex w-full max-w-[1040px] flex-col gap-5">
       <div className="flex flex-col gap-1 text-center">
         <h1 className="text-[32px] font-bold">Түүх</h1>
-        <p className="text-[15px] text-ink/70">Баталсан болон ахлахад хянуулсан барааны код.</p>
       </div>
 
-      {state.status === "done" && all.length > 0 && (
-        <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Stat label="Нийт" value={all.length} />
-          <Stat label={STATUS_LABEL.accepted} value={all.filter((d) => d.status === "accepted").length} />
-          <Stat label="Ахлах хянана" value={all.filter((d) => d.status === "review").length} />
-          <Stat label="Кодыг нь сольсон" value={`${Math.round((changed / all.length) * 100)}%`} />
-        </dl>
-      )}
-
       <div className="flex flex-wrap items-center gap-2">
-        <div role="radiogroup" aria-label="Төлөвөөр шүүх" className="flex flex-wrap gap-1.5">
-          {FILTERS.map((f) => (
-            <button
-              key={f.value}
-              type="button"
-              role="radio"
-              aria-checked={filter === f.value}
-              onClick={() => setFilter(f.value)}
-              className={`rounded-full px-3.5 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-brand ${
-                filter === f.value ? "bg-brand/10 font-semibold text-brand" : "text-ink/70 hover:bg-ink/5"
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
+        {waiting > 0 && (
+          <Link href="/queue" className="rounded-full bg-warn/10 px-4 py-2 text-sm font-semibold text-warn hover:bg-warn/20">
+            Хянах {waiting} бараа
+          </Link>
+        )}
         <label htmlFor="hq" className="sr-only">
           Барааны нэр, кодоор хайх
         </label>
@@ -98,7 +69,7 @@ export function History() {
           id="hq"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Барааны нэр эсвэл код…"
+          placeholder="Хайх"
           className="ml-auto w-full rounded-full border border-ink/20 bg-paper px-4 py-2 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25 md:w-40 md:max-w-64 md:flex-1"
         />
         {rows.length > 0 && (
@@ -107,12 +78,9 @@ export function History() {
             onClick={downloadCsv}
             className="rounded-full border border-ink/20 bg-paper px-3.5 py-1.5 text-sm font-semibold hover:bg-ink/5"
           >
-            CSV татах
+            Татах
           </button>
         )}
-        <button type="button" onClick={reload} className="text-sm font-semibold text-brand underline-offset-4 hover:underline">
-          Шинэчлэх
-        </button>
       </div>
 
       <div aria-live="polite" className="contents">
@@ -168,15 +136,6 @@ export function History() {
           </div>
         )}
       </div>
-    </div>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: number | string }) {
-  return (
-    <div className="flex flex-col gap-0.5 rounded-2xl bg-ink/[0.03] px-4 py-3">
-      <dt className="text-xs text-ink/70">{label}</dt>
-      <dd className="tabular text-2xl font-bold">{value}</dd>
     </div>
   );
 }
