@@ -5,6 +5,7 @@ import { rowOrigin } from "@/lib/cost";
 import { STEP_LABEL, stepOf } from "@/lib/decision-map";
 import { codePath, formatCode, formatNatCode, gaaliUrl, leafText } from "@/lib/hs";
 import { percent } from "@/lib/money";
+import { kgText, netAboveGross, qtyDiff, weightsOf } from "@/lib/packing";
 import { preferences } from "@/lib/origin";
 import { codeFlags, declQuantity, natsFor, type Row } from "@/lib/rows";
 import type { TypedCode } from "@/lib/typed-code";
@@ -46,6 +47,12 @@ export function Flags({ r }: { r: Row }) {
 export function Quantity({ r, i, onQty }: { r: Row; i: number; onQty: (v: string) => void }) {
   const q = declQuantity(r);
   const invoiceQty = [r.line?.qty, r.line?.unit].filter(Boolean).join(" ");
+  if (q.byWeight)
+    return (
+      <p className="mt-1.5 text-xs text-ink/65">
+        Мэдүүлэх тоо: <span className="tabular">{kgText(Number(q.qty))}</span> кг, цэвэр жингээр
+      </p>
+    );
   if (!q.unit || !invoiceQty || !(q.needsInput || r.declQty !== undefined)) return null;
   return (
     <label className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-ink/65">
@@ -62,6 +69,28 @@ export function Quantity({ r, i, onQty }: { r: Row; i: number; onQty: (v: string
       />
       {unitLabel(q.unit)}
     </label>
+  );
+}
+
+/** Packages and weights from the packing list or the invoice, and where the list disagrees. */
+export function PackFacts({ r }: { r: Row }) {
+  const w = weightsOf(r);
+  const diff = qtyDiff(r);
+  if (!w && r.pack !== null) return null;
+  const facts = w
+    ? [w.packages != null && `${kgText(w.packages)} баглаа`, w.gross != null && `бохир ${kgText(w.gross)} кг`, w.net != null && `цэвэр ${kgText(w.net)} кг`]
+    : [];
+  return (
+    <p className="tabular mt-0.5 text-xs text-ink/65">
+      {facts.filter(Boolean).join(" · ")}
+      {r.pack === null && <span className="block text-warn">Баглаа боодлын жагсаалтад алга</span>}
+      {diff && (
+        <span className="block text-warn">
+          Жагсаалтад {kgText(diff.list)} {diff.unit ?? ""}, нэхэмжлэхэд {kgText(diff.invoice)}
+        </span>
+      )}
+      {netAboveGross(w) && <span className="block text-warn">Цэвэр жин бохир жингээс их</span>}
+    </p>
   );
 }
 

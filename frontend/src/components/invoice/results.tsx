@@ -9,6 +9,7 @@ import { toSave, type Unsaved } from "@/lib/export-history";
 import type { Saved } from "@/lib/draft";
 import { formatCode, formatNatCode } from "@/lib/hs";
 import { factOf, openQuestions, type Sent } from "@/lib/supplier-letter";
+import type { PackLine, Packing } from "@/lib/packing";
 import { readiness } from "@/lib/readiness";
 import { can } from "@/lib/roles";
 import { confirmRow, pickCode, pickNat, pickTyped, STATE_LABEL, type Row } from "@/lib/rows";
@@ -60,6 +61,8 @@ export function Results({
   setSaved,
   sent,
   setSent,
+  packing,
+  onPacking,
   setRow,
   onClarify,
   onReadReply,
@@ -81,6 +84,9 @@ export function Results({
   /** The message copied for the supplier. */
   sent: Sent | null;
   setSent: (sent: Sent | null) => void;
+  /** The packing list read against the invoice. */
+  packing: Packing | null;
+  onPacking: (read: { fileName: string; lines: PackLine[] } | null) => void;
   setRow: (i: number, next: (r: Row) => Row) => void;
   /** The row with its new code. */
   onClarify: (i: number, answer: string) => Promise<Row | null>;
@@ -132,7 +138,7 @@ export function Results({
   const fx = useFx();
   const costs = rowCosts(rows, settings, fx.rates);
   const total = sumCosts(costs);
-  const border = readiness(rows, costs);
+  const border = readiness(rows, costs, packing);
 
   const { ready, mine, supplier, senior } = tally(rows);
   /** The supplier already has every open question. */
@@ -450,7 +456,16 @@ export function Results({
       </div>
 
       {board ? (
-        <Dashboard rows={rows} costs={costs} total={total} onOpen={openInList} onCost={() => setCostOpen(true)} />
+        <Dashboard
+          rows={rows}
+          costs={costs}
+          total={total}
+          border={border}
+          packing={packing}
+          onPacking={onPacking}
+          onOpen={openInList}
+          onCost={() => setCostOpen(true)}
+        />
       ) : (
         <div className="rounded-3xl bg-ink/[0.03] p-2">
           <div aria-hidden className={`${GOODS_GRID} px-4 pt-1.5 pb-2.5 text-xs text-ink/65 max-lg:hidden md:px-5`}>

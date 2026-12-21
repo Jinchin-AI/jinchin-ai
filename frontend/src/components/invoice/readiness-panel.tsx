@@ -1,10 +1,14 @@
 "use client";
 
 import { mnt } from "@/lib/money";
-import type { Issue, Readiness } from "@/lib/readiness";
+import type { Issue, IssueKind, Readiness } from "@/lib/readiness";
 import { AlertIcon, CheckIcon } from "../icons";
 
-function IssueItem({ issue, onOpen }: { issue: Issue; onOpen: (i: number) => void }) {
+export type IssueAction = { label: string; run: () => void };
+
+const chip = "max-w-full truncate rounded-full border border-ink/15 px-2.5 py-1 text-xs";
+
+function IssueItem({ issue, onOpen, action }: { issue: Issue; onOpen: (i: number) => void; action?: IssueAction }) {
   return (
     <li className="flex flex-col gap-2 border-t border-ink/10 pt-3 first:border-t-0 first:pt-0">
       <p className="text-[13px]">
@@ -15,24 +19,40 @@ function IssueItem({ issue, onOpen }: { issue: Issue; onOpen: (i: number) => voi
         )}
         <span className="block text-xs text-ink/65">{issue.fix}</span>
       </p>
-      <div className="flex flex-wrap gap-1.5">
-        {issue.items.map((x) => (
-          <button
-            key={x.index}
-            type="button"
-            onClick={() => onOpen(x.index)}
-            className="max-w-full truncate rounded-full border border-ink/15 px-2.5 py-1 text-xs hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-brand"
-          >
-            {x.name}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {issue.items.map((x, k) =>
+          x.index === null ? (
+            <span key={`line-${k}`} className={`${chip} text-ink/70`}>
+              {x.name}
+            </span>
+          ) : (
+            <button
+              key={x.index}
+              type="button"
+              onClick={() => onOpen(x.index as number)}
+              className={`${chip} hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-brand`}
+            >
+              {x.name}
+            </button>
+          ),
+        )}
+        {action && (
+          <button type="button" onClick={action.run} className="rounded-full bg-brand px-3 py-1 text-xs font-semibold text-on-brand hover:bg-brand-strong">
+            {action.label}
           </button>
-        ))}
+        )}
       </div>
     </li>
   );
 }
 
 /** Can the shipment cross the border: what stops products, and what papers to prepare. */
-export function ReadinessPanel({ r, onOpen }: { r: Readiness; onOpen: (i: number) => void }) {
+export function ReadinessPanel({ r, onOpen, actions = {} }: {
+  r: Readiness;
+  onOpen: (i: number) => void;
+  /** A button that solves the issue, next to its products. */
+  actions?: Partial<Record<IssueKind, IssueAction>>;
+}) {
   const blockers = r.issues.filter((i) => i.blocking);
   const papers = r.issues.filter((i) => !i.blocking);
   const all = r.total > 0 && r.ready === r.total;
@@ -63,7 +83,7 @@ export function ReadinessPanel({ r, onOpen }: { r: Readiness; onOpen: (i: number
               <p className="text-xs font-medium text-ink/65">Шийдэх ({blockers.length})</p>
               <ul className="flex flex-col gap-3">
                 {blockers.map((i) => (
-                  <IssueItem key={i.kind} issue={i} onOpen={onOpen} />
+                  <IssueItem key={i.kind} issue={i} onOpen={onOpen} action={actions[i.kind]} />
                 ))}
               </ul>
             </div>
@@ -73,7 +93,7 @@ export function ReadinessPanel({ r, onOpen }: { r: Readiness; onOpen: (i: number
               <p className="text-xs font-medium text-ink/65">Урьдчилан бэлдэх ({papers.length})</p>
               <ul className="flex flex-col gap-3">
                 {papers.map((i) => (
-                  <IssueItem key={i.kind} issue={i} onOpen={onOpen} />
+                  <IssueItem key={i.kind} issue={i} onOpen={onOpen} action={actions[i.kind]} />
                 ))}
               </ul>
             </div>

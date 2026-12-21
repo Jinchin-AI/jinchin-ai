@@ -6,7 +6,7 @@ import { ClarifySteps } from "../clarify-steps";
 import { DecisionMap } from "../decision-map";
 import { AlertIcon, CheckIcon, ChevronIcon } from "../icons";
 import { CostCell, RowLedger } from "./cost-cell";
-import { CodePicker, Flags, NatPicker, Quantity, Why } from "./row-parts";
+import { CodePicker, Flags, NatPicker, PackFacts, Quantity, Why } from "./row-parts";
 import { outline } from "./styles";
 
 export const GOODS_GRID = "grid gap-x-3 lg:grid-cols-[1.25rem_minmax(0,1fr)_minmax(0,1fr)_11rem_8.75rem]";
@@ -41,6 +41,7 @@ export function GoodsItem({ i, r, cost, currency, editCost, open, onToggle, onAs
         <div className="min-w-0">
           <p className="text-[15px] leading-snug font-medium break-words">{r.source}</p>
           {(by || r.edited) && <p className="mt-0.5 text-xs text-brand">{r.edited ? "Гараар сонгосон" : by}</p>}
+          <PackFacts r={r} />
         </div>
         <div className="min-w-0 max-lg:col-start-2 max-lg:row-start-2">
           <p className={`tabular text-[18px] leading-tight font-bold ${check ? "text-ink/65" : ""}`}>{r.nat ? formatNatCode(r.nat) : formatCode(r.code)}</p>

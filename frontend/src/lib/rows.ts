@@ -5,6 +5,7 @@ import { FLAG_LABEL, flagDiff, flagsOf, requiredUnit, unitStatus, type Flag } fr
 import { narrowNats, natFromDetails } from "./details";
 import { isNatOf, REVIEW_THRESHOLD } from "./hs";
 import type { MemoryHit } from "./memory";
+import type { RowPack } from "./packing";
 import type { LineInfo } from "./spreadsheet";
 
 export type RowState = "ready" | "check" | "senior";
@@ -39,6 +40,8 @@ export type Row = {
   asked?: boolean;
   /** "" when the clerk says the country is unknown. */
   origin?: string;
+  /** What the packing list says about it: null when the list does not have it, undefined without a list. */
+  pack?: RowPack | null;
 };
 
 export type Choice = { code: string; who: string };
@@ -215,14 +218,19 @@ function memoryConflict(memory: MemoryHit | null | undefined, code: string): boo
   return !!memory && memory.code !== code;
 }
 
-/** Quantity to declare: the clerk's figure, or the invoice's when it already counts in the declaration unit. */
-export function declQuantity(row: Row): { unit: string | null; qty: string; needsInput: boolean } {
+/**
+ * Quantity to declare: the clerk's figure, the invoice's when it already counts in the declaration unit, or the net
+ * weight for goods declared in kg. `byWeight`: taken from the net weight.
+ */
+export function declQuantity(row: Row): { unit: string | null; qty: string; needsInput: boolean; byWeight?: boolean } {
   const nats = natsFor(row.result, row.code);
   const picked = row.nat ? nats.filter((n) => n.code === row.nat) : nats;
   const unit = requiredUnit(picked.length ? picked : nats);
   const status = unitStatus(unit, row.line?.unit);
   if (row.declQty) return { unit, qty: row.declQty, needsInput: false };
   if (status === "ok") return { unit, qty: row.line?.qty ?? "", needsInput: false };
+  const net = row.pack?.net ?? row.line?.net ?? null;
+  if (unit === "KG" && net != null) return { unit, qty: String(net), needsInput: false, byWeight: true };
   return { unit, qty: "", needsInput: status === "convert" && !!row.line?.qty };
 }
 

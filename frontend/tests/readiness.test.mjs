@@ -23,15 +23,18 @@ const classified = (codes, over = {}, confidence = 0.95) => {
     search_top: hs6, candidates: [{ rank: 1, hs6, text: "x", nat_codes, similarity: 0.9 }],
   };
 };
-const line = (over) => ({ cell: "x", qty: "10", unit: null, origin: null, amount: "100", ...over });
+const line = (over) => ({ cell: "x", qty: "10", unit: null, origin: null, amount: "100", net: 4, gross: 5, ...over });
 const SETTINGS = { currency: "USD", fx: "3,600", origin: null, certificate: false, freight: "" };
 const check = (rows) => readiness(rows, rowCosts(rows, SETTINGS, {}, DAY));
 
-test("a clean, priced product with a confirmed code is ready", () => {
+test("a clean, priced, weighed product with a confirmed code is ready", () => {
   const r = check([newRow(classified(["85171300"]), { source: "Phone", line: line({}) })]);
   assert.equal(r.ready, 1);
   assert.equal(r.total, 1);
   assert.ok(r.issues.every((i) => !i.blocking));
+  const unweighed = check([newRow(classified(["85171300"]), { source: "Phone", line: line({ net: null, gross: null }) })]);
+  assert.equal(unweighed.ready, 0);
+  assert.deepEqual(unweighed.issues.filter((i) => i.blocking).map((i) => i.kind), ["weight"]);
 });
 
 test("blockers: unconfirmed code, missing price", () => {

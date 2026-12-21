@@ -8,6 +8,7 @@ import { addCostSheet, type CostSheetInput } from "./cost-sheet";
 import { codePath, formatCode, gaaliUrl } from "./hs";
 import { percent } from "./money";
 import { countryName, preferences } from "./origin";
+import { kgText, netAboveGross, qtyDiff, weightsOf } from "./packing";
 import { checkReason, codeFlags, codeName, declQuantity, natsFor, READY_LABEL, STATE_LABEL, type Row } from "./rows";
 
 export type Source = {
@@ -115,17 +116,24 @@ export async function buildWorkbook(
   const decl = wb.addWorksheet(sheetName(wb, "Мэдүүлэг"));
   decl.addRow([
     "№", "Нэхэмжлэхийн мөр", "Барааны нэр", "БТКУС код", "БТКУС дахь нэр", "Хэмжих нэгж", "Тоо хэмжээ",
-    "Нэхэмжлэх дэх тоо", "Гарал үүсэл", ...FLAGS.map((f) => FLAG_LABEL[f]), "Хөнгөлөлттэй тариф", "Төлөв", "Тэмдэглэл",
+    "Нэхэмжлэх дэх тоо", "Баглаа, тоо", "Бохир жин, кг", "Цэвэр жин, кг", "Гарал үүсэл", ...FLAGS.map((f) => FLAG_LABEL[f]),
+    "Хөнгөлөлттэй тариф", "Төлөв", "Тэмдэглэл",
   ]);
   rows.forEach((r, i) => {
     const flags = codeFlags(r.result, r.code, r.nat);
     const nats = natsFor(r.result, r.code);
     const q = declQuantity(r);
+    const w = weightsOf(r);
+    const diff = qtyDiff(r);
     const notes = [
       r.state === "check" ? checkReason(r) : "",
       r.nat ? "" : nats.length ? "8 оронтой кодоо сонгоно уу." : "8 оронтой код олдсонгүй.",
       r.natBy ? `«${r.natBy}» гэж бичсэн тул энэ 8 оронтой кодыг сонгосон.` : "",
       q.needsInput ? `Тоо хэмжээг ${unitBy(q.unit)} оруулна уу.` : "",
+      q.byWeight ? "Тоо хэмжээг цэвэр жингээс авсан." : "",
+      r.pack === null ? "Баглаа боодлын жагсаалтад алга." : "",
+      diff ? `Баглаа боодлын жагсаалтад ${kgText(diff.list)}${diff.unit ? ` ${diff.unit}` : ""} гэж бичсэн, нэхэмжлэхтэй зөрж байна.` : "",
+      netAboveGross(w) ? "Цэвэр жин бохир жингээс их байна." : "",
     ].filter(Boolean);
     const invoiceQty = [r.line?.qty, r.line?.unit].filter(Boolean).join(" ");
     const origin = rowOrigin(r, costs?.settings.origin);
@@ -139,6 +147,9 @@ export async function buildWorkbook(
       q.unit ? `${unitLabel(q.unit)} (${q.unit})` : "",
       qtyCell(q.qty),
       invoiceQty,
+      w?.packages ?? "",
+      w?.gross ?? "",
+      w?.net ?? "",
       origin ? countryName(origin) : (r.line?.origin ?? ""),
       ...FLAGS.map((f) => (flags.includes(f) ? "Тийм" : "")),
       deals.map((d) => `${d.name} ${percent(d.rate)}`).join(", "),
@@ -147,7 +158,7 @@ export async function buildWorkbook(
     ]);
   });
   decl.getColumn(4).numFmt = "@";
-  styleHeader(decl, [5, 10, 42, 14, 40, 14, 11, 16, 12, 9, 9, 12, 13, 13, 20, 16, 48]);
+  styleHeader(decl, [5, 10, 42, 14, 40, 14, 11, 16, 10, 12, 12, 12, 9, 9, 12, 13, 13, 20, 16, 48]);
 
   if (costs) addCostSheet(wb, sheetName(wb, "Татварын тооцоо"), rows, costs);
 

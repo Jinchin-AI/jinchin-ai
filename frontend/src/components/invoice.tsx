@@ -5,16 +5,17 @@ import { ApiError, canRetry, classifyChunked, codeInfo, errorText, MAX_LINES, su
 import { codeLabel, reclassify, reclassifyMany } from "@/lib/clarify";
 import { loadMemory } from "@/lib/decisions";
 import { appendRows, batchOf } from "@/lib/batch";
-import { dropDraft, loadDraft, saveDraft, type Draft, type Saved } from "@/lib/draft";
+import { dropShipment, listShipments, loadShipment, newId, saveShipment, type Draft, type Saved, type Shipment } from "@/lib/draft";
 import type { CostSettings } from "@/lib/cost";
 import { findMemory, type MemoryEntry } from "@/lib/memory";
+import { packRows, withoutPacks, withPacks, type PackLine, type Packing } from "@/lib/packing";
 import { newRow, withCandidate, type Row } from "@/lib/rows";
 import { clip, FileError, MAX_DESCRIPTION, numberList } from "@/lib/file-check";
 import { extractItems, parseInvoiceFile, sheetNotes, type LineInfo } from "@/lib/spreadsheet";
 import { openQuestions, type Sent } from "@/lib/supplier-letter";
 import { Accuracy } from "./accuracy";
 import { NO_SETTINGS } from "./cost-fields";
-import { DraftOffer } from "./invoice/draft-offer";
+import { ShipmentList } from "./invoice/shipment-list";
 import { AlertIcon } from "./icons";
 import { Results } from "./invoice/results";
 import type { Outcome } from "./invoice/supplier-reply";
@@ -57,30 +58,46 @@ export function Invoice() {
   const [settings, setSettings] = useState<CostSettings>(NO_SETTINGS);
   const [saved, setSaved] = useState<Saved>({});
   const [sent, setSent] = useState<Sent | null>(null);
+  const [packing, setPacking] = useState<Packing | null>(null);
   /** The view of the AI at work is open. */
   const [working, setWorking] = useState(false);
-  /** Work found from an earlier visit, offered until the clerk opens it or starts something else. */
-  const [draft, setDraft] = useState<Draft | null>(null);
+  /** Invoices kept in this browser, offered on the start page. */
+  const [shipments, setShipments] = useState<Shipment[]>([]);
+  /** The id the invoice on screen is kept under; a new run gets a new one. */
+  const [shipId, setShipId] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
-    loadDraft().then((d) => {
-      if (alive) setDraft(d);
+    listShipments().then((list) => {
+      if (alive) setShipments(list);
     });
     return () => {
       alive = false;
     };
   }, []);
 
-  // A refresh or a closed tab must not lose an invoice that took an hour to check.
+  // A refresh, a closed tab or the next invoice must not lose one that took an hour to check.
+  const onScreen = (): (Omit<Draft, "at"> & { id: string }) | null =>
+    state.status === "done" && state.rows.length > 0 && shipId
+      ? { id: shipId, text, upload, hints, infos, rows: state.rows, total: state.total, seconds: state.seconds, settings, saved, sent, packing }
+      : null;
   useEffect(() => {
-    if (state.status !== "done" || state.rows.length === 0) return;
+    if (state.status !== "done" || state.rows.length === 0 || !shipId) return;
     const { rows, total, seconds } = state;
-    const timer = setTimeout(() => saveDraft({ text, upload, hints, infos, rows, total, seconds, settings, saved, sent }), 600);
+    const timer = setTimeout(() => saveShipment({ id: shipId, text, upload, hints, infos, rows, total, seconds, settings, saved, sent, packing }), 600);
     return () => clearTimeout(timer);
-  }, [state, text, upload, hints, infos, settings, saved, sent]);
+  }, [state, text, upload, hints, infos, settings, saved, sent, packing, shipId]);
 
-  function openDraft(d: Draft) {
+  async function openShipment(id: string) {
+    const d = await loadShipment(id);
+    if (d) openDraft(d, id);
+    else {
+      await dropShipment(id);
+      setShipments(await listShipments());
+    }
+  }
+
+  function openDraft(d: Draft, id: string) {
     setText(d.text);
     setUpload(d.upload);
     setHints(d.hints);
@@ -88,8 +105,9 @@ export function Invoice() {
     setSettings(d.settings);
     setSaved(d.saved);
     setSent(d.sent ?? null);
+    setPacking(d.packing ?? null);
     setState({ status: "done", rows: d.rows, total: d.total, seconds: d.seconds });
-    setDraft(null);
+    setShipId(id);
   }
 
   const typed = lines(text);
@@ -168,7 +186,8 @@ export function Invoice() {
       setSettings({ ...NO_SETTINGS, currency });
       setSaved({});
       setSent(null);
-      setDraft(null);
+      setPacking(null);
+      setShipId(newId());
     }
     const { signal } = controller;
     const before = retry && state.status === "done" ? state.seconds : 0;
@@ -247,6 +266,14 @@ export function Invoice() {
     }
   }
 
+  /** A packing list read against the invoice; null takes it away. */
+  function readPacking(read: { fileName: string; lines: PackLine[] } | null) {
+    // Names do not change while the clerk edits codes, so the match holds for the rows as they are by then.
+    const { packs, extra } = read ? packRows(rows.map((r) => r.line?.cell ?? r.source), read.lines) : { packs: [], extra: [] };
+    setState((prev) => (prev.status === "done" ? { ...prev, rows: read ? withPacks(prev.rows, packs) : withoutPacks(prev.rows) } : prev));
+    setPacking(read ? { fileName: read.fileName, lines: read.lines.length, extra } : null);
+  }
+
   function setRow(i: number, next: (r: Row) => Row) {
     setState((prev) =>
       prev.status === "done" || prev.status === "loading" ? { ...prev, rows: prev.rows.map((r, j) => (j === i ? next(r) : r)) } : prev,
@@ -272,7 +299,7 @@ export function Invoice() {
   function replaceRow(i: number, prevRow: Row, row: Row) {
     setRow(i, (r) =>
       r.result === prevRow.result && r.code === prevRow.code && r.nat === prevRow.nat && r.state === prevRow.state
-        ? { ...row, declQty: r.declQty, value: r.value, origin: r.origin }
+        ? { ...row, declQty: r.declQty, value: r.value, origin: r.origin, pack: r.pack }
         : r,
     );
   }
@@ -317,8 +344,9 @@ export function Invoice() {
     });
   }
 
-  function clearAll() {
-    if (rows.length > 0) dropDraft();
+  /** Start over. The invoice on screen stays in the list. */
+  async function clearAll() {
+    const d = onScreen();
     abortRef.current?.abort();
     abortRef.current = null;
     setWaitUntil(null);
@@ -330,8 +358,12 @@ export function Invoice() {
     setInfos([]);
     setWorking(false);
     setSent(null);
+    setPacking(null);
+    setShipId(null);
     setState({ status: "idle" });
     if (fileRef.current) fileRef.current.value = "";
+    if (d) await saveShipment(d);
+    setShipments(await listShipments());
   }
 
   return (
@@ -343,17 +375,6 @@ export function Invoice() {
             Бараа бүрийн 8 оронтой код, татвар, гаалийн шаардлагыг гаргаж, мэдүүлгийн Excel бэлдэнэ.
           </p>
         </div>
-      )}
-
-      {state.status === "idle" && draft && (
-        <DraftOffer
-          draft={draft}
-          onOpen={() => openDraft(draft)}
-          onDrop={() => {
-            dropDraft();
-            setDraft(null);
-          }}
-        />
       )}
 
       {state.status === "done" || state.status === "loading" ? null : (
@@ -371,6 +392,17 @@ export function Invoice() {
           onText={handleText}
           onRun={() => run()}
           onClear={clearAll}
+        />
+      )}
+
+      {state.status === "idle" && !upload && (
+        <ShipmentList
+          list={shipments}
+          onOpen={openShipment}
+          onDrop={async (id) => {
+            await dropShipment(id);
+            setShipments(await listShipments());
+          }}
         />
       )}
 
@@ -417,6 +449,8 @@ export function Invoice() {
           setSaved={setSaved}
           sent={sent}
           setSent={setSent}
+          packing={packing}
+          onPacking={readPacking}
           setRow={setRow}
           onClarify={clarifyRow}
           onReadReply={readReply}

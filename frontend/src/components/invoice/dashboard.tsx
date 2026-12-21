@@ -1,12 +1,14 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import type { CostSum, RowCost } from "@/lib/cost";
 import { missingOf, originsOf, taxByKind, taxByProduct, type ProductBar } from "@/lib/dashboard";
-import { readiness } from "@/lib/readiness";
+import type { PackLine, Packing } from "@/lib/packing";
+import type { Readiness } from "@/lib/readiness";
 import { formatNatCode } from "@/lib/hs";
 import { mnt } from "@/lib/money";
 import type { Row } from "@/lib/rows";
+import { PackingPanel } from "./packing-panel";
 import { ReadinessPanel } from "./readiness-panel";
 import { outline } from "./styles";
 
@@ -80,19 +82,24 @@ function ProductRow({ p, max, onOpen }: { p: ProductBar; max: number; onOpen: (i
   );
 }
 
-export function Dashboard({ rows, costs, total, onOpen, onCost }: {
+export function Dashboard({ rows, costs, total, border, packing, onPacking, onOpen, onCost }: {
   rows: Row[];
   costs: RowCost[];
   total: CostSum;
+  /** The border check of these rows. */
+  border: Readiness;
+  packing: Packing | null;
+  onPacking: (read: { fileName: string; lines: PackLine[] } | null) => void;
   /** Show this product in the list, opened. */
   onOpen: (index: number) => void;
   /** Open the tax settings (currency, rate, freight). */
   onCost: () => void;
 }) {
+  const packInput = useRef<HTMLInputElement>(null);
+  const addList = { label: packing ? "Өөр жагсаалт" : "Жагсаалт оруулах", run: () => packInput.current?.click() };
   const kinds = taxByKind(total);
   const products = taxByProduct(rows, costs);
   const missing = missingOf(costs);
-  const ready = readiness(rows, costs);
   const byOrigin = originsOf(costs);
   // Worth showing once at least one country is known.
   const origins = byOrigin.some((o) => o.origin) ? byOrigin : [];
@@ -109,7 +116,8 @@ export function Dashboard({ rows, costs, total, onOpen, onCost }: {
 
   return (
     <div className="flex flex-col gap-3 rounded-3xl bg-ink/[0.03] p-2">
-      <ReadinessPanel r={ready} onOpen={onOpen} />
+      <ReadinessPanel r={border} onOpen={onOpen} actions={{ weight: addList, value: { label: "Үнэ оруулах", run: onCost } }} />
+      <PackingPanel rows={rows} packing={packing} onPacking={onPacking} onOpen={onOpen} inputRef={packInput} />
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <Tile name="Нийт татвар (ойролцоо)" value={counted ? mnt(total.total) : "–"} sub={counted ? `Гаалийн үнийн ${pct(total.total / total.value)}` : undefined} />
         <Tile name="Гаалийн үнэ" value={counted ? mnt(total.value) : "–"} sub={counted ? `${total.counted} бараа` : undefined} />

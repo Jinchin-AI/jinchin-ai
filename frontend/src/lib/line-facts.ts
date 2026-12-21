@@ -53,14 +53,13 @@ function readNumbers(rest: string): LineFacts {
   return { origin, qty: qty ? String(qty.n) : "", unit: qty ? unit : "", amount: found ? String(found.amount.n) : "" };
 }
 
-/** One entry per product, in the order of the invoice. Empty where the text does not show it clearly. */
-export function factsFromText(raw: string, names: string[]): LineFacts[] {
-  const lines = raw.split("\n").filter((l) => l.trim());
+/** The text line of each product, in the order of the invoice: its index in `lines`, or -1. */
+function lineOf(lines: string[], names: string[]): number[] {
   const used = new Set<number>();
   let from = 0;
   return names.map((name) => {
     const wanted = [...new Set(words(name))];
-    if (wanted.length === 0) return NONE;
+    if (wanted.length === 0) return -1;
     const score = (i: number) => {
       const have = new Set(words(lines[i]));
       return wanted.filter((w) => have.has(w)).length / wanted.length;
@@ -72,13 +71,81 @@ export function factsFromText(raw: string, names: string[]): LineFacts[] {
     };
     let at = best(from);
     if (at < 0) at = best(0);
-    if (at < 0) return NONE;
+    if (at < 0) return -1;
     used.add(at);
     from = at + 1;
+    return at;
+  });
+}
+
+/** One entry per product, in the order of the invoice. Empty where the text does not show it clearly. */
+export function factsFromText(raw: string, names: string[]): LineFacts[] {
+  const lines = raw.split("\n").filter((l) => l.trim());
+  const found = lineOf(lines, names);
+  return names.map((name, k) => {
+    const at = found[k];
+    if (at < 0) return NONE;
     const rest = withoutName(lines[at], name);
     const facts = readNumbers(rest);
     // A long name wraps onto the next line, and the numbers can be there.
-    if (!facts.amount && !/\d/.test(rest) && at + 1 < lines.length && !used.has(at + 1)) return readNumbers(withoutName(lines[at + 1], name));
+    if (!facts.amount && !/\d/.test(rest) && at + 1 < lines.length && !found.includes(at + 1)) return readNumbers(withoutName(lines[at + 1], name));
     return facts;
   });
+}
+
+export type LineWeights = { net: number | null; gross: number | null; packages: number | null };
+
+const NO_WEIGHTS: LineWeights = { net: null, gross: null, packages: null };
+const NUM = "(\\d[\\d.,]*)";
+const NET_LABEL = /(?<!\p{L})(?:n\.?\s?w\.?|net(?:\s*weight)?|нетто|цэвэр(?:\s*жин)?)(?!\p{L})/iu;
+const GROSS_LABEL = /(?<!\p{L})(?:g\.?\s?w\.?|gross(?:\s*weight)?|брутто|бохир(?:\s*жин)?)(?!\p{L})/iu;
+const PACKAGE_LABEL =
+  /(?<!\p{L})(?:ctns?|cartons?|pkgs?|packages?|boxes|bags?|pallets?|bundles?|bdls?|rolls?|drums?|bales?|cases?|crates?|sacks?|хайрцаг|уут|боодол|мест)(?!\p{L})/iu;
+const OTHER_LABEL = /(?<!\p{L})(?:q'?ty|quantity|pcs|cbm|meas(?:urement)?|volume|m3|тоо|price|amount|unit price|үнэ|дүн)(?!\p{L})/iu;
+const KG_AFTER = new RegExp(`${NUM}\\s*(?:kgs?|кг)(?!\\p{L})`, "giu");
+const PACKAGES_AFTER = new RegExp(`${NUM}\\s*${PACKAGE_LABEL.source.replace("(?<!\\p{L})", "")}`, "iu");
+const after = (label: RegExp) => new RegExp(`${label.source}\\s*[:=]?\\s*${NUM}`, "iu");
+const num = (s: string | undefined) => (s ? parseAmount(s.replace(/[.,]$/, "")) : null);
+
+/** The packing-list columns that hold numbers, in the order of the header line: "QTY  CTNS  N.W.  G.W.  CBM". */
+function numberColumns(lines: string[]): (keyof LineWeights | null)[] | null {
+  for (const l of lines.slice(0, 60)) {
+    const cells = l.split(/\s{2,}|\t/).filter(Boolean);
+    const kinds = cells.map((c) =>
+      NET_LABEL.test(c) ? "net" : GROSS_LABEL.test(c) ? "gross" : PACKAGE_LABEL.test(c) && !/no\.?$|№/i.test(c) ? "packages" : OTHER_LABEL.test(c) ? "other" : null,
+    );
+    if (kinds.includes("net") && kinds.includes("gross")) return kinds.filter((k) => k !== null).map((k) => (k === "other" ? null : k));
+  }
+  return null;
+}
+
+function readWeights(rest: string, columns: (keyof LineWeights | null)[] | null): LineWeights {
+  const out: LineWeights = { ...NO_WEIGHTS };
+  const net = rest.match(after(NET_LABEL));
+  const gross = rest.match(after(GROSS_LABEL));
+  if (net) out.net = num(net[1]);
+  if (gross) out.gross = num(gross[1]);
+  if (out.net == null && out.gross == null) {
+    const kg = [...rest.matchAll(KG_AFTER)].map((m) => num(m[1])).filter((n): n is number => n != null);
+    // Net comes first and is never above gross.
+    if (kg.length >= 2) [out.net, out.gross] = [Math.min(kg[0], kg[1]), Math.max(kg[0], kg[1])];
+  }
+  const pk = rest.match(PACKAGES_AFTER);
+  if (pk) out.packages = num(pk[1]);
+  if (columns && out.net == null && out.gross == null) {
+    const nums = rest.split(/[\s|]+/).filter((t) => /^\d[\d.,]*$/.test(t)).map((t) => num(t));
+    if (nums.length === columns.length)
+      columns.forEach((k, i) => {
+        if (k && out[k] == null) out[k] = nums[i];
+      });
+  }
+  return out;
+}
+
+/** Net and gross weight (kg) and packages of each product on a packing list read from a PDF or picture. */
+export function weightsFromText(raw: string, names: string[]): LineWeights[] {
+  const lines = raw.split("\n").filter((l) => l.trim());
+  const columns = numberColumns(lines);
+  const found = lineOf(lines, names);
+  return names.map((name, k) => (found[k] < 0 ? NO_WEIGHTS : readWeights(withoutName(lines[found[k]], name), columns)));
 }

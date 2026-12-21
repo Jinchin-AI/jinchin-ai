@@ -36,11 +36,20 @@ export type ParsedSheet = {
   priceColumn: number | null;
   /** ISO code of the prices, when the file says it. */
   currency: string | null;
+  /** Net and gross weight and package count, as on a packing list. Kept in the browser. */
+  netColumn?: number | null;
+  grossColumn?: number | null;
+  packagesColumn?: number | null;
+  netScale?: WeightScale;
+  grossScale?: WeightScale;
 };
+
+/** How a weight column counts: in kg, g or t, and for the line, per package or per piece. */
+export type WeightScale = { factor: number; per: "line" | "package" | "piece" };
 
 import { extractRows, MAX_LINES } from "./api";
 import { checkFile, decodeText, FileError, hasBrokenLetters, numberList, orCorrupt, UNREADABLE } from "./file-check";
-import { factsFromText } from "./line-facts";
+import { factsFromText, weightsFromText } from "./line-facts";
 import { maskText } from "./mask";
 import { supplierHs6 } from "./hs";
 import { currencyIn, parseAmount } from "./money";
@@ -54,6 +63,10 @@ export type LineInfo = {
   origin: string | null;
   /** Total of the line in the invoice currency. */
   amount?: string | null;
+  /** Net and gross weight of the whole line in kg, and its packages. */
+  net?: number | null;
+  gross?: number | null;
+  packages?: number | null;
 };
 
 export type InvoiceItem = { line: string; hs: string | null; info: LineInfo };
@@ -68,7 +81,12 @@ const DETAIL_HEADER_RE = /(material|composition|fabric|spec|specification|model|
 const QTY_HEADER_RE = /(qty|q'ty|quantity|тоо хэмжээ|^тоо$|тоо ширхэг|количество|数量)/i;
 const UNIT_HEADER_RE = /^(unit|units|uom|u\/m|нэгж|хэмжих нэгж|ед\.? ?изм\.?|单位)$/i;
 const ORIGIN_HEADER_RE = /(origin|country|гарал|улс|产地|原产)/i;
-const COUNT_HEADER = "qty|quantity|weight|kgs?\\b|pcs|тоо|ширхэг|жин|колич|вес|数量|重量";
+const NET_HEADER_RE = /\bn\.?\s?w\b|net\s*(weight|wt|wgt|mass)|цэвэр\s*жин|нетто|净重/i;
+const GROSS_HEADER_RE = /\bg\.?\s?w\b|gross|бохир\s*жин|брутто|毛重/i;
+const PACKAGES_HEADER_RE = /ctns?\b|cartons?|packages?|pkgs?\b|boxes|bags|хайрцаг|баглаа|мест|件数|箱数/i;
+// "CTN NO. 1-10" numbers the cartons; it does not count them.
+const NUMBERING_RE = /(ctns?|cartons?|box|pkgs?|packages?|хайрцаг)\s*(no\b|no\.|nos?\b|№|#|number|дугаар)|marks?\b/i;
+const COUNT_HEADER = "qty|quantity|weight|kgs?\\b|pcs|тоо|ширхэг|жин|колич|вес|数量|重量|\\bn\\.?\\s?w\\b|\\bg\\.?\\s?w\\b|gross|нетто|брутто|ctns?\\b|cartons?|cbm";
 const AMOUNT_HEADER_RE = new RegExp(`^(?!.*(${COUNT_HEADER})).*(amount|total|value|нийт|дүн|сумма|стоимость|金额|总价|总额|合计)`, "i");
 const PRICE_HEADER_RE = new RegExp(`^(?!.*(${COUNT_HEADER})).*(price|үнэ|цена|单价)`, "i");
 // Never offered as extra columns: money, quantities, parties, document numbers.
@@ -96,6 +114,19 @@ const HEADER_SEARCH_ROWS = 30;
 
 function looksLikeHs(v: string): boolean {
   return /^\d{6,10}$/.test(v.replace(/[\s.]/g, ""));
+}
+
+/** Weights are written in kg unless the header says g or t, and for the line unless it says per carton or per piece. */
+export function weightScale(header: string): WeightScale {
+  const h = header.toLowerCase();
+  const kg = /kg|кг|кило|公斤/.test(h);
+  const factor = /\b(tons?|tonnes?|mt)\b|тонн|\(t\)|吨/.test(h) ? 1000 : !kg && /\(g\)|\bgrams?\b|грамм|\(гр\)|克/.test(h) ? 0.001 : 1;
+  const per = /(\/|per\s*|each\s*)(ctn|carton|box|pkg|package|bag|хайрцаг)/.test(h)
+    ? "package"
+    : /(\/|per\s*)(pc|pcs|piece|unit|ширхэг)\b|\bunit\s*(n\.?\s?w|g\.?\s?w|weight)/.test(h)
+      ? "piece"
+      : "line";
+  return { factor, per };
 }
 
 function cellToString(v: unknown): string {
@@ -257,12 +288,23 @@ async function readTable(file: File, onProgress?: ReadProgress): Promise<RawTabl
   onProgress?.("Барааны мөрүүдийг ялгаж байна…");
   const items = await extractRows(text);
   if (items.length === 0) throw new FileError("Файлаас барааны мөр олдсонгүй. Илүү тод скан эсвэл Excel файл оруулна уу.");
-  const facts = factsFromText(raw, items.map((r) => r.description));
+  const names = items.map((r) => r.description);
+  const facts = factsFromText(raw, names);
+  const weights = weightsFromText(raw, names);
+  // Packing lists only: an invoice without weights keeps its columns.
+  const weighed = weights.some((w) => w.net != null || w.gross != null);
+  const kg = (n: number | null) => (n == null ? "" : String(n));
   const currency = currencyIn(raw);
   return {
     rows: [
-      ["Барааны нэр", "Материал, найрлага", "БТКУС код", "Гарал үүсэл", "Тоо хэмжээ", "Нэгж", `Нийт үнэ${currency ? ` (${currency})` : ""}`],
-      ...items.map((r, i) => [r.description, r.material, r.hs_code, facts[i].origin, facts[i].qty, facts[i].unit, facts[i].amount]),
+      [
+        "Барааны нэр", "Материал, найрлага", "БТКУС код", "Гарал үүсэл", "Тоо хэмжээ", "Нэгж", `Нийт үнэ${currency ? ` (${currency})` : ""}`,
+        ...(weighed ? ["Цэвэр жин (кг)", "Бохир жин (кг)", "Хайрцаг"] : []),
+      ],
+      ...items.map((r, i) => [
+        r.description, r.material, r.hs_code, facts[i].origin, facts[i].qty, facts[i].unit, facts[i].amount,
+        ...(weighed ? [kg(weights[i].net), kg(weights[i].gross), kg(weights[i].packages)] : []),
+      ]),
     ],
     numbered: false,
     pages,
@@ -344,12 +386,24 @@ export async function parseInvoiceFile(file: File, onProgress?: ReadProgress): P
     }
     return null;
   };
-  const qtyColumn = findColumn(QTY_HEADER_RE, (vals) => vals.filter((v) => /\d/.test(v)).length / vals.length >= 0.6);
+  const numeric = (vals: string[]) => vals.filter((v) => parseAmount(v) != null).length / vals.length >= 0.6;
+  const digits = (vals: string[]) => vals.filter((v) => /\d/.test(v)).length / vals.length >= 0.6;
+  // "QTY (CTNS)" counts cartons: the quantity is the other column when there is one.
+  const qtyColumn = findColumn(new RegExp(`^(?!.*(${PACKAGES_HEADER_RE.source})).*(${QTY_HEADER_RE.source})`, "i"), digits) ?? findColumn(QTY_HEADER_RE, digits);
+  const weightColumn = (re: RegExp, not: RegExp) => findColumn(new RegExp(`^(?!.*(${not.source})).*(${re.source})`, "i"), numeric);
+  const netColumn = weightColumn(NET_HEADER_RE, GROSS_HEADER_RE);
+  const grossColumn = weightColumn(GROSS_HEADER_RE, NET_HEADER_RE);
+  let packagesColumn: number | null = null;
+  for (let i = 0; hasHeader && i < colCount && packagesColumn === null; i++) {
+    const h = headerOf(i);
+    if ([defaultColumn, hsColumn, qtyColumn, netColumn, grossColumn].includes(i) || NUMBERING_RE.test(h) || !PACKAGES_HEADER_RE.test(h)) continue;
+    const vals = valuesOf(i);
+    if (vals.length > 0 && numeric(vals)) packagesColumn = i;
+  }
   const unitColumn = findColumn(UNIT_HEADER_RE, (vals) => vals.every((v) => v.length <= 12));
   const originColumn = findColumn(ORIGIN_HEADER_RE, (vals) => vals.every((v) => v.length <= 24));
-  const isMoney = (vals: string[]) => vals.filter((v) => parseAmount(v) != null).length / vals.length >= 0.6;
-  const amountColumn = findColumn(AMOUNT_HEADER_RE, isMoney);
-  const priceColumn = findColumn(PRICE_HEADER_RE, isMoney);
+  const amountColumn = findColumn(AMOUNT_HEADER_RE, numeric);
+  const priceColumn = findColumn(PRICE_HEADER_RE, numeric);
   const moneyColumns = [amountColumn, priceColumn].filter((i) => i != null);
   const currency = moneyColumns.length
     ? currencyIn([...moneyColumns.map(headerOf), ...moneyColumns.flatMap((i) => valuesOf(i).slice(0, 5)), ...all.slice(0, start).flat()].join("\n"))
@@ -376,6 +430,11 @@ export async function parseInvoiceFile(file: File, onProgress?: ReadProgress): P
     amountColumn,
     priceColumn,
     currency,
+    netColumn,
+    grossColumn,
+    packagesColumn,
+    netScale: weightScale(netColumn == null ? "" : headerOf(netColumn)),
+    grossScale: weightScale(grossColumn == null ? "" : headerOf(grossColumn)),
   };
   const count = rowKinds(sheet, defaultColumn, hasHeader).filter((k) => k === "item").length;
   if (count === 0) throw new FileError("Файлаас барааны нэр олдсонгүй.");
@@ -443,11 +502,21 @@ export function extractItems(
     const price = parseAmount(cell(sheet.priceColumn));
     const count = parseAmount(qty);
     const amount = cell(sheet.amountColumn) ?? (price != null && count != null ? String(Math.round(price * count * 100) / 100) : null);
+    const packages = parseAmount(cell(sheet.packagesColumn ?? null));
+    const weight = (col: number | null | undefined, scale: WeightScale | undefined) => {
+      const v = parseAmount(cell(col ?? null));
+      const { factor, per } = scale ?? { factor: 1, per: "line" };
+      const times = per === "package" ? packages : per === "piece" ? count : 1;
+      return v == null || times == null ? null : Math.round(v * times * factor * 1000) / 1000;
+    };
+    const net = weight(sheet.netColumn, sheet.netScale);
+    const gross = weight(sheet.grossColumn, sheet.grossScale);
+    const weights = net != null || gross != null || packages != null ? { net, gross, packages } : {};
     return [
       {
         line: extra.length ? `${desc} (${extra.join(", ")})` : desc,
         hs: hsColumn == null ? null : supplierHs6(r[hsColumn] ?? ""),
-        info: { cell: desc, qty, unit, origin: cell(sheet.originColumn), amount },
+        info: { cell: desc, qty, unit, origin: cell(sheet.originColumn), amount, ...weights },
       },
     ];
   });
