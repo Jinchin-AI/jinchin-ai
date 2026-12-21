@@ -7,7 +7,7 @@ import { codeFlags, declQuantity, type Row } from "@/lib/rows";
 const took = (s: number) => (s < 90 ? `${Math.max(1, Math.round(s))} секундэд` : `${Math.round(s / 60)} минутад`);
 
 /** The whole invoice in one line: codes, taxes, what a certificate saves, and what customs asks for. */
-export function Overview({ rows, ready, seconds, total, costOpen, onCost }: {
+export function Overview({ rows, ready, seconds, total, costOpen, onCost, border, onBoard }: {
   rows: Row[];
   ready: number;
   /** How long the AI took; null when it did not finish. */
@@ -15,6 +15,10 @@ export function Overview({ rows, ready, seconds, total, costOpen, onCost }: {
   total: CostSum;
   costOpen: boolean;
   onCost: () => void;
+  /** Products ready to declare, from the border check. */
+  border: { ready: number; total: number };
+  /** Open the dashboard, where the border check is. */
+  onBoard: () => void;
 }) {
   const auto = rows.filter((r) => r.auto).length;
   const flags = FLAGS.map((f) => ({ f, n: rows.filter((r) => codeFlags(r.result, r.code, r.nat).includes(f)).length })).filter((x) => x.n > 0);
@@ -26,6 +30,11 @@ export function Overview({ rows, ready, seconds, total, costOpen, onCost }: {
       <dl className="grid grid-cols-2 gap-x-6 gap-y-5 rounded-2xl bg-ink/[0.03] px-5 py-5 sm:flex sm:flex-wrap sm:gap-x-10 md:px-7">
         <Part name="Бэлэн код" value={`${ready} / ${rows.length}`}>
           {seconds !== null && auto > 0 && `AI ${took(seconds)} ${auto} кодыг шууд бэлэн болгосон`}
+        </Part>
+        <Part name="Мэдүүлэхэд бэлэн" value={`${border.ready} / ${border.total}`}>
+          <button type="button" onClick={onBoard} className="font-semibold text-brand underline-offset-4 hover:underline">
+            {border.ready === border.total ? "Шалгалтыг харах" : "Юу дутууг харах"}
+          </button>
         </Part>
         <Part name="Нийт татвар (ойролцоо)" value={total.counted > 0 ? mnt(total.total) : "–"}>
           <button type="button" onClick={onCost} aria-expanded={costOpen} className="font-semibold text-brand underline-offset-4 hover:underline">

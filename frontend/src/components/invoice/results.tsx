@@ -9,6 +9,7 @@ import { toSave, type Unsaved } from "@/lib/export-history";
 import type { Saved } from "@/lib/draft";
 import { formatCode, formatNatCode } from "@/lib/hs";
 import { factOf, openQuestions, type Sent } from "@/lib/supplier-letter";
+import { readiness } from "@/lib/readiness";
 import { can } from "@/lib/roles";
 import { confirmRow, pickCode, pickNat, pickTyped, STATE_LABEL, type Row } from "@/lib/rows";
 import type { ClarifyFailure } from "../clarify-steps";
@@ -131,6 +132,7 @@ export function Results({
   const fx = useFx();
   const costs = rowCosts(rows, settings, fx.rates);
   const total = sumCosts(costs);
+  const border = readiness(rows, costs);
 
   const { ready, mine, supplier, senior } = tally(rows);
   /** The supplier already has every open question. */
@@ -366,7 +368,16 @@ export function Results({
       {dialogs}
       {!batch.complete && <IncompleteNotice batch={batch} warning={warning} onRetry={onRetry} />}
       <ExportStatus excel={excel} history={history} onRetry={retrySave} onNew={onNew} savedNote={savedNote} />
-      <Overview rows={rows} ready={ready} seconds={batch.complete ? seconds : null} total={total} costOpen={costOpen} onCost={() => setCostOpen((v) => !v)} />
+      <Overview
+        rows={rows}
+        ready={ready}
+        seconds={batch.complete ? seconds : null}
+        total={total}
+        costOpen={costOpen}
+        onCost={() => setCostOpen((v) => !v)}
+        border={border}
+        onBoard={() => setBoard(true)}
+      />
       {costOpen && (
         <div className="overflow-hidden rounded-2xl border border-ink/15">
           <CostPanel s={settings} set={(patch) => setSettings((prev) => ({ ...prev, ...patch }))} fx={fx} list={costs} onClose={() => setCostOpen(false)} />

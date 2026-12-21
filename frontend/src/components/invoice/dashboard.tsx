@@ -2,10 +2,12 @@
 
 import type { ReactNode } from "react";
 import type { CostSum, RowCost } from "@/lib/cost";
-import { missingOf, originsOf, requirementsOf, taxByKind, taxByProduct, type ProductBar } from "@/lib/dashboard";
+import { missingOf, originsOf, taxByKind, taxByProduct, type ProductBar } from "@/lib/dashboard";
+import { readiness } from "@/lib/readiness";
 import { formatNatCode } from "@/lib/hs";
 import { mnt } from "@/lib/money";
 import type { Row } from "@/lib/rows";
+import { ReadinessPanel } from "./readiness-panel";
 import { outline } from "./styles";
 
 /** Share as a whole percent, "<1%" below one. */
@@ -90,7 +92,7 @@ export function Dashboard({ rows, costs, total, onOpen, onCost }: {
   const kinds = taxByKind(total);
   const products = taxByProduct(rows, costs);
   const missing = missingOf(costs);
-  const needs = requirementsOf(rows);
+  const ready = readiness(rows, costs);
   const byOrigin = originsOf(costs);
   // Worth showing once at least one country is known.
   const origins = byOrigin.some((o) => o.origin) ? byOrigin : [];
@@ -107,6 +109,7 @@ export function Dashboard({ rows, costs, total, onOpen, onCost }: {
 
   return (
     <div className="flex flex-col gap-3 rounded-3xl bg-ink/[0.03] p-2">
+      <ReadinessPanel r={ready} onOpen={onOpen} />
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <Tile name="Нийт татвар (ойролцоо)" value={counted ? mnt(total.total) : "–"} sub={counted ? `Гаалийн үнийн ${pct(total.total / total.value)}` : undefined} />
         <Tile name="Гаалийн үнэ" value={counted ? mnt(total.value) : "–"} sub={counted ? `${total.counted} бараа` : undefined} />
@@ -184,32 +187,6 @@ export function Dashboard({ rows, costs, total, onOpen, onCost }: {
         </div>
       )}
 
-      {needs.length > 0 && (
-        <Panel title="Гаалийн шаардлага" note="Бараан дээр дарж жагсаалтад нээнэ">
-          <ul className="grid gap-4 md:grid-cols-2">
-            {needs.map((q) => (
-              <li key={q.flag} className="flex flex-col gap-2">
-                <p className="text-[13px]">
-                  <span className="font-semibold">{q.label}</span> <span className="tabular text-ink/60">· {q.items.length} бараа</span>
-                  <span className="block text-xs text-ink/60">{q.hint}</span>
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {q.items.map((x) => (
-                    <button
-                      key={x.index}
-                      type="button"
-                      onClick={() => onOpen(x.index)}
-                      className="max-w-full truncate rounded-full border border-ink/15 px-2.5 py-1 text-xs hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-brand"
-                    >
-                      {x.name}
-                    </button>
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      )}
     </div>
   );
 }
