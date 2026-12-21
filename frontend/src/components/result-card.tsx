@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
-import type { AgentStep, ClassifyResult } from "@/lib/api";
+import type { ClassifyResult } from "@/lib/api";
 import type { ClarifyStep } from "@/lib/clarify";
 import { rateLabels } from "@/lib/cost";
 import { narrowNats } from "@/lib/details";
@@ -14,6 +14,7 @@ import { can } from "@/lib/roles";
 import { natFromLine, natOf, natsFor, NO_NAT, pickNatReason } from "@/lib/rows";
 import { Answering, ClarifyError, ClarifySteps, type ClarifyFailure } from "./clarify-steps";
 import { ConfidenceBadge } from "./confidence-badge";
+import { DecisionMap } from "./decision-map";
 import { AlertIcon, ArrowIcon, CheckIcon, CopyIcon } from "./icons";
 import { LookupCost } from "./lookup-cost";
 import { useMe } from "./use-me";
@@ -23,20 +24,6 @@ type Save = { state: "idle" } | { state: "saving"; decision: Decision } | { stat
 
 const pill =
   "rounded-full px-1 py-[11px] text-[13px] font-semibold sm:px-[22px] sm:text-sm transition-colors outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50";
-
-const TOOL_LABEL: Record<string, string> = {
-  translate: "Орчуулга",
-  wording: "Тарифын нэршил",
-  search_btkus: "Хайлт",
-  gaali_notes: "gaali.mn-ийн тайлбар",
-  lookup_heading: "Зүйлийн жагсаалт",
-  re_search: "Дахин хайлт",
-  gir_decide: "Сонгосон код",
-};
-
-function formatStep(step: AgentStep): { tool?: string; summary: string } {
-  return typeof step === "string" ? { summary: step } : step;
-}
 
 export function ResultCard({
   result,
@@ -435,34 +422,6 @@ export function ResultCard({
               ))}
             </details>
           )}
-          {!changed && result.steps && result.steps.length > 0 && (
-            <div className="mt-2 border-t border-ink/10 pt-3 text-[13px]">
-              <p className="mb-2 text-xs font-medium text-ink/60">AI-ийн алхмууд ({result.steps.length})</p>
-              <ol className="flex flex-col gap-1.5 text-ink/80">
-                {result.steps.map((raw, idx) => {
-                  const s = formatStep(raw);
-                  const isRetry = s.tool === "re_search" || s.tool === "lookup_heading";
-                  return (
-                    <li key={idx} className="flex items-start gap-2">
-                      <span className="tabular mt-0.5 shrink-0 text-xs text-ink/45">{idx + 1}.</span>
-                      <span>
-                        {s.tool && (
-                          <span
-                            className={`mr-1.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                              isRetry ? "bg-warn/15 text-warn" : "bg-brand/10 text-brand"
-                            }`}
-                          >
-                            {TOOL_LABEL[s.tool] ?? s.tool}
-                          </span>
-                        )}
-                        {s.summary}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ol>
-            </div>
-          )}
         </div>
 
         {/* Alternatives */}
@@ -504,6 +463,8 @@ export function ResultCard({
           )}
         </div>
       </div>
+
+      <DecisionMap result={result} chosen={chosen.hs6} edited={changed} onPick={choose} disabled={locked || decision !== null} />
     </section>
   );
 }

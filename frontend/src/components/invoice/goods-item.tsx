@@ -3,6 +3,7 @@ import { formatCode, formatNatCode } from "@/lib/hs";
 import { checkReason, codeName, READY_LABEL, STATE_LABEL, type Row } from "@/lib/rows";
 import type { TypedCode } from "@/lib/typed-code";
 import { ClarifySteps } from "../clarify-steps";
+import { DecisionMap } from "../decision-map";
 import { AlertIcon, CheckIcon, ChevronIcon } from "../icons";
 import { CostCell, RowLedger } from "./cost-cell";
 import { CodePicker, Flags, NatPicker, Quantity, Why } from "./row-parts";
@@ -94,6 +95,7 @@ export function GoodsItem({ i, r, cost, currency, editCost, open, onToggle, onAs
         <div className="anim-expand flex flex-col gap-3 bg-ink/[0.02] px-4 py-4 text-sm md:px-5 lg:pl-[3.25rem]">
           {r.clarified && <ClarifySteps steps={r.clarified} />}
           <Why row={r} />
+          <DecisionMap result={r.result} chosen={r.code} edited={r.edited} onPick={onCode} />
           <RowLedger r={r} c={cost} onOrigin={onOrigin} />
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <CodePicker r={r} i={i} onCode={onCode} onTyped={onTyped} />

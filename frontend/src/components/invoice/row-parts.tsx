@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { AgentStep } from "@/lib/api";
 import { FLAG_HINT, FLAG_LABEL, unitBy, unitLabel } from "@/lib/border";
 import { rowOrigin } from "@/lib/cost";
+import { STEP_LABEL, stepOf } from "@/lib/decision-map";
 import { codePath, formatCode, formatNatCode, gaaliUrl, leafText } from "@/lib/hs";
 import { percent } from "@/lib/money";
 import { preferences } from "@/lib/origin";
@@ -9,24 +10,10 @@ import { codeFlags, declQuantity, natsFor, type Row } from "@/lib/rows";
 import type { TypedCode } from "@/lib/typed-code";
 import { CodeInput, TypeOption } from "../code-input";
 
-const TOOL_LABEL: Record<string, string> = {
-  translate: "Орчуулга",
-  wording: "Тарифын нэршил",
-  search_btkus: "Хайлт",
-  gaali_notes: "gaali.mn-ийн тайлбар",
-  lookup_heading: "Зүйлийн жагсаалт",
-  re_search: "Дахин хайлт",
-  gir_decide: "Сонгосон код",
-};
-
-export function stepOf(raw: AgentStep): { tool?: string; summary: string } {
-  return typeof raw === "string" ? { summary: raw } : raw;
-}
-
 /** "Хайлт: 5,613 кодоос ойролцоо 18 код шүүсэн" */
 export function stepText(raw: AgentStep): string {
   const s = stepOf(raw);
-  return s.tool ? `${TOOL_LABEL[s.tool] ?? s.tool}: ${s.summary}` : s.summary;
+  return s.tool ? `${STEP_LABEL[s.tool] ?? s.tool}: ${s.summary}` : s.summary;
 }
 
 /** What customs asks for this code, and the lower duty a certificate of origin would give. */
@@ -149,15 +136,6 @@ export function Why({ row }: { row: Row }) {
           </>
         )}
       </p>
-      {r.steps && r.steps.length > 0 && (
-        <ol className="flex flex-wrap gap-x-3 gap-y-1 border-t border-ink/10 pt-2 text-xs text-ink/65">
-          {r.steps.map((s, k) => (
-            <li key={k}>
-              {k + 1}. {stepText(s)}
-            </li>
-          ))}
-        </ol>
-      )}
     </div>
   );
 }
