@@ -2,7 +2,7 @@ import { useState, type RefObject } from "react";
 import { MAX_LINES } from "@/lib/api";
 import { sampleLines } from "@/lib/samples";
 import type { ParsedSheet } from "@/lib/spreadsheet";
-import { AlertIcon, ArrowIcon, UploadIcon } from "../icons";
+import { AlertIcon, ArrowIcon, CameraIcon, UploadIcon } from "../icons";
 import { outline, pill } from "./styles";
 
 export type UploadInfo = { sheet: ParsedSheet; file: File; column: number; skipHeader: boolean; details: number[]; hsColumn: number | null };
@@ -66,9 +66,30 @@ export function UploadPanel({ upload, changeUpload, uploadError, failedFile, rea
         ) : (
           <>
             <UploadIcon className="size-9 text-brand" />
-            <label htmlFor="invoice-file" className={`${start} peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand`}>
-              Файл сонгох
-            </label>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <label htmlFor="invoice-file" className={`${start} peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand`}>
+                Файл сонгох
+              </label>
+              {/* Phones and tablets: straight to the camera, for a paper invoice. */}
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="peer/photo sr-only"
+                id="invoice-photo"
+                onChange={(e) => {
+                  handleFile(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+              <label
+                htmlFor="invoice-photo"
+                className="hidden cursor-pointer items-center gap-2 rounded-full border border-ink/20 bg-paper px-6 py-3.5 text-sm font-semibold hover:bg-ink/5 pointer-coarse:inline-flex peer-focus-visible/photo:outline-2 peer-focus-visible/photo:outline-brand"
+              >
+                <CameraIcon className="size-5" />
+                Зураг авах
+              </label>
+            </div>
             <p role="status" className="text-sm text-ink/65">
               {reading ?? "Excel, CSV, PDF, зураг"}
               {!reading && <span className="mt-1 block">Үнэ, нийлүүлэгчийн мэдээллийг энэ браузерт нуугаад, үлдсэн бичвэрийг л AI-д илгээнэ.</span>}
