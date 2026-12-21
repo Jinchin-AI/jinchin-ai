@@ -10,6 +10,7 @@ import { ThemeToggle } from "./theme-toggle";
 const NAV = [
   { href: "/", label: "Нэхэмжлэх", short: "Нэхэмжлэх" },
   { href: "/lookup", label: "Нэг бараа", short: "Нэг бараа" },
+  { href: "/quote", label: "Үнийн санал", short: "Санал" },
   { href: "/queue", label: "Хянах бараа", short: "Хянах" },
   { href: "/history", label: "Түүх", short: "Түүх" },
   { href: "/users", label: "Хэрэглэгчид", short: "Хүмүүс" },

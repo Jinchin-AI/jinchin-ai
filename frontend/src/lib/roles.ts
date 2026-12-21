@@ -3,28 +3,28 @@
 export const ROLES = ["admin", "senior", "broker", "sales", "client"] as const;
 export type Role = (typeof ROLES)[number];
 
-export type Permission = "classify" | "approve" | "review" | "history" | "users";
+export type Permission = "classify" | "approve" | "review" | "history" | "quote" | "users";
 
 export const ROLE_INFO: Record<Role, { label: string; about: string; can: readonly Permission[] }> = {
   admin: {
     label: "Админ",
     about: "Хэрэглэгч нэмж, эрх олгоно. Бүх хэсгийг харна.",
-    can: ["classify", "approve", "review", "history", "users"],
+    can: ["classify", "approve", "review", "history", "quote", "users"],
   },
   senior: {
     label: "Ахлах мэргэжилтэн",
     about: "Хянуулсан барааны кодыг шийдэж, батална.",
-    can: ["classify", "approve", "review", "history"],
+    can: ["classify", "approve", "review", "history", "quote"],
   },
   broker: {
     label: "Гаалийн мэдүүлэгч",
     about: "Нэхэмжлэхийн кодыг олж, батлан, мэдүүлэг бэлдэнэ. Харилцагчийн илгээсэн барааг шалгана.",
-    can: ["classify", "approve", "review", "history"],
+    can: ["classify", "approve", "review", "history", "quote"],
   },
   sales: {
     label: "Борлуулалт",
     about: "Харилцагчид татвар, шаардлагын урьдчилсан тооцоо гаргана.",
-    can: ["classify", "history"],
+    can: ["classify", "history", "quote"],
   },
   client: {
     label: "Харилцагч",
@@ -54,6 +54,7 @@ export const can = (role: Role, p: Permission): boolean => ROLE_INFO[role].can.i
 export const PAGE_PERMISSION: Record<string, Permission> = {
   "/queue": "review",
   "/history": "history",
+  "/quote": "quote",
   "/users": "users",
 };
 

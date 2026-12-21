@@ -79,5 +79,6 @@ test("roles open only their pages", () => {
   assert.ok(canOpen("sales", "/history") && !canOpen("sales", "/queue"));
   assert.ok(canOpen("senior", "/queue") && !canOpen("senior", "/users"));
   assert.ok(canOpen("admin", "/users"));
+  assert.ok(canOpen("sales", "/quote") && canOpen("broker", "/quote") && !canOpen("client", "/quote"));
   assert.ok(can("broker", "approve") && !can("sales", "approve") && !can("client", "approve"));
 });
