@@ -74,7 +74,8 @@ test("session tokens: signed, expiring, tamper-proof", () => {
 
 test("roles open only their pages", () => {
   assert.ok(canOpen("client", "/") && canOpen("client", "/lookup"));
-  assert.ok(!canOpen("client", "/history") && !canOpen("client", "/queue") && !canOpen("client", "/users"));
+  assert.ok(canOpen("client", "/history") && !canOpen("client", "/queue") && !canOpen("client", "/users"));
+  assert.ok(canOpen("broker", "/queue") && !canOpen("broker", "/users"));
   assert.ok(canOpen("sales", "/history") && !canOpen("sales", "/queue"));
   assert.ok(canOpen("senior", "/queue") && !canOpen("senior", "/users"));
   assert.ok(canOpen("admin", "/users"));

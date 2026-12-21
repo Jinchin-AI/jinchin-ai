@@ -9,6 +9,7 @@ import { toSave, type Unsaved } from "@/lib/export-history";
 import type { Saved } from "@/lib/draft";
 import { formatCode, formatNatCode } from "@/lib/hs";
 import { factOf, openQuestions, type Sent } from "@/lib/supplier-letter";
+import { can } from "@/lib/roles";
 import { confirmRow, pickCode, pickNat, pickTyped, STATE_LABEL, type Row } from "@/lib/rows";
 import type { ClarifyFailure } from "../clarify-steps";
 import { AskScreen, type Done } from "./ask";
@@ -21,6 +22,7 @@ import { ExportStatus, IncompleteNotice, type ExcelMessage, type HistoryState } 
 import { outline, pill } from "./styles";
 import { SupplierLetter } from "./supplier-letter";
 import { SupplierReply, type Outcome } from "./supplier-reply";
+import { useMe } from "../use-me";
 
 function download(name: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
@@ -93,6 +95,9 @@ export function Results({
   /** The Excel download and the history save succeed or fail separately, so each has its own message. */
   const [excel, setExcel] = useState<ExcelMessage | null>(null);
   const [history, setHistory] = useState<HistoryState>({ state: "idle" });
+  const me = useMe();
+  // Rows from someone who may not approve are stored as sent for checking (see decisions-store.ts).
+  const savedNote = me && !can(me.role, "approve") ? "Кодуудыг мэдүүлэгчид шалгуулахаар илгээлээ. Хариуг «Түүх» хэсгээс харна." : undefined;
   /** Rows of the last download that are not in the history yet, with their record ids. */
   const [unsaved, setUnsaved] = useState<Unsaved[]>([]);
   /** True while a download or save runs: a ref, because a second click can come before the buttons update. */
@@ -349,7 +354,7 @@ export function Results({
 
       {dialogs}
       {!batch.complete && <IncompleteNotice batch={batch} warning={warning} onRetry={onRetry} />}
-      <ExportStatus excel={excel} history={history} onRetry={retrySave} onNew={onNew} />
+      <ExportStatus excel={excel} history={history} onRetry={retrySave} onNew={onNew} savedNote={savedNote} />
       <Overview rows={rows} ready={ready} seconds={batch.complete ? seconds : null} total={total} costOpen={costOpen} onCost={() => setCostOpen((v) => !v)} />
       {costOpen && (
         <div className="overflow-hidden rounded-2xl border border-ink/15">

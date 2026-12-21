@@ -1,0 +1,108 @@
+// A company's codes on the server: who may save, see and settle what. In-memory database. Run: npm test.
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { registerHooks } from "node:module";
+import { before, test } from "node:test";
+
+registerHooks({
+  resolve: (spec, ctx, next) =>
+    next(ctx.parentURL?.includes("/src/") && !ctx.parentURL.includes("/node_modules/") && /^\.\.?\//.test(spec) && !/\.\w+$/.test(spec) ? `${spec}.ts` : spec, ctx),
+});
+process.env.JINCHIN_DB = ":memory:";
+const users = await import("../src/lib/server/users.ts");
+const { listRows, memoryRows, resolveRow, saveRows, DecisionError } = await import("../src/lib/server/decisions-store.ts");
+
+const A = {};
+const B = {};
+before(async () => {
+  const admin = await users.createCompany({ company: "A ХХК", name: "Админ", email: "admin@a.test", password: "password1" });
+  A.admin = admin;
+  for (const role of ["senior", "broker", "sales", "client"]) {
+    A[role] = await users.addUser(admin.companyId, { name: role, email: `${role}@a.test`, role, password: "password1" });
+  }
+  A.client2 = await users.addUser(admin.companyId, { name: "client2", email: "client2@a.test", role: "client", password: "password1" });
+  B.admin = await users.createCompany({ company: "B ХХК", name: "B", email: "admin@b.test", password: "password1" });
+});
+
+const row = (over = {}) => ({
+  id: randomUUID(),
+  description: "Cotton T-shirt",
+  suggested_code: "610910",
+  chosen_code: "610910",
+  status: "accepted",
+  candidates: [{ rank: 1, hs6: "610910", text: "T-shirts, of cotton", similarity: 0.9 }],
+  nat_code: "61091000",
+  confidence: 0.95,
+  ...over,
+});
+
+test("a client's or sales person's 'approved' row is stored as sent for checking", () => {
+  const c = row();
+  const s = row({ description: "Wool scarf", chosen_code: "611710", suggested_code: "611710", nat_code: null });
+  saveRows(A.client, [c]);
+  saveRows(A.sales, [s]);
+  const byId = Object.fromEntries(listRows(A.admin).map((d) => [d.id, d]));
+  assert.equal(byId[c.id].status, "review");
+  assert.equal(byId[c.id].submitted_role, "client");
+  assert.equal(byId[c.id].created_by_name, "client");
+  assert.equal(byId[s.id].status, "review");
+});
+
+test("a declarant's approved row stays approved and feeds the company memory", () => {
+  const r = row({ description: "Steel bolts M8", suggested_code: "731815", chosen_code: "731815", nat_code: null });
+  saveRows(A.broker, [r]);
+  assert.equal(listRows(A.broker).find((d) => d.id === r.id).status, "accepted");
+  assert.ok(memoryRows(A.client).some((m) => m.description === "Steel bolts M8"));
+  assert.ok(!memoryRows(B.admin).some((m) => m.description === "Steel bolts M8"));
+});
+
+test("saving the same id twice keeps one row; a bad row stops the whole save", () => {
+  const r = row({ description: "Leather belt", suggested_code: "420330", chosen_code: "420330", nat_code: null });
+  assert.equal(saveRows(A.broker, [r]), 1);
+  assert.equal(saveRows(A.broker, [r]), 0);
+  const good = row({ description: "Good one" });
+  assert.throws(() => saveRows(A.broker, [good, row({ chosen_code: "61A910" })]), (e) => e instanceof DecisionError && e.status === 422);
+  assert.ok(!listRows(A.admin).some((d) => d.id === good.id));
+  assert.throws(() => saveRows(A.broker, []), DecisionError);
+  assert.throws(() => saveRows(A.broker, "nope"), DecisionError);
+  assert.throws(() => saveRows(A.broker, [row({ status: "resolved" })]), DecisionError);
+});
+
+test("companies never see each other's rows, and a client sees only their own", () => {
+  const mine = row({ description: "Only for client2" });
+  saveRows(A.client2, [mine]);
+  assert.ok(!listRows(B.admin).some((d) => d.company_id || d.description === "Only for client2"));
+  assert.ok(!listRows(A.client).some((d) => d.id === mine.id));
+  assert.ok(listRows(A.client2).every((d) => d.created_by_name === "client2"));
+  assert.ok(listRows(A.broker).some((d) => d.id === mine.id));
+});
+
+test("the review queue: a declarant gets clients' and sales rows, a senior gets everything", () => {
+  const escalated = row({ description: "Hard one", status: "review" });
+  saveRows(A.broker, [escalated]);
+  const forBroker = listRows(A.broker, "review");
+  assert.ok(forBroker.length > 0 && forBroker.every((d) => d.submitted_role === "client" || d.submitted_role === "sales"));
+  assert.ok(!forBroker.some((d) => d.id === escalated.id));
+  assert.ok(listRows(A.senior, "review").some((d) => d.id === escalated.id));
+});
+
+test("settling: only once, only by the right person, only inside the company", () => {
+  const fromClient = row({ description: "Client sent" });
+  const fromBroker = row({ description: "Broker escalated", status: "review" });
+  saveRows(A.client, [fromClient]);
+  saveRows(A.broker, [fromBroker]);
+
+  assert.throws(() => resolveRow(A.broker, fromBroker.id, "610910", null), (e) => e.status === 403);
+  assert.throws(() => resolveRow(A.sales, fromClient.id, "610910", null), (e) => e.status === 403);
+  assert.throws(() => resolveRow(B.admin, fromClient.id, "610910", null), (e) => e.status === 404);
+  assert.throws(() => resolveRow(A.broker, fromClient.id, "61091", null), (e) => e.status === 422);
+
+  const done = resolveRow(A.broker, fromClient.id, "610990", "Нэхмэл биш, сүлжмэл");
+  assert.equal(done.status, "resolved");
+  assert.equal(done.chosen_code, "610990");
+  assert.equal(done.changed, true);
+  assert.equal(done.resolved_by_name, "broker");
+  assert.throws(() => resolveRow(A.senior, fromClient.id, "610910", null), (e) => e.status === 409);
+
+  assert.equal(resolveRow(A.senior, fromBroker.id, "610910", null).resolved_by_name, "senior");
+});

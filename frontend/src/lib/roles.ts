@@ -18,8 +18,8 @@ export const ROLE_INFO: Record<Role, { label: string; about: string; can: readon
   },
   broker: {
     label: "Гаалийн мэдүүлэгч",
-    about: "Нэхэмжлэхийн кодыг олж, батлан, мэдүүлэг бэлдэнэ.",
-    can: ["classify", "approve", "history"],
+    about: "Нэхэмжлэхийн кодыг олж, батлан, мэдүүлэг бэлдэнэ. Харилцагчийн илгээсэн барааг шалгана.",
+    can: ["classify", "approve", "review", "history"],
   },
   sales: {
     label: "Борлуулалт",
@@ -29,9 +29,22 @@ export const ROLE_INFO: Record<Role, { label: string; about: string; can: readon
   client: {
     label: "Харилцагч",
     about: "Өөрийн нэхэмжлэхийг илгээж, үр дүнгээ харна.",
-    can: ["classify"],
+    can: ["classify", "history"],
   },
 };
+
+/**
+ * Who settles a code sent for checking. A declarant checks what clients and sales sent;
+ * what a declarant sends goes up to a senior (or the admin).
+ */
+export function canResolve(role: Role, submittedBy: Role): boolean {
+  if (role === "admin" || role === "senior") return true;
+  return role === "broker" && (submittedBy === "client" || submittedBy === "sales");
+}
+
+/** Who is expected to check a row sent by this role. */
+export const checkerOf = (submittedBy: Role): string =>
+  submittedBy === "client" || submittedBy === "sales" ? "Мэдүүлэгч шалгана" : "Ахлах хянана";
 
 export const isRole = (v: unknown): v is Role => typeof v === "string" && (ROLES as readonly string[]).includes(v);
 

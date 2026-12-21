@@ -20,7 +20,20 @@ export function IncompleteNotice({ batch, warning, onRetry }: { batch: Batch; wa
 }
 
 /** How the Excel download and the history save went. Always in the page, so screen readers announce the messages when they appear. */
-export function ExportStatus({ excel, history, onRetry, onNew }: { excel: ExcelMessage | null; history: HistoryState; onRetry: () => void; onNew: () => void }) {
+export function ExportStatus({
+  excel,
+  history,
+  onRetry,
+  onNew,
+  savedNote,
+}: {
+  excel: ExcelMessage | null;
+  history: HistoryState;
+  onRetry: () => void;
+  onNew: () => void;
+  /** Said once the rows are saved, e.g. that a declarant will check them. */
+  savedNote?: string;
+}) {
   const shown = excel || history.state === "error";
   return (
     <div aria-live="polite" className={shown ? "flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-brand/[0.07] px-5 py-3.5 text-sm" : "sr-only"}>
@@ -31,6 +44,7 @@ export function ExportStatus({ excel, history, onRetry, onNew }: { excel: ExcelM
             {excel.text}
           </p>
         )}
+        {history.state === "saved" && savedNote && <p className="text-ink/75">{savedNote}</p>}
         {history.state === "error" && (
           <p className="break-words text-warn">
             Түүхэнд хадгалж чадсангүй. {history.message}{" "}

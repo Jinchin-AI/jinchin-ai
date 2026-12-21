@@ -23,6 +23,29 @@ const MIGRATIONS = [
      last_login_at TEXT
    );
    CREATE INDEX users_company ON users(company_id);`,
+  // Codes a company approved or sent for checking (the live site keeps these in Supabase).
+  `CREATE TABLE decisions (
+     id TEXT PRIMARY KEY,
+     company_id TEXT NOT NULL REFERENCES companies(id),
+     user_id TEXT NOT NULL REFERENCES users(id),
+     submitted_role TEXT NOT NULL,
+     created_at TEXT NOT NULL,
+     description TEXT NOT NULL,
+     suggested_code TEXT NOT NULL,
+     chosen_code TEXT NOT NULL,
+     status TEXT NOT NULL CHECK (status IN ('accepted','review','resolved')),
+     candidates TEXT NOT NULL,
+     note TEXT,
+     resolved_at TEXT,
+     resolved_by TEXT REFERENCES users(id),
+     nat_code TEXT,
+     model TEXT,
+     prompt_version TEXT,
+     tariff_edition TEXT,
+     confidence REAL,
+     reason TEXT
+   );
+   CREATE INDEX decisions_company ON decisions(company_id, created_at DESC);`,
 ];
 
 let db: DatabaseSync | null = null;

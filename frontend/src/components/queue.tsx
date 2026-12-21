@@ -5,15 +5,18 @@ import { useEffect, useState } from "react";
 import { codeInfo, type Candidate } from "@/lib/api";
 import { resolveDecision, type Decision } from "@/lib/decisions";
 import { formatCode, leafText } from "@/lib/hs";
+import { checkerOf, ROLE_INFO } from "@/lib/roles";
 import { CodeInput, TypeOption } from "./code-input";
 import { AlertIcon, CheckIcon } from "./icons";
 import { formatDate, useDecisions } from "./use-decisions";
+import { useMe } from "./use-me";
 
 const pill =
   "rounded-full px-[22px] py-[11px] text-sm font-semibold transition-colors outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50";
 
 export function Queue() {
   const { state, reload, setRows } = useDecisions("review");
+  const me = useMe();
   const [resolved, setResolved] = useState(0);
   const [mnByCode, setMnByCode] = useState<Record<string, string>>({});
 
@@ -51,7 +54,11 @@ export function Queue() {
     <div className="flex w-full max-w-[880px] flex-col gap-5">
       <div className="flex flex-col gap-1 text-center">
         <h1 className="text-[32px] font-bold">Хянах бараа</h1>
-        <p className="text-[15px] text-ink/70">Ажилтны хянуулахаар илгээсэн бараа. Ахлах зуучлагч кодыг хянаж батална.</p>
+        <p className="text-[15px] text-ink/70">
+          {me?.role === "broker"
+            ? "Харилцагч болон борлуулалтын ажилтны илгээсэн бараа. Кодыг шалгаж батална."
+            : "Хянуулахаар илгээсэн бараа. Кодыг хянаж батална."}
+        </p>
       </div>
 
       <div className="flex items-center gap-3 text-sm">
@@ -154,15 +161,24 @@ function ReviewItem({
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <p className="text-[17px] font-semibold">{d.description}</p>
           <p className="text-xs text-ink/60">
-            {formatDate(d.created_at)} · AI-ийн санал <span className="tabular font-semibold">{formatCode(d.suggested_code)}</span>
+            {formatDate(d.created_at)}
+            {d.created_by_name && (
+              <>
+                {" "}· илгээсэн <span className="font-semibold text-ink/80">{d.created_by_name}</span>
+                {d.submitted_role && ` (${ROLE_INFO[d.submitted_role].label})`}
+              </>
+            )}{" "}
+            · AI-ийн санал <span className="tabular font-semibold">{formatCode(d.suggested_code)}</span>
             {d.changed && (
               <>
-                {" "}· зуучлагчийн сонгосон код <span className="tabular font-semibold">{formatCode(d.chosen_code)}</span>
+                {" "}· сонгосон код <span className="tabular font-semibold">{formatCode(d.chosen_code)}</span>
               </>
             )}
           </p>
         </div>
-        <span className="rounded-full bg-warn/10 px-2.5 py-1 text-xs font-semibold text-warn">Ахлах хянана</span>
+        <span className="rounded-full bg-warn/10 px-2.5 py-1 text-xs font-semibold text-warn">
+          {d.submitted_role ? checkerOf(d.submitted_role) : "Ахлах хянана"}
+        </span>
         {d.reason && <p className="w-full text-sm text-ink/75">{d.reason}</p>}
       </div>
 

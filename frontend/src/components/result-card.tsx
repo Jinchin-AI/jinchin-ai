@@ -10,11 +10,13 @@ import { auditOf, newId, saveDecision } from "@/lib/decisions";
 import { codePath, formatCode, formatNatCode, gaaliUrl, leafText } from "@/lib/hs";
 import { percent } from "@/lib/money";
 import { preferences } from "@/lib/origin";
+import { can } from "@/lib/roles";
 import { natFromLine, natOf, natsFor, NO_NAT, pickNatReason } from "@/lib/rows";
 import { Answering, ClarifyError, ClarifySteps, type ClarifyFailure } from "./clarify-steps";
 import { ConfidenceBadge } from "./confidence-badge";
 import { AlertIcon, ArrowIcon, CheckIcon, CopyIcon } from "./icons";
 import { LookupCost } from "./lookup-cost";
+import { useMe } from "./use-me";
 
 type Decision = "accepted" | "review";
 type Save = { state: "idle" } | { state: "saving"; decision: Decision } | { state: "saved"; decision: Decision; code: string } | { state: "error"; message: string };
@@ -64,6 +66,11 @@ export function ResultCard({
   const locked = saving || answering !== null;
   const given = answering ?? failure?.answer;
   const decision = save.state === "saved" ? save.decision : null;
+  const me = useMe();
+  // Until the role is known, show the full set; the server decides what is stored anyway.
+  const approver = !me || can(me.role, "approve");
+  // A senior or admin checks escalations in the queue; a declarant's own go up and show in the history.
+  const seesQueue = !!me && (me.role === "senior" || me.role === "admin");
 
   const chosen = result.candidates.find((c) => c.hs6 === selected) ?? result.candidates[0];
   const changed = selected !== result.code;
@@ -154,16 +161,29 @@ export function ResultCard({
           {fromLine && nat8 === fromLine.code && <p className="text-sm text-brand">«{fromLine.by}» гэж бичсэн тул энэ 8 оронтой кодыг сонгосон.</p>}
         </div>
 
-        <div className="grid w-full grid-cols-3 gap-2 sm:ml-auto sm:flex sm:w-auto sm:items-center sm:gap-2.5">
-          <button
-            type="button"
-            className={`${pill} bg-brand text-on-brand hover:bg-brand-strong`}
-            onClick={() => decide("accepted")}
-            disabled={locked || decision !== null || !nat8}
-            aria-describedby={nat8 ? undefined : "nat-missing"}
-          >
-            {saving && save.decision === "accepted" ? "Хадгалж байна…" : "Батлах"}
-          </button>
+        <div
+          className={`grid w-full gap-2 sm:ml-auto sm:flex sm:w-auto sm:items-center sm:gap-2.5 ${approver ? "grid-cols-3" : "grid-cols-2"}`}
+        >
+          {approver ? (
+            <button
+              type="button"
+              className={`${pill} bg-brand text-on-brand hover:bg-brand-strong`}
+              onClick={() => decide("accepted")}
+              disabled={locked || decision !== null || !nat8}
+              aria-describedby={nat8 ? undefined : "nat-missing"}
+            >
+              {saving && save.decision === "accepted" ? "Хадгалж байна…" : "Батлах"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={`${pill} bg-brand text-on-brand hover:bg-brand-strong`}
+              onClick={() => decide("review")}
+              disabled={locked || decision !== null}
+            >
+              {saving ? "Илгээж байна…" : "Мэдүүлэгчид илгээх"}
+            </button>
+          )}
           <button
             type="button"
             className={`${pill} border border-ink/20 hover:bg-ink/5`}
@@ -173,14 +193,16 @@ export function ResultCard({
           >
             {editing ? "Болих" : "Код солих"}
           </button>
-          <button
-            type="button"
-            className={`${pill} border border-ink/20 hover:bg-ink/5`}
-            onClick={() => decide("review")}
-            disabled={locked || decision !== null}
-          >
-            {saving && save.decision === "review" ? "Хадгалж байна…" : "Хянуулах"}
-          </button>
+          {approver && (
+            <button
+              type="button"
+              className={`${pill} border border-ink/20 hover:bg-ink/5`}
+              onClick={() => decide("review")}
+              disabled={locked || decision !== null}
+            >
+              {saving && save.decision === "review" ? "Хадгалж байна…" : "Хянуулах"}
+            </button>
+          )}
         </div>
       </div>
 
@@ -188,20 +210,22 @@ export function ResultCard({
         <div
           role="status"
           className={`flex flex-wrap items-center gap-2 rounded-2xl px-4 py-3 text-sm ${
-            save.decision === "accepted" ? "bg-brand/10 text-brand" : "bg-warn/10 text-warn"
+            save.decision === "accepted" || !approver ? "bg-brand/10 text-brand" : "bg-warn/10 text-warn"
           }`}
         >
-          {save.decision === "accepted" ? <CheckIcon className="size-4" /> : <AlertIcon className="size-4" />}
+          {save.decision === "accepted" || !approver ? <CheckIcon className="size-4" /> : <AlertIcon className="size-4" />}
           <span className="font-semibold">
             {save.decision === "accepted"
               ? `${formatNatCode(save.code)} кодыг баталж, түүхэнд хадгаллаа.`
-              : `${formatNatCode(save.code)} кодыг ахлахад хянуулахаар илгээлээ.`}
+              : !approver
+                ? `${formatNatCode(save.code)} кодыг мэдүүлэгчид шалгуулахаар илгээлээ.`
+                : `${formatNatCode(save.code)} кодыг ахлахад хянуулахаар илгээлээ.`}
           </span>
           <Link
-            href={save.decision === "accepted" ? "/history" : "/queue"}
+            href={save.decision === "review" && seesQueue ? "/queue" : "/history"}
             className="text-ink/70 underline underline-offset-4 hover:text-ink"
           >
-            {save.decision === "accepted" ? "Түүх харах" : "Хянах барааг харах"}
+            {save.decision === "review" && seesQueue ? "Хянах барааг харах" : "Түүх харах"}
           </Link>
           <button
             type="button"

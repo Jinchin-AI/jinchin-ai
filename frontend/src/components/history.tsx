@@ -1,10 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { STATUS_LABEL, type DecisionStatus } from "@/lib/decisions";
+import { STATUS_LABEL, type Decision, type DecisionStatus } from "@/lib/decisions";
 import { formatCode, isNatOf } from "@/lib/hs";
+import { checkerOf, ROLE_INFO } from "@/lib/roles";
 import { AlertIcon } from "./icons";
 import { formatDate, useDecisions } from "./use-decisions";
+import { useMe } from "./use-me";
+
+/** For a row sent for checking, say who will check it. */
+const statusText = (d: Decision) => (d.status === "review" && d.submitted_role ? checkerOf(d.submitted_role) : STATUS_LABEL[d.status]);
 
 const FILTERS: { value: DecisionStatus | "all"; label: string }[] = [
   { value: "all", label: "Бүгд" },
@@ -21,6 +26,8 @@ const STATUS_STYLE: Record<DecisionStatus, string> = {
 
 export function History() {
   const { state, reload } = useDecisions();
+  const me = useMe();
+  const own = me?.role === "client";
   const [filter, setFilter] = useState<DecisionStatus | "all">("all");
   const [q, setQ] = useState("");
 
@@ -38,7 +45,7 @@ export function History() {
     // Written as ="090121" so Excel keeps it as text and does not drop the leading zero.
     const code = (v: string) => (/^\d+$/.test(v) ? `"=""${v}"""` : esc(v));
     const csv = [
-      ["created_at", "description", "chosen_btkus8", "chosen_btkus6", "ai_btkus6", "changed", "status", "note"].join(","),
+      ["created_at", "description", "chosen_btkus8", "chosen_btkus6", "ai_btkus6", "changed", "status", "note", "saved_by", "checked_by"].join(","),
       ...rows.map((d) =>
         [
           d.created_at,
@@ -49,6 +56,8 @@ export function History() {
           d.changed ? "yes" : "no",
           d.status,
           esc(d.note ?? ""),
+          esc(d.created_by_name ?? ""),
+          esc(d.resolved_by_name ?? ""),
         ].join(","),
       ),
     ].join("\n");
@@ -61,15 +70,19 @@ export function History() {
   return (
     <div className="flex w-full max-w-[1040px] flex-col gap-5">
       <div className="flex flex-col gap-1 text-center">
-        <h1 className="text-[32px] font-bold">Түүх</h1>
-        <p className="text-[15px] text-ink/70">Баталсан болон ахлахад хянуулсан барааны код.</p>
+        <h1 className="text-[32px] font-bold">{own ? "Миний илгээсэн бараа" : "Түүх"}</h1>
+        <p className="text-[15px] text-ink/70">
+          {own
+            ? "Илгээсэн бараа тань мэдүүлэгч шалгасны дараа эцсийн кодтойгоо энд харагдана."
+            : `${me?.companyName ? `${me.companyName}: ` : ""}баталсан болон хянуулсан барааны код.`}
+        </p>
       </div>
 
       {state.status === "done" && all.length > 0 && (
         <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Stat label="Нийт" value={all.length} />
           <Stat label={STATUS_LABEL.accepted} value={all.filter((d) => d.status === "accepted").length} />
-          <Stat label="Ахлах хянана" value={all.filter((d) => d.status === "review").length} />
+          <Stat label="Хянуулсан, хүлээгдэж буй" value={all.filter((d) => d.status === "review").length} />
           <Stat label="Кодыг нь сольсон" value={`${Math.round((changed / all.length) * 100)}%`} />
         </dl>
       )}
@@ -135,6 +148,11 @@ export function History() {
                   <th scope="col" className="px-4 py-3 font-medium">Код</th>
                   <th scope="col" className="px-4 py-3 font-medium">AI-ийн санал</th>
                   <th scope="col" className="px-4 py-3 font-medium">Төлөв</th>
+                  {!own && (
+                    <th scope="col" className="px-4 py-3 font-medium">
+                      Хэн
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody className="bg-paper">
@@ -151,14 +169,25 @@ export function History() {
                     </td>
                     <td className="px-4 py-3">
                       <span className={`rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${STATUS_STYLE[d.status]}`}>
-                        {STATUS_LABEL[d.status]}
+                        {statusText(d)}
                       </span>
                     </td>
+                    {!own && (
+                      <td className="px-4 py-3 text-xs text-ink/70">
+                        {d.created_by_name && (
+                          <p className="whitespace-nowrap">
+                            <span className="font-medium text-ink">{d.created_by_name}</span>
+                            {d.submitted_role && ` · ${ROLE_INFO[d.submitted_role].label}`}
+                          </p>
+                        )}
+                        {d.resolved_by_name && <p className="mt-0.5 whitespace-nowrap">Хянасан: {d.resolved_by_name}</p>}
+                      </td>
+                    )}
                   </tr>
                 ))}
                 {rows.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="px-4 py-10 text-center text-ink/60">
+                    <td colSpan={own ? 5 : 6} className="px-4 py-10 text-center text-ink/60">
                       {all.length === 0 ? "Одоогоор хадгалсан код алга." : "Тохирох бараа алга."}
                     </td>
                   </tr>

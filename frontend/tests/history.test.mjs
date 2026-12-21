@@ -6,8 +6,6 @@ import { afterEach, mock, test } from "node:test";
 registerHooks({
   resolve: (spec, ctx, next) => next(ctx.parentURL?.includes("/src/") && !ctx.parentURL.includes("/node_modules/") && /^\.\.?\//.test(spec) && !/\.\w+$/.test(spec) ? `${spec}.ts` : spec, ctx),
 });
-process.env.NEXT_PUBLIC_SUPABASE_URL = "http://supabase.test";
-process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "test";
 const { listDecisions, loadMemory, newId, resolveDecision, saveDecisions, StorageError } = await import("../src/lib/decisions.ts");
 const { toSave } = await import("../src/lib/export-history.ts");
 
@@ -20,20 +18,19 @@ const row = (state, code = "610910", over = {}) => ({
   source: `item ${code}`, code, nat: `${code}10`, state, result: { code, candidates: [], reason: "" }, ...over,
 });
 
-/** A small decisions table that follows "on conflict (id) do nothing". `answer(n)` can replace reply number n. */
-function table(answer = () => null) {
+/** The site's /api/decisions, keeping rows by id the way the server does. `answer(n)` can replace reply number n. */
+function server(answer = () => null) {
   const stored = new Map();
   let n = 0;
   globalThis.fetch = async (url, init) => {
-    if (!String(url).includes("/rest/v1/decisions")) return Response.json({ msg: "off" }, { status: 422 });
+    assert.equal(String(url), "/api/decisions");
+    assert.equal(init.method, "POST");
     const bad = answer(++n, "before");
     if (bad) return bad;
-    assert.match(String(url), /on_conflict=id/);
-    assert.match(new Headers(init.headers).get("prefer"), /resolution=ignore-duplicates/);
-    for (const r of JSON.parse(init.body)) if (!stored.has(r.id)) stored.set(r.id, r);
+    for (const r of JSON.parse(init.body).rows) if (!stored.has(r.id)) stored.set(r.id, r);
     const lost = answer(n, "after");
     if (lost) throw lost;
-    return new Response(null, { status: 201 });
+    return Response.json({ saved: 1 });
   };
   return stored;
 }
@@ -65,35 +62,52 @@ test("after a failed save the same decision keeps its id, a changed one gets a n
 });
 
 test("saved, but the answer was lost: saving again makes no duplicates", async () => {
-  const stored = table((n, when) => (n === 1 && when === "after" ? new TypeError("Failed to fetch") : null));
+  const stored = server((n, when) => (n === 1 && when === "after" ? new TypeError("Failed to fetch") : null));
   const list = toSave([row("ready"), row("senior")], {}, []).map((u) => u.decision);
   await assert.rejects(saveDecisions(list), (e) => e instanceof StorageError && /холбогдож/.test(e.message));
   await saveDecisions(list);
   assert.equal(stored.size, 2);
 });
 
-test("a database error is reported with its message", async () => {
-  table(() => Response.json({ code: "42501", message: "permission denied" }, { status: 403 }));
-  await assert.rejects(saveDecisions([toSave([row("ready")], {}, [])[0].decision]), /Мэдээллийн сан хүсэлтийг хүлээж авсангүй.*42501: permission denied/);
+test("a refused save is reported with the server's reason", async () => {
+  server(() => Response.json({ detail: "Буруу мэдээлэл: код" }, { status: 422 }));
+  await assert.rejects(saveDecisions([toSave([row("ready")], {}, [])[0].decision]), /хүлээж авсангүй.*Буруу мэдээлэл: код/);
 });
 
-test("database without the audit columns: saved without them, with the same id", async () => {
-  const stored = table((n, when) => (n === 1 && when === "before" ? Response.json({ code: "PGRST204", message: "x" }, { status: 400 }) : null));
-  const { decision } = toSave([row("ready")], {}, [])[0];
-  await saveDecisions([decision]);
-  assert.ok(stored.has(decision.id));
-  assert.ok(!("nat_code" in stored.get(decision.id)));
+test("signed out while saving: a plain message, no raw error", async () => {
+  globalThis.fetch = async () => Response.json({ detail: "x" }, { status: 401, headers: { "x-jinchin-signin": "1" } });
+  await assert.rejects(saveDecisions([toSave([row("ready")], {}, [])[0].decision]), (e) => e instanceof StorageError && /Дахин нэвтэрнэ/.test(e.message));
 });
 
 test("a review that someone else already resolved", async () => {
-  globalThis.fetch = async (url) =>
-    String(url).includes("/rest/v1/decisions")
-      ? Response.json({ code: "PGRST116", message: "Cannot coerce the result to a single JSON object" }, { status: 406 })
-      : Response.json({ msg: "off" }, { status: 422 });
+  globalThis.fetch = async (url, init) => {
+    assert.match(String(url), /^\/api\/decisions\/[0-9a-f-]{36}$/);
+    assert.equal(init.method, "PATCH");
+    return Response.json({ detail: "Энэ барааг аль хэдийн хянасан байна. Жагсаалтаа шинэчилнэ үү." }, { status: 409 });
+  };
   await assert.rejects(resolveDecision(newId(), "610910", null), (e) => e instanceof StorageError && /аль хэдийн хянасан/.test(e.message));
 });
 
-test("a database that never answers: every call stops waiting", async () => {
+test("list and memory ask the server and keep the newest code per description", async () => {
+  const urls = [];
+  globalThis.fetch = async (url) => {
+    urls.push(String(url));
+    if (String(url).startsWith("/api/memory")) {
+      return Response.json([
+        { description: "Cotton T-shirt", chosen_code: "610910" },
+        { description: "cotton  t-shirt", chosen_code: "610990" },
+      ]);
+    }
+    return Response.json([]);
+  };
+  await listDecisions("review", 50);
+  const memory = await loadMemory();
+  assert.deepEqual(urls, ["/api/decisions?limit=50&status=review", "/api/memory"]);
+  assert.equal(memory.size, 1);
+  assert.equal([...memory.values()][0].code, "610910");
+});
+
+test("a server that never answers: every call stops waiting", async () => {
   const realTimeout = AbortSignal.timeout;
   const limits = [];
   mock.method(AbortSignal, "timeout", (ms) => (limits.push(ms), realTimeout.call(AbortSignal, 20)));
