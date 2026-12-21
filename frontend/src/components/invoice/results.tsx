@@ -15,6 +15,7 @@ import type { ClarifyFailure } from "../clarify-steps";
 import { AskScreen, type Done } from "./ask";
 import { useFx } from "../cost-fields";
 import { CostPanel } from "./cost-panel";
+import { Dashboard } from "./dashboard";
 import { GOODS_GRID, GoodsItem } from "./goods-item";
 import { Overview } from "./overview";
 import { Report } from "./report";
@@ -117,6 +118,16 @@ export function Results({
   const beforeReply = useRef<Row[]>([]);
   const questions = openQuestions(rows);
   const [costOpen, setCostOpen] = useState(false);
+  /** The dashboard instead of the list. */
+  const [board, setBoard] = useState(false);
+  /** From the dashboard: the product in the list, opened and in view. */
+  function openInList(i: number) {
+    setBoard(false);
+    setFilter("all");
+    setQuery("");
+    setOpen((prev) => ({ ...prev, [i]: true }));
+    requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(`goods-${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" })));
+  }
   const fx = useFx();
   const costs = rowCosts(rows, settings, fx.rates);
   const total = sumCosts(costs);
@@ -363,21 +374,42 @@ export function Results({
       )}
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div role="radiogroup" aria-label="Төлөвөөр шүүх" className="flex flex-wrap gap-1">
-          {filters.map((f) => (
+        <div role="tablist" aria-label="Харах хэлбэр" className="flex rounded-full bg-ink/[0.05] p-0.5">
+          {[
+            { id: false, label: "Жагсаалт" },
+            { id: true, label: "Самбар" },
+          ].map((t) => (
             <button
-              key={f.id}
+              key={t.label}
               type="button"
-              role="radio"
-              aria-checked={filter === f.id}
-              onClick={() => setFilter(f.id)}
-              className={`rounded-full px-3.5 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-brand ${filter === f.id ? "bg-brand/10 font-semibold text-brand" : "text-ink/70 hover:bg-ink/5"}`}
+              role="tab"
+              aria-selected={board === t.id}
+              onClick={() => setBoard(t.id)}
+              className={`rounded-full px-4 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-brand ${
+                board === t.id ? "bg-paper font-semibold shadow-sm" : "text-ink/70 hover:text-ink"
+              }`}
             >
-              {f.label} <span className="tabular">{f.n}</span>
+              {t.label}
             </button>
           ))}
         </div>
-        {rows.length > SEARCH_FROM && (
+        {!board && (
+          <div role="radiogroup" aria-label="Төлөвөөр шүүх" className="flex flex-wrap gap-1">
+            {filters.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                role="radio"
+                aria-checked={filter === f.id}
+                onClick={() => setFilter(f.id)}
+                className={`rounded-full px-3.5 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-brand ${filter === f.id ? "bg-brand/10 font-semibold text-brand" : "text-ink/70 hover:bg-ink/5"}`}
+              >
+                {f.label} <span className="tabular">{f.n}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {!board && rows.length > SEARCH_FROM && (
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -406,38 +438,42 @@ export function Results({
         </div>
       </div>
 
-      <div className="rounded-3xl bg-ink/[0.03] p-2">
-        <div aria-hidden className={`${GOODS_GRID} px-4 pt-1.5 pb-2.5 text-xs text-ink/65 max-lg:hidden md:px-5`}>
-          <span>#</span>
-          <span>Бараа</span>
-          <span>БТКУС код</span>
-          <span>Татвар (ойролцоо)</span>
-          <span>Төлөв</span>
+      {board ? (
+        <Dashboard rows={rows} costs={costs} total={total} onOpen={openInList} onCost={() => setCostOpen(true)} />
+      ) : (
+        <div className="rounded-3xl bg-ink/[0.03] p-2">
+          <div aria-hidden className={`${GOODS_GRID} px-4 pt-1.5 pb-2.5 text-xs text-ink/65 max-lg:hidden md:px-5`}>
+            <span>#</span>
+            <span>Бараа</span>
+            <span>БТКУС код</span>
+            <span>Татвар (ойролцоо)</span>
+            <span>Төлөв</span>
+          </div>
+          <ol className="overflow-hidden rounded-2xl bg-paper">
+            {shown.map(({ row: r, index: i }) => (
+              <GoodsItem
+                key={i}
+                i={i}
+                r={r}
+                cost={costs[i]}
+                currency={settings.currency}
+                editCost={costOpen}
+                open={!!open[i]}
+                onToggle={() => setOpen((prev) => ({ ...prev, [i]: !prev[i] }))}
+                onAsk={() => ask(i)}
+                onNat={(code) => setRow(i, (row) => pickNat(row, code))}
+                onCode={(hs6) => setRow(i, (row) => pickCode(row, hs6))}
+                onTyped={({ cand, nat }) => setRow(i, (row) => pickTyped(row, cand, nat))}
+                onSenior={(to) => setRow(i, (row) => ({ ...row, state: to ? "senior" : "check" }))}
+                onQty={(v) => setRow(i, (row) => ({ ...row, declQty: v }))}
+                onValue={(v) => setRow(i, (row) => ({ ...row, value: v }))}
+                onOrigin={(v) => setRow(i, (row) => ({ ...row, origin: v }))}
+              />
+            ))}
+            {shown.length === 0 && <li className="px-4 py-10 text-center text-sm text-ink/65">Олдсонгүй.</li>}
+          </ol>
         </div>
-        <ol className="overflow-hidden rounded-2xl bg-paper">
-          {shown.map(({ row: r, index: i }) => (
-            <GoodsItem
-              key={i}
-              i={i}
-              r={r}
-              cost={costs[i]}
-              currency={settings.currency}
-              editCost={costOpen}
-              open={!!open[i]}
-              onToggle={() => setOpen((prev) => ({ ...prev, [i]: !prev[i] }))}
-              onAsk={() => ask(i)}
-              onNat={(code) => setRow(i, (row) => pickNat(row, code))}
-              onCode={(hs6) => setRow(i, (row) => pickCode(row, hs6))}
-              onTyped={({ cand, nat }) => setRow(i, (row) => pickTyped(row, cand, nat))}
-              onSenior={(to) => setRow(i, (row) => ({ ...row, state: to ? "senior" : "check" }))}
-              onQty={(v) => setRow(i, (row) => ({ ...row, declQty: v }))}
-              onValue={(v) => setRow(i, (row) => ({ ...row, value: v }))}
-              onOrigin={(v) => setRow(i, (row) => ({ ...row, origin: v }))}
-            />
-          ))}
-          {shown.length === 0 && <li className="px-4 py-10 text-center text-sm text-ink/65">Олдсонгүй.</li>}
-        </ol>
-      </div>
+      )}
 
       {report}
     </section>

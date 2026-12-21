@@ -35,7 +35,7 @@ export function GoodsItem({ i, r, cost, currency, editCost, open, onToggle, onAs
   const check = r.state === "check";
 
   return (
-    <li className={`border-b border-ink/10 last:border-b-0 ${check ? "bg-warn/[0.04]" : ""}`}>
+    <li id={`goods-${i}`} className={`scroll-mt-24 border-b border-ink/10 last:border-b-0 ${check ? "bg-warn/[0.04]" : ""}`}>
       <div className={`${GOODS_GRID} grid-cols-[1.25rem_minmax(0,1fr)_auto] items-start gap-y-2 px-4 py-4 md:px-5`}>
         <span className="tabular pt-0.5 text-xs text-ink/55">{i + 1}</span>
         <div className="min-w-0">
