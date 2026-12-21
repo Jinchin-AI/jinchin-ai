@@ -2,8 +2,16 @@ import type { Metadata } from "next";
 import { Manrope } from "next/font/google";
 import Script from "next/script";
 import { THEME_SCRIPT } from "@/components/theme-toggle";
+import { Suspense } from "react";
 import { TopBar } from "@/components/top-bar";
+import { currentUser } from "@/lib/server/auth";
 import "./globals.css";
+
+/** The top bar for whoever is signed in; streams in after the static shell. */
+async function SessionTopBar() {
+  const u = await currentUser();
+  return <TopBar user={u && { name: u.name, role: u.role, companyName: u.companyName }} />;
+}
 
 // cyrillic-ext carries the Mongolian letters Ө ө Ү ү.
 const manrope = Manrope({
@@ -23,7 +31,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Script id="theme" strategy="beforeInteractive">
           {THEME_SCRIPT}
         </Script>
-        <TopBar />
+        <Suspense fallback={<TopBar user={null} />}>
+          <SessionTopBar />
+        </Suspense>
         <main className="flex flex-1 flex-col items-center px-4 py-8 sm:px-6">{children}</main>
       </body>
     </html>

@@ -1,6 +1,7 @@
 // Server-side proxy to the FastAPI backend (backend/app.py). It replaces the old next.config rewrite
 // so the shared secret JINCHIN_API_KEY stays on the server and never reaches the browser.
 import type { NextRequest } from "next/server";
+import { currentUser } from "@/lib/server/auth";
 
 const API_URL = (process.env.JINCHIN_API_URL || "https://joppari14--jinchin-ai.us-east.modal.run").replace(/\/$/, "");
 const API_KEY = process.env.JINCHIN_API_KEY ?? "";
@@ -15,6 +16,10 @@ export const maxDuration = 120;
 async function forward(req: NextRequest, ctx: RouteContext<"/api/[...path]">): Promise<Response> {
   const path = (await ctx.params).path.join("/");
   if (!ALLOWED.test(path)) return Response.json({ detail: "Not found" }, { status: 404 });
+  // Everything but the status check needs a signed-in user.
+  if (path !== "health" && !(await currentUser())) {
+    return Response.json({ detail: "Нэвтэрч орно уу." }, { status: 401, headers: { "x-jinchin-signin": "1" } });
+  }
 
   const headers: Record<string, string> = { Accept: "application/json" };
   if (API_KEY) headers["x-jinchin-key"] = API_KEY;

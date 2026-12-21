@@ -134,6 +134,15 @@ export function retryAfterSeconds(header: string | null): number | undefined {
 }
 
 function httpError(res: Response): ApiError {
+  // Our own proxy: the session ended (signed out, role changed). The draft is kept, so go to the login page.
+  if (res.status === 401 && res.headers.get("x-jinchin-signin")) {
+    if (typeof window !== "undefined") {
+      // A full load on purpose: outside React, and it drops the old session's state.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+    }
+    return new ApiError("Нэвтрэх хугацаа дууссан. Дахин нэвтэрнэ үү.", "config", 401);
+  }
   const { kind, message } = HTTP_ERRORS[res.status] ?? HTTP_ERRORS[500];
   const after = retryAfterSeconds(res.headers.get("retry-after"));
   const when = after === undefined ? "" : after < 60 ? `${after} секундийн` : `${Math.ceil(after / 60)} минутын`;
