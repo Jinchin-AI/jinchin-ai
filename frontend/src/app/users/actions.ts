@@ -1,19 +1,19 @@
 "use server";
 import { refresh } from "next/cache";
-import { requireUser } from "@/lib/server/auth";
-import { newPassword } from "@/lib/server/password";
-import { addUser, setActive, setPassword, setRole, UserError } from "@/lib/server/users";
-import { isRole } from "@/lib/roles";
+import { isRole, roleLabel } from "@/lib/roles";
+import { audit } from "@/lib/server/audit";
+import { requireUser, type SessionUser } from "@/lib/server/auth";
+import { changeAccess, closeAccess, invite, openAccess, renewLink, type Access } from "@/lib/server/staff";
+import { UserError } from "@/lib/server/users";
 
-/** password: shown once to the admin, who hands it over; it is never stored in plain text. */
-export type UserState = { error?: string; done?: string; password?: string; email?: string } | undefined;
+/** invite: the token of a link with which the person chooses their own password. The administrator passes the link on. */
+export type UserState = { error?: string; done?: string; invite?: string; typed?: { name: string; email: string } } | undefined;
 
-const field = (f: FormData, k: string) => String(f.get(k) ?? "");
-
-async function run(work: (companyId: string, selfId: string) => Promise<UserState>): Promise<UserState> {
-  const admin = await requireUser("users");
+// Who may do what, and what must stay true of the company, is decided in staff.ts and users.ts.
+async function run(work: (me: SessionUser) => Promise<UserState>): Promise<UserState> {
+  const me = await requireUser("users");
   try {
-    const out = await work(admin.companyId, admin.id);
+    const out = await work(me);
     refresh();
     return out;
   } catch (e) {
@@ -22,36 +22,57 @@ async function run(work: (companyId: string, selfId: string) => Promise<UserStat
   }
 }
 
-export async function addUserAction(_: UserState, form: FormData): Promise<UserState> {
-  return run(async (companyId) => {
+const field = (f: FormData, k: string) => String(f.get(k) ?? "");
+
+export async function inviteAction(_: UserState, form: FormData): Promise<UserState> {
+  const typed = { name: field(form, "name"), email: field(form, "email") };
+  const out = await run(async (me) => {
     const role = field(form, "role");
     if (!isRole(role)) return { error: "Эрхээ сонгоно уу." };
-    const password = newPassword();
-    const u = await addUser(companyId, { name: field(form, "name"), email: field(form, "email"), role, password });
-    return { done: `${u.name} нэмэгдлээ.`, password, email: u.email };
+    const { user, token } = await invite(me, { ...typed, role, admin: role === "admin" || (role !== "client" && form.get("admin") === "on") });
+    await audit(me, "user_add", user.name, { to: roleLabel(user) });
+    return { done: `${user.name} нэмэгдлээ.`, invite: token };
+  });
+  return out?.error ? { ...out, typed } : out;
+}
+
+type Moved = Awaited<ReturnType<typeof closeAccess>>["moved"];
+async function logMove(me: SessionUser, from: string, moved: Moved): Promise<string> {
+  if (!moved) return "";
+  await audit(me, "handover", `${moved.count} ачаа`, { from, to: moved.name });
+  return ` ${moved.count} ачаа: ${moved.name}.`;
+}
+
+/** `to`: who takes over the person's open shipments, when they will no longer be able to work on them. */
+export async function accessAction(id: string, access: Access, version: number, to?: string): Promise<UserState> {
+  return run(async (me) => {
+    if (!isRole(access?.role) || typeof access.admin !== "boolean") return { error: "Эрх буруу байна." };
+    const did = await changeAccess(me, id, { role: access.role, admin: access.admin }, Number(version), to);
+    if (!did) return { done: "Өөрчлөлт алга." };
+    await audit(me, "user_role", did.name, { from: did.from, to: did.to });
+    return { done: `Эрх солигдлоо.${await logMove(me, did.name, did.moved)}` };
   });
 }
 
-export async function setRoleAction(userId: string, role: string): Promise<UserState> {
-  return run(async (companyId) => {
-    if (!isRole(role)) return { error: "Эрх буруу байна." };
-    await setRole(companyId, userId, role);
-    return { done: "Эрх солигдлоо." };
+export async function closeAction(id: string, version: number, to?: string): Promise<UserState> {
+  return run(async (me) => {
+    const { name, moved } = await closeAccess(me, id, Number(version), to);
+    await audit(me, "user_off", name);
+    return { done: `Нэвтрэх эрх хаагдлаа.${await logMove(me, name, moved)}` };
   });
 }
 
-export async function setActiveAction(userId: string, active: boolean): Promise<UserState> {
-  return run(async (companyId, selfId) => {
-    if (userId === selfId && !active) return { error: "Өөрийгөө хаах боломжгүй." };
-    await setActive(companyId, userId, active);
-    return { done: active ? "Нэвтрэх эрх нээгдлээ." : "Нэвтрэх эрх хаагдлаа." };
+export async function openAction(id: string, version: number): Promise<UserState> {
+  return run(async (me) => {
+    await audit(me, "user_on", await openAccess(me, id, Number(version)));
+    return { done: "Нэвтрэх эрх нээгдлээ." };
   });
 }
 
-export async function resetPasswordAction(userId: string): Promise<UserState> {
-  return run(async (companyId) => {
-    const password = newPassword();
-    await setPassword(companyId, userId, password);
-    return { done: "Шинэ нууц үг үүслээ.", password };
+export async function linkAction(id: string): Promise<UserState> {
+  return run(async (me) => {
+    const { name, token } = await renewLink(me, id);
+    await audit(me, "user_link", name);
+    return { done: "Холбоос үүслээ. Хуучин нууц үг, холбоос хүчингүй болсон.", invite: token };
   });
 }

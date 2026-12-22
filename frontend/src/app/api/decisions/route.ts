@@ -2,26 +2,43 @@
 import type { NextRequest } from "next/server";
 import { currentUser } from "@/lib/server/auth";
 import { DecisionError, listRows, saveRows } from "@/lib/server/decisions-store";
-import { invalid, jsonBody, signedOut } from "@/lib/server/http";
+import { invalid, jsonBody, refused, signedOut } from "@/lib/server/http";
+import { failed } from "@/lib/server/problem";
 import type { DecisionStatus } from "@/lib/decisions";
+import { can } from "@/lib/roles";
+import { audit } from "@/lib/server/audit";
 
 export async function GET(req: NextRequest) {
   const u = await currentUser();
   if (!u) return signedOut();
+  if (!can(u.role, "history")) return refused();
   const status = req.nextUrl.searchParams.get("status");
   if (status && status !== "accepted" && status !== "review" && status !== "resolved") return invalid("Буруу төлөв.");
   const limit = Number(req.nextUrl.searchParams.get("limit") ?? 200) || 200;
-  return Response.json(await listRows(u, (status as DecisionStatus | null) ?? undefined, limit));
+  try {
+    return Response.json(await listRows(u, (status as DecisionStatus | null) ?? undefined, limit));
+  } catch (e) {
+    return failed("code list", e);
+  }
+}
+
+/** "Leather bag ба өөр 2": which goods, for the action log. */
+function products(body: unknown, saved: number): string {
+  const first = (body as { rows: { description?: unknown }[] }).rows[0]?.description;
+  return `${String(first ?? "").trim().slice(0, 160)}${saved > 1 ? ` ба өөр ${saved - 1}` : ""}`;
 }
 
 export async function POST(req: NextRequest) {
   const u = await currentUser();
   if (!u) return signedOut();
+  if (!can(u.role, "classify")) return refused();
   const body = await jsonBody(req);
   try {
-    return Response.json({ saved: await saveRows(u, (body as { rows?: unknown } | null)?.rows) });
+    const saved = await saveRows(u, (body as { rows?: unknown } | null)?.rows);
+    if (saved > 0) await audit(u, "codes", products(body, saved));
+    return Response.json({ saved });
   } catch (e) {
     if (e instanceof DecisionError) return Response.json({ detail: e.message }, { status: e.status });
-    throw e;
+    return failed("saving codes", e);
   }
 }

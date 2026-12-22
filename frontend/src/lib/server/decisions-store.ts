@@ -1,11 +1,15 @@
 // A company's approved and sent-for-checking codes. Every call is scoped to the actor's company and role.
 // The rules live here once; the rows live in Supabase on the live site, or in the local SQLite file.
-import { can, canResolve, isRole, type Role } from "../roles";
+import { randomUUID } from "node:crypto";
+import { can, holderOf, isRole, type EventKind, type Role } from "../roles";
 import type { Decision, DecisionStatus } from "../decisions";
+import type { Fact } from "../stats";
+import { CHANGE_REASON, ESCALATE_REASON, isChangeReason, isCorrection, isEscalateReason, isMissingFact, type ChangeReason, type EscalateReason, type MissingFact } from "../review-reasons";
+import { natFor, natsOf } from "./nat-codes";
 import { getDb } from "./db";
 import { assertStorage, q, remote, rest } from "./rest";
 
-export type Actor = { id: string; companyId: string; role: Role };
+export type Actor = { id: string; companyId: string; role: Role; /** Also runs the company; see roles.ts. */ admin?: boolean };
 
 export class DecisionError extends Error {
   status: 403 | 404 | 409 | 422;
@@ -56,7 +60,8 @@ function clean(r: unknown, role: Role): Clean {
     status: can(role, "approve") ? o.status : "review",
     candidates: JSON.parse(candidates),
     note: optStr(o.note, 1000),
-    nat_code: nat,
+    // One that is not under these 6 digits is not kept; the only one there is needs no choosing.
+    nat_code: natFor(chosen, nat),
     model: optStr(o.model, 100),
     prompt_version: optStr(o.prompt_version, 100),
     tariff_edition: optStr(o.tariff_edition, 100),
@@ -66,17 +71,29 @@ function clean(r: unknown, role: Role): Clean {
 }
 
 type Filter = { companyId: string; userId?: string; status?: DecisionStatus; senders?: Role[]; limit: number };
+/** A hand-over: `escalate` goes to a senior; `return` and `resolve` are the senior's answers. */
+export type DecisionEvent = { id: string; company_id: string; decision_id: string; user_id: string; kind: EventKind; text: string; created_at: string; seen_at: string | null; /** escalate: why. */ reason: EscalateReason | null; /** escalate, return: what is not known about the product. */ missing: MissingFact[] };
 type Memory = { description: string; chosen_code: string };
+
+type Head = { submitted_role: unknown; chosen_code: string; nat_code: string | null; user_id: string; status: string; description: string };
+/** What was sent and why it was wrong. */
+type Correction = { from: string; why: ChangeReason };
 
 /** Where the rows are kept. */
 type Repo = {
   /** Inserts the rows that are not stored yet, all or none; returns how many were new. */
   insert(actor: Actor, rows: Clean[]): Promise<number>;
   list(f: Filter): Promise<Decision[]>;
-  memory(companyId: string, limit: number): Promise<Memory[]>;
-  head(id: string, companyId: string): Promise<{ status: string; submitted_role: unknown } | null>;
+  memory(companyId: string, limit: number, userId?: string): Promise<Memory[]>;
+  /** Rows since a moment, newest first, without the bulky candidates. */
+  facts(companyId: string, since: string, limit: number): Promise<Fact[]>;
+  head(id: string, companyId: string): Promise<Head | null>;
+  /** Newest first: the company's recent ones, or one code's. */
+  events(companyId: string, decision?: string): Promise<DecisionEvent[]>;
+  addEvent(e: DecisionEvent): Promise<void>;
+  seeEvents(companyId: string, decision: string, at: string): Promise<void>;
   /** Settles a row still in review; null when it is not (any more). */
-  resolve(actor: Actor, id: string, chosen: string, note: string | null): Promise<Decision | null>;
+  resolve(actor: Actor, id: string, chosen: string, nat: string | null, note: string | null, fix: Correction | null): Promise<Decision | null>;
 };
 
 function toDecision(r: Record<string, unknown>): Decision {
@@ -92,7 +109,7 @@ function toDecision(r: Record<string, unknown>): Decision {
     chosen_code: String(r.chosen_code),
     changed: r.suggested_code !== r.chosen_code,
     status: r.status as DecisionStatus,
-    candidates: typeof r.candidates === "string" ? JSON.parse(r.candidates) : (r.candidates as Decision["candidates"]),
+    candidates: listIn(r.candidates) as Decision["candidates"],
     note: r.note == null ? null : String(r.note),
     resolved_at: r.resolved_at == null ? null : String(r.resolved_at),
     user_id: String(r.user_id),
@@ -106,8 +123,26 @@ function toDecision(r: Record<string, unknown>): Decision {
     created_by_name: String(by ?? ""),
     resolved_by_name: resolver == null ? null : String(resolver),
     submitted_role: role,
+    changed_from: r.changed_from == null ? null : String(r.changed_from),
+    change_reason: isChangeReason(r.change_reason) ? r.change_reason : null,
   };
 }
+
+/** A stored list. One row that cannot be read is shown without it; it must not take the whole page down. */
+function listIn(v: unknown): unknown[] {
+  try {
+    const l = typeof v === "string" ? JSON.parse(v) : v;
+    return Array.isArray(l) ? l : [];
+  } catch {
+    return [];
+  }
+}
+
+function toEvent(r: Record<string, unknown>): DecisionEvent {
+  return { ...(r as unknown as DecisionEvent), reason: isEscalateReason(r.reason) ? r.reason : null, missing: listIn(r.missing).filter(isMissingFact) };
+}
+
+const FACT = "id,created_at,description,suggested_code,chosen_code,status,confidence,submitted_role,user_id,resolved_by,resolved_at,changed_from,change_reason";
 
 const SQL = `SELECT d.*, u.name AS created_by_name, r.name AS resolved_by_name
   FROM decisions d JOIN users u ON u.id = d.user_id LEFT JOIN users r ON r.id = d.resolved_by`;
@@ -158,25 +193,43 @@ const sqlite: Repo = {
       .all(...args)
       .map(toDecision);
   },
-  async memory(companyId, limit) {
+  async memory(companyId, limit, userId) {
     return getDb()
       .prepare(
         `SELECT description, chosen_code FROM decisions WHERE company_id = ? AND status IN ('accepted','resolved')
-         ORDER BY created_at DESC, rowid DESC LIMIT ?`,
+         ${userId ? "AND user_id = ?" : ""} ORDER BY created_at DESC, rowid DESC LIMIT ?`,
       )
-      .all(companyId, limit)
+      .all(...(userId ? [companyId, userId, limit] : [companyId, limit]))
       .map((r) => ({ description: String(r.description), chosen_code: String(r.chosen_code) }));
   },
-  async head(id, companyId) {
-    const r = getDb().prepare("SELECT status, submitted_role FROM decisions WHERE id = ? AND company_id = ?").get(id, companyId);
-    return r ? { status: String(r.status), submitted_role: r.submitted_role } : null;
+  async facts(companyId, since, limit) {
+    return getDb()
+      .prepare(`SELECT ${FACT} FROM decisions WHERE company_id = ? AND created_at >= ? ORDER BY created_at DESC, rowid DESC LIMIT ?`)
+      .all(companyId, since, limit) as unknown as Fact[];
   },
-  async resolve(actor, id, chosen, note) {
+  async head(id, companyId) {
+    const r = getDb().prepare("SELECT submitted_role, chosen_code, nat_code, user_id, status, description FROM decisions WHERE id = ? AND company_id = ?").get(id, companyId);
+    return (r as unknown as Head) ?? null;
+  },
+  async events(companyId, decision) {
+    return getDb()
+      .prepare(`SELECT * FROM decision_events WHERE company_id = ? ${decision ? "AND decision_id = ?" : ""} ORDER BY created_at DESC, rowid DESC LIMIT 1000`)
+      .all(...(decision ? [companyId, decision] : [companyId])).map(toEvent);
+  },
+  async addEvent(e) {
+    getDb()
+      .prepare("INSERT INTO decision_events (id, company_id, decision_id, user_id, kind, text, created_at, seen_at, reason, missing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(e.id, e.company_id, e.decision_id, e.user_id, e.kind, e.text, e.created_at, e.seen_at, e.reason, JSON.stringify(e.missing));
+  },
+  async seeEvents(companyId, decision, at) {
+    getDb().prepare("UPDATE decision_events SET seen_at = ? WHERE company_id = ? AND decision_id = ? AND seen_at IS NULL").run(at, companyId, decision);
+  },
+  async resolve(actor, id, chosen, nat, note, fix) {
     const r = getDb()
       .prepare(
-        "UPDATE decisions SET status = 'resolved', chosen_code = ?, note = ?, resolved_at = ?, resolved_by = ? WHERE id = ? AND company_id = ? AND status = 'review'",
+        "UPDATE decisions SET status = 'resolved', chosen_code = ?, nat_code = ?, note = ?, resolved_at = ?, resolved_by = ?, changed_from = ?, change_reason = ? WHERE id = ? AND company_id = ? AND status = 'review'",
       )
-      .run(chosen, note, new Date().toISOString(), actor.id, id, actor.companyId);
+      .run(chosen, nat, note, new Date().toISOString(), actor.id, fix?.from ?? null, fix?.why ?? null, id, actor.companyId);
     if (Number(r.changes) === 0) return null;
     return toDecision(getDb().prepare(`${SQL} WHERE d.id = ?`).get(id)!);
   },
@@ -220,19 +273,40 @@ const supabase: Repo = {
     const rows = await rest<Record<string, unknown>[]>(`app_decisions?${parts.join("&")}&select=*,${NAMES}&order=created_at.desc,seq.desc&limit=${f.limit}`);
     return rows.map(toDecision);
   },
-  async memory(companyId, limit) {
+  async memory(companyId, limit, userId) {
     return rest<Memory[]>(
-      `app_decisions?company_id=eq.${q(companyId)}&status=in.(accepted,resolved)&select=description,chosen_code&order=created_at.desc,seq.desc&limit=${limit}`,
+      `app_decisions?company_id=eq.${q(companyId)}&status=in.(accepted,resolved)${userId ? `&user_id=eq.${q(userId)}` : ""}&select=description,chosen_code&order=created_at.desc,seq.desc&limit=${limit}`,
     );
   },
+  async facts(companyId, since, limit) {
+    // PostgREST answers at most 1,000 rows at a time.
+    const out: Fact[] = [];
+    while (out.length < limit) {
+      const page = await rest<Fact[]>(
+        `app_decisions?company_id=eq.${q(companyId)}&created_at=gte.${q(since)}&select=${FACT}&order=created_at.desc,seq.desc&limit=1000&offset=${out.length}`,
+      );
+      out.push(...page);
+      if (page.length < 1000) break;
+    }
+    return out;
+  },
   async head(id, companyId) {
-    const [r] = await rest<{ status: string; submitted_role: unknown }[]>(`app_decisions?id=eq.${q(id)}&company_id=eq.${q(companyId)}&select=status,submitted_role`);
+    const [r] = await rest<Head[]>(`app_decisions?id=eq.${q(id)}&company_id=eq.${q(companyId)}&select=submitted_role,chosen_code,nat_code,user_id,status,description`);
     return r ?? null;
   },
-  async resolve(actor, id, chosen, note) {
+  async events(companyId, decision) {
+    return (await rest<Record<string, unknown>[]>(`app_decision_events?company_id=eq.${q(companyId)}${decision ? `&decision_id=eq.${q(decision)}` : ""}&select=*&order=created_at.desc&limit=1000`)).map(toEvent);
+  },
+  async addEvent(e) {
+    await rest("app_decision_events", { method: "POST", body: e, prefer: "return=minimal" });
+  },
+  async seeEvents(companyId, decision, at) {
+    await rest(`app_decision_events?company_id=eq.${q(companyId)}&decision_id=eq.${q(decision)}&seen_at=is.null`, { method: "PATCH", body: { seen_at: at }, prefer: "return=minimal" });
+  },
+  async resolve(actor, id, chosen, nat, note, fix) {
     const [r] = await rest<Record<string, unknown>[]>(`app_decisions?id=eq.${q(id)}&company_id=eq.${q(actor.companyId)}&status=eq.review&select=*,${NAMES}`, {
       method: "PATCH",
-      body: { status: "resolved", chosen_code: chosen, note, resolved_at: new Date().toISOString(), resolved_by: actor.id },
+      body: { status: "resolved", chosen_code: chosen, nat_code: nat, note, resolved_at: new Date().toISOString(), resolved_by: actor.id, changed_from: fix?.from ?? null, change_reason: fix?.why ?? null },
       prefer: "return=representation",
     });
     return r ? toDecision(r) : null;
@@ -249,38 +323,136 @@ export async function saveRows(actor: Actor, rows: unknown): Promise<number> {
   if (!Array.isArray(rows) || rows.length === 0 || rows.length > MAX_ROWS) {
     throw new DecisionError("Буруу мэдээлэл: мөрүүд", 422);
   }
-  return repo().insert(actor, rows.map((r) => clean(r, actor.role)));
+  const added = await repo().insert(actor, rows.map((r) => clean(r, actor.role)));
+  // A declarant's own open codes go straight to a senior, with the reason if one was given.
+  const sent = actor.role === "broker" ? (rows as { id: string; status: string; why?: unknown }[]).filter((r) => r.status === "review" && isEscalateReason(r.why)) : [];
+  if (sent.length > 0) {
+    const told = new Set((await repo().events(actor.companyId)).map((e) => e.decision_id));
+    for (const r of sent) if (!told.has(r.id)) await addEvent(actor, r.id, "escalate", "", { reason: r.why as EscalateReason });
+  }
+  return added;
 }
+
+/** A client's row without what is the company's own: how the AI got there, who checked it, and the checker's note. */
+const forClient = (d: Decision): Decision => ({
+  ...d,
+  candidates: [],
+  note: d.status === "resolved" ? null : d.note,
+  resolved_by: null,
+  resolved_by_name: null,
+  model: null,
+  prompt_version: null,
+  confidence: null,
+  reason: null,
+  changed_from: null,
+  change_reason: null,
+});
 
 /**
  * The company's rows, newest first. A client sees only their own. For the review queue a declarant
  * gets only what clients and sales sent, since a declarant's own rows go up to a senior.
  */
-export function listRows(actor: Actor, status?: DecisionStatus, limit = 200): Promise<Decision[]> {
-  return repo().list({
+export async function listRows(actor: Actor, status?: DecisionStatus, limit = 200): Promise<Decision[]> {
+  const rows = await repo().list({
     companyId: actor.companyId,
     userId: actor.role === "client" ? actor.id : undefined,
     status,
     senders: status === "review" && actor.role === "broker" ? ["client", "sales"] : undefined,
     limit: Math.max(1, Math.min(limit, 1000)),
   });
+  return actor.role === "client" ? rows.map(forClient) : rows;
 }
 
-/** Latest approved code per description, for the company's memory. */
+/** Latest approved code per description, for the company's memory. A client gets only their own goods, not other clients'. */
 export function memoryRows(actor: Actor, limit = 5000): Promise<Memory[]> {
-  return repo().memory(actor.companyId, Math.max(1, Math.min(limit, 20_000)));
+  return repo().memory(actor.companyId, Math.max(1, Math.min(limit, 20_000)), actor.role === "client" ? actor.id : undefined);
 }
 
-/** Settles a row sent for checking. Only once, and only by someone allowed to check that sender's rows. */
-export async function resolveRow(actor: Actor, id: string, chosen: string, note: string | null): Promise<Decision> {
+export const STATS_DAYS = 30;
+
+/** The company's last 30 days, for the dashboards of those who see all of it. */
+export async function recentFacts(actor: Actor, now = Date.now()): Promise<Fact[]> {
+  if (actor.role === "client") throw new DecisionError("Энэ үйлдлийг хийх эрхгүй байна.", 403);
+  return repo().facts(actor.companyId, new Date(now - STATS_DAYS * 86_400_000).toISOString(), 5000);
+}
+
+/**
+ * Settles a row sent for checking. Only once, and only by someone allowed to check that sender's rows.
+ * Without `nat` the sender's 8-digit code stays, if it still belongs to the chosen 6 digits.
+ */
+export async function resolveRow(actor: Actor, id: string, chosen: string, note: string | null, nat: string | null = null, why: unknown = null): Promise<Decision> {
   if (!HS6.test(chosen)) throw new DecisionError("Буруу мэдээлэл: код", 422);
   if (note !== null && note.length > 1000) throw new DecisionError("Буруу мэдээлэл: тэмдэглэл", 422);
-  if (!ID.test(id)) throw new DecisionError("Бараа олдсонгүй.", 404);
-  const row = await repo().head(id, actor.companyId);
-  if (!row) throw new DecisionError("Бараа олдсонгүй.", 404);
-  const sender = isRole(row.submitted_role) ? row.submitted_role : "broker";
-  if (!canResolve(actor.role, sender)) throw new DecisionError("Энэ барааг ахлах мэргэжилтэн шийднэ.", 403);
-  const done = await repo().resolve(actor, id, chosen, note);
+  if (!can(actor.role, "review")) throw new DecisionError("Энэ үйлдлийг хийх эрхгүй байна.", 403);
+  const { row, holder, asker } = await handover(actor, id);
+  if (actor.role === "broker" && holder === "senior") throw new DecisionError("Энэ барааг ахлах мэргэжилтэн шийднэ.", 403);
+  inReview(row);
+  // Every settled code is a real 8-digit one, under the 6 digits it stands with.
+  if (natsOf(chosen).length === 0) throw new DecisionError("БТКУС-д ийм 6 оронтой код алга.", 422);
+  if (nat !== null && natFor(chosen, nat) !== nat) throw new DecisionError("8 оронтой код энэ 6 оронтой кодод хамаарахгүй байна.", 422);
+  const full = nat ?? natFor(chosen, row.nat_code);
+  if (!full) throw new DecisionError("8 оронтой кодоо сонгоно уу.", 422);
+  const fixes = isCorrection({ code: row.chosen_code, nat: row.nat_code }, { code: chosen, nat: full });
+  if (fixes && !isChangeReason(why)) throw new DecisionError("Кодыг яагаад зассанаа сонгоно уу.", 422);
+  if (fixes && why === "other" && !note) throw new DecisionError("Засварын шалтгаанаа тэмдэглэлд бичнэ үү.", 422);
+  const from = row.nat_code?.startsWith(row.chosen_code) ? row.nat_code : row.chosen_code;
+  const done = await repo().resolve(actor, id, chosen, full, note, fixes ? { from, why: why as ChangeReason } : null);
   if (!done) throw new DecisionError("Энэ барааг аль хэдийн хянасан байна. Жагсаалтаа шинэчилнэ үү.", 409);
+  // The declarant who asked is told how it ended.
+  if (holder === "senior" && asker && asker !== actor.id) await addEvent(actor, id, "resolve", [fixes && CHANGE_REASON[why as ChangeReason], note].filter(Boolean).join(". "));
   return done;
 }
+
+/** A code in the company with whose turn it is, and the declarant who handed it to a senior, if one did. */
+async function handover(actor: Actor, id: string) {
+  const row = ID.test(id) ? await repo().head(id, actor.companyId) : null;
+  if (!row) throw new DecisionError("Бараа олдсонгүй.", 404);
+  const events = await repo().events(actor.companyId, id);
+  const sender = isRole(row.submitted_role) ? row.submitted_role : "broker";
+  const asker = events.find((e) => e.kind === "escalate")?.user_id ?? (sender === "broker" ? row.user_id : null);
+  return { row, holder: holderOf(sender, events[0]?.kind), asker };
+}
+
+const addEvent = (actor: Actor, decision: string, kind: EventKind, text: string, { reason = null, missing = [] }: { reason?: EscalateReason | null; missing?: MissingFact[] } = {}) =>
+  repo().addEvent({ id: randomUUID(), company_id: actor.companyId, decision_id: decision, user_id: actor.id, kind, text, created_at: new Date().toISOString(), seen_at: null, reason, missing });
+
+const words = (text: string) => {
+  const t = text.trim();
+  if (!t || t.length > 1000) throw new DecisionError("Тайлбараа бичнэ үү.", 422);
+  return t;
+};
+const inReview = (row: Head) => {
+  if (row.status !== "review") throw new DecisionError("Энэ барааг аль хэдийн хянасан байна. Жагсаалтаа шинэчилнэ үү.", 409);
+};
+
+const factsOf = (v: unknown): MissingFact[] => (Array.isArray(v) ? [...new Set(v.filter(isMissingFact))] : []);
+
+/** What goes with a hand-over: the reason, what is not known, and a few words. */
+export type Words = { reason?: unknown; missing?: unknown; text: string };
+
+/** A declarant hands a code to a senior and says why, or adds to what they said. Returns the product and the reason, for the action log. */
+export async function escalateRow(actor: Actor, id: string, w: Words): Promise<string> {
+  if (actor.role !== "broker") throw new DecisionError("Энэ үйлдлийг хийх эрхгүй байна.", 403);
+  const { row, holder, asker } = await handover(actor, id);
+  inReview(row);
+  if (holder === "senior" && asker !== actor.id) throw new DecisionError("Энэ бараа ахлахад байна.", 409);
+  if (!isEscalateReason(w.reason)) throw new DecisionError("Шилжүүлэх шалтгаанаа сонгоно уу.", 422);
+  const text = w.reason === "other" || w.text.trim() ? words(w.text) : "";
+  await addEvent(actor, id, "escalate", text, { reason: w.reason, missing: factsOf(w.missing) });
+  return `${row.description.slice(0, 120)}: ${ESCALATE_REASON[w.reason]}`;
+}
+
+/** A senior hands it back with an answer: the declarant settles it. */
+export async function returnRow(actor: Actor, id: string, w: Words): Promise<string> {
+  if (actor.role !== "senior") throw new DecisionError("Энэ үйлдлийг хийх эрхгүй байна.", 403);
+  const text = words(w.text);
+  const { row, holder } = await handover(actor, id);
+  inReview(row);
+  if (holder !== "senior") throw new DecisionError("Энэ бараа мэдүүлэгчид байна.", 409);
+  await addEvent(actor, id, "return", text, { missing: factsOf(w.missing) });
+  return `${row.description.slice(0, 120)}: ${text}`;
+}
+
+/** For the server's own use: the company's recent hand-overs, newest first. */
+export const listEvents = (companyId: string) => repo().events(companyId);
+export const seeEvents = (companyId: string, decision: string) => repo().seeEvents(companyId, decision, new Date().toISOString());

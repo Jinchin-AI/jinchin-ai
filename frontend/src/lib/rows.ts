@@ -4,6 +4,7 @@ import type { ClarifyStep } from "./clarify";
 import { FLAG_LABEL, flagDiff, flagsOf, requiredUnit, unitStatus, type Flag } from "./border";
 import { narrowNats, natFromDetails } from "./details";
 import { isNatOf, REVIEW_THRESHOLD } from "./hs";
+import type { EscalateReason } from "./review-reasons";
 import type { MemoryHit } from "./memory";
 import type { RowPack } from "./packing";
 import type { LineInfo } from "./spreadsheet";
@@ -28,6 +29,8 @@ export type Row = {
   /** Ready as soon as it was classified, without the clerk. */
   auto: boolean;
   edited: boolean;
+  /** Why a declarant hands it to a senior. */
+  why?: EscalateReason;
   /** The AI's questions the clerk answered, oldest first. */
   clarified?: ClarifyStep[];
   /** Quantity, unit and origin from the invoice row, when uploaded. */

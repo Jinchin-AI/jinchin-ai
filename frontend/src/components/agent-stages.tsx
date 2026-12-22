@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { CheckIcon } from "./icons";
+import { useCalm } from "./use-calm";
 
 const CYRILLIC = /[Ѐ-ӿ]/;
 
@@ -28,6 +29,7 @@ export function AgentStages({ text, layout = "line", stepMs = 900 }: { text: str
   const searchAt = stages.findIndex((s) => s.startsWith("5,613"));
   const [n, setN] = useState(0);
   const [count, setCount] = useState(ALL);
+  const calm = useCalm();
 
   useEffect(() => {
     const id = setInterval(() => setN((v) => Math.min(v + 1, stages.length - 1)), stepMs);
@@ -36,7 +38,7 @@ export function AgentStages({ text, layout = "line", stepMs = 900 }: { text: str
 
   // While searching, count the candidates down from every code to the agent's shortlist.
   useEffect(() => {
-    if (n !== searchAt) return;
+    if (calm || n !== searchAt) return;
     let raf = 0;
     const t0 = performance.now();
     const tick = (t: number) => {
@@ -46,11 +48,11 @@ export function AgentStages({ text, layout = "line", stepMs = 900 }: { text: str
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [n, searchAt, stepMs]);
+  }, [n, searchAt, stepMs, calm]);
 
-  const shown = n < searchAt ? ALL : n > searchAt ? SHORTLIST : count;
+  const shown = n < searchAt ? ALL : n > searchAt || calm ? SHORTLIST : count;
   const counter = (
-    <span className="tabular rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">
+    <span className="tabular rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand-strong">
       {shown.toLocaleString("en-US")} код
     </span>
   );
@@ -73,7 +75,7 @@ export function AgentStages({ text, layout = "line", stepMs = 900 }: { text: str
         <li
           key={s}
           className={`flex items-center gap-2 transition-colors ${
-            k < n ? "text-ink/60" : k === n ? "font-semibold text-ink" : "text-ink/35"
+            k < n ? "text-ink/65" : k === n ? "font-semibold text-ink" : "text-ink/35"
           }`}
         >
           {k < n ? (

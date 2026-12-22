@@ -106,7 +106,7 @@ export function Lookup() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Жишээ нь: эрэгтэй хөвөн сүлжмэл футболк"
-          className="w-full min-w-0 rounded-full border sm:flex-1 border-ink/20 bg-paper px-[18px] py-[14px] text-[15px] placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
+          className="w-full min-w-0 rounded-full border sm:flex-1 border-ink/20 bg-paper px-[18px] py-[14px] text-[15px] placeholder:text-ink/65 focus:border-brand focus:outline-2 focus:outline-brand/25"
         />
         <button
           type="submit"

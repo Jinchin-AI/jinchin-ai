@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
-import { Quote } from "@/components/quote";
-
-export const metadata: Metadata = { title: "Үнийн санал" };
+// The old address of the quote page.
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return <Quote />;
+  redirect("/quotes/new");
 }

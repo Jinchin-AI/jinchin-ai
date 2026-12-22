@@ -28,12 +28,16 @@ export function CodeInput({ label, onCode, onCancel }: { label: string; onCode: 
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter") submit();
+          if (e.key === "Enter") {
+            // The field may stand inside a larger form.
+            e.preventDefault();
+            submit();
+          }
           if (e.key === "Escape") onCancel();
         }}
         placeholder="0000.00.00"
         aria-label={label}
-        className="tabular w-28 rounded-lg border border-ink/20 bg-paper px-2 py-1 text-ink placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
+        className="tabular w-28 rounded-lg border border-ink/20 bg-paper px-2 py-1 text-ink placeholder:text-ink/65 focus:border-brand focus:outline-2 focus:outline-brand/25"
       />
       <button
         type="button"

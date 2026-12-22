@@ -22,6 +22,9 @@ before(async () => {
   }
   A.client2 = await users.addUser(admin.companyId, { name: "client2", email: "client2@a.test", role: "client", password: "password1" });
   B.admin = await users.createCompany({ company: "B ХХК", name: "B", email: "admin@b.test", password: "password1" });
+  // An outsider with every professional right: what stops them is the company, not the role.
+  await users.setAccess(B.admin.companyId, B.admin.id, { role: "senior", admin: true });
+  B.admin = await users.getUser(B.admin.id);
 });
 
 const row = (over = {}) => ({
@@ -52,7 +55,9 @@ test("a declarant's approved row stays approved and feeds the company memory", a
   const r = row({ description: "Steel bolts M8", suggested_code: "731815", chosen_code: "731815", nat_code: null });
   await saveRows(A.broker, [r]);
   assert.equal((await listRows(A.broker)).find((d) => d.id === r.id).status, "accepted");
-  assert.ok((await memoryRows(A.client)).some((m) => m.description === "Steel bolts M8"));
+  assert.ok((await memoryRows(A.sales)).some((m) => m.description === "Steel bolts M8"));
+  // A client gets only their own goods: another client's list is not theirs to read.
+  assert.ok(!(await memoryRows(A.client)).some((m) => m.description === "Steel bolts M8"));
   assert.ok(!(await memoryRows(B.admin)).some((m) => m.description === "Steel bolts M8"));
 });
 
@@ -98,7 +103,7 @@ test("settling: only once, only by the right person, only inside the company", a
   await assert.rejects(resolveRow(A.broker, fromClient.id, "61091", null), (e) => e.status === 422);
   await assert.rejects(resolveRow(A.broker, "not-an-id", "610910", null), (e) => e.status === 404);
 
-  const done = await resolveRow(A.broker, fromClient.id, "610990", "Нэхмэл биш, сүлжмэл");
+  const done = await resolveRow(A.broker, fromClient.id, "610990", "Нэхмэл биш, сүлжмэл", "61099010", "material");
   assert.equal(done.status, "resolved");
   assert.equal(done.chosen_code, "610990");
   assert.equal(done.changed, true);

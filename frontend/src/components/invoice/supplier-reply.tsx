@@ -116,7 +116,7 @@ export function SupplierReply({ onRead, onUndo, onClose }: {
           <ol className="mt-5 border-t border-ink/15">
             {list.map((o, i) => (
               <li key={o.line} style={{ animationDelay: `${i * 140}ms` }} className="anim-row-in grid grid-cols-[2rem_minmax(0,1fr)] gap-x-2 border-b border-ink/15 py-4 text-[15px]">
-                <span className="tabular text-ink/60">{o.line}</span>
+                <span className="tabular text-ink/65">{o.line}</span>
                 <div className="min-w-0">
                   <p className="font-semibold break-words">{o.product}</p>
                   {o.answer ? (
@@ -130,7 +130,7 @@ export function SupplierReply({ onRead, onUndo, onClose }: {
                         <p className="mt-1 break-words">
                           {o.from && o.to && o.from.code !== o.to.code && (
                             <>
-                              <s className="tabular text-ink/55">{o.from.code}</s> <span aria-hidden>→</span>{" "}
+                              <s className="tabular text-ink/65">{o.from.code}</s> <span aria-hidden>→</span>{" "}
                             </>
                           )}
                           <span className="tabular font-semibold">{o.to?.code}</span> <span className="text-ink/70">{o.to?.name}</span>{" "}

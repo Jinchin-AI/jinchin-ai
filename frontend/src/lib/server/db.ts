@@ -46,6 +46,150 @@ const MIGRATIONS = [
      reason TEXT
    );
    CREATE INDEX decisions_company ON decisions(company_id, created_at DESC);`,
+  // Shipments, what is said about them, and the action log (live site: docs/supabase_v4_shipments.sql).
+  `CREATE TABLE shipments (
+     id TEXT PRIMARY KEY,
+     company_id TEXT NOT NULL REFERENCES companies(id),
+     created_by TEXT NOT NULL REFERENCES users(id),
+     client_id TEXT REFERENCES users(id),
+     assigned_to TEXT REFERENCES users(id),
+     name TEXT NOT NULL,
+     status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','checking','waiting','declared','released')),
+     lines TEXT NOT NULL,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   );
+   CREATE INDEX shipments_company ON shipments(company_id, updated_at DESC);
+   CREATE TABLE shipment_messages (
+     id TEXT PRIMARY KEY,
+     company_id TEXT NOT NULL REFERENCES companies(id),
+     shipment_id TEXT NOT NULL REFERENCES shipments(id),
+     user_id TEXT NOT NULL REFERENCES users(id),
+     kind TEXT NOT NULL CHECK (kind IN ('message','document')),
+     text TEXT NOT NULL,
+     created_at TEXT NOT NULL,
+     done_at TEXT
+   );
+   CREATE INDEX shipment_messages_company ON shipment_messages(company_id, created_at DESC);
+   CREATE TABLE audit (
+     id TEXT PRIMARY KEY,
+     company_id TEXT NOT NULL REFERENCES companies(id),
+     user_id TEXT NOT NULL REFERENCES users(id),
+     action TEXT NOT NULL,
+     detail TEXT NOT NULL,
+     created_at TEXT NOT NULL
+   );
+   CREATE INDEX audit_company ON audit(company_id, created_at DESC);`,
+  // Demo requests from the public start page (live site: docs/supabase_v6_demo_requests.sql).
+  `CREATE TABLE demo_requests (
+     id TEXT PRIMARY KEY,
+     name TEXT NOT NULL,
+     company TEXT NOT NULL,
+     email TEXT NOT NULL,
+     phone TEXT,
+     message TEXT,
+     created_at TEXT NOT NULL
+   );`,
+  "ALTER TABLE demo_requests ADD COLUMN monthly_volume TEXT;",
+  // Questions to the client, their answers, and when each status was set (live site: docs/supabase_v7_clarifications.sql).
+  // SQLite cannot change a CHECK, so the table is made again with the same rows.
+  `CREATE TABLE shipment_messages_new (
+     id TEXT PRIMARY KEY,
+     company_id TEXT NOT NULL REFERENCES companies(id),
+     shipment_id TEXT NOT NULL REFERENCES shipments(id),
+     user_id TEXT NOT NULL REFERENCES users(id),
+     kind TEXT NOT NULL CHECK (kind IN ('message','document','question','answer','status')),
+     text TEXT NOT NULL,
+     line INTEGER,
+     reply_to TEXT,
+     created_at TEXT NOT NULL,
+     done_at TEXT
+   );
+   INSERT INTO shipment_messages_new (id, company_id, shipment_id, user_id, kind, text, created_at, done_at)
+     SELECT id, company_id, shipment_id, user_id, kind, text, created_at, done_at FROM shipment_messages ORDER BY created_at, rowid;
+   DROP TABLE shipment_messages;
+   ALTER TABLE shipment_messages_new RENAME TO shipment_messages;
+   CREATE INDEX shipment_messages_company ON shipment_messages(company_id, created_at DESC);`,
+  // Hand-overs between declarants and seniors; who took a shipment and which invoices joined it (live site: docs/supabase_v8_review.sql).
+  `CREATE TABLE decision_events (
+     id TEXT PRIMARY KEY,
+     company_id TEXT NOT NULL REFERENCES companies(id),
+     decision_id TEXT NOT NULL REFERENCES decisions(id),
+     user_id TEXT NOT NULL REFERENCES users(id),
+     kind TEXT NOT NULL CHECK (kind IN ('escalate','return','resolve')),
+     text TEXT NOT NULL,
+     created_at TEXT NOT NULL,
+     seen_at TEXT
+   );
+   CREATE INDEX decision_events_company ON decision_events(company_id, created_at DESC);
+   CREATE INDEX decision_events_decision ON decision_events(decision_id);
+   CREATE TABLE shipment_messages_new (
+     id TEXT PRIMARY KEY,
+     company_id TEXT NOT NULL REFERENCES companies(id),
+     shipment_id TEXT NOT NULL REFERENCES shipments(id),
+     user_id TEXT NOT NULL REFERENCES users(id),
+     kind TEXT NOT NULL CHECK (kind IN ('message','document','question','answer','status','assigned','invoice')),
+     text TEXT NOT NULL,
+     line INTEGER,
+     reply_to TEXT,
+     created_at TEXT NOT NULL,
+     done_at TEXT
+   );
+   INSERT INTO shipment_messages_new SELECT id, company_id, shipment_id, user_id, kind, text, line, reply_to, created_at, done_at FROM shipment_messages ORDER BY created_at, rowid;
+   DROP TABLE shipment_messages;
+   ALTER TABLE shipment_messages_new RENAME TO shipment_messages;
+   CREATE INDEX shipment_messages_company ON shipment_messages(company_id, created_at DESC);`,
+  // Why a code was handed on, what is not known about the product, and why a code was corrected (live site: docs/supabase_v9_reasons.sql).
+  `ALTER TABLE decision_events ADD COLUMN reason TEXT;
+   ALTER TABLE decision_events ADD COLUMN missing TEXT;
+   ALTER TABLE decisions ADD COLUMN changed_from TEXT;
+   ALTER TABLE decisions ADD COLUMN change_reason TEXT;`,
+  // Customers' details, saved quotes, and a shipment's deadline and papers (live site: docs/supabase_v10_coordinator.sql).
+  // Every shipment so far was made from an invoice, so that paper is here.
+  `CREATE TABLE customers (
+     user_id TEXT PRIMARY KEY REFERENCES users(id),
+     company_id TEXT NOT NULL REFERENCES companies(id),
+     contact TEXT,
+     phone TEXT,
+     reg_no TEXT,
+     address TEXT,
+     note TEXT,
+     updated_at TEXT NOT NULL
+   );
+   CREATE UNIQUE INDEX customers_reg ON customers(company_id, reg_no);
+   CREATE TABLE quotes (
+     id TEXT PRIMARY KEY,
+     company_id TEXT NOT NULL REFERENCES companies(id),
+     created_by TEXT NOT NULL REFERENCES users(id),
+     client_id TEXT REFERENCES users(id),
+     client_name TEXT NOT NULL,
+     number TEXT NOT NULL,
+     status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','sent','accepted','declined')),
+     days INTEGER NOT NULL,
+     issued_on TEXT,
+     valid_until TEXT,
+     total REAL NOT NULL,
+     products INTEGER NOT NULL,
+     input TEXT NOT NULL,
+     sheet TEXT NOT NULL,
+     shipment_id TEXT REFERENCES shipments(id),
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   );
+   CREATE INDEX quotes_company ON quotes(company_id, updated_at DESC);
+   ALTER TABLE shipments ADD COLUMN due TEXT;
+   ALTER TABLE shipments ADD COLUMN papers TEXT NOT NULL DEFAULT '{"invoice":"in"}';`,
+  // An administrator's professional work, the company's profile, and what exactly an action changed (live site: docs/supabase_v11_admin.sql).
+  `ALTER TABLE users ADD COLUMN work_role TEXT CHECK (work_role IN ('senior','broker','sales'));
+   ALTER TABLE companies ADD COLUMN reg_no TEXT;
+   ALTER TABLE companies ADD COLUMN phone TEXT;
+   ALTER TABLE companies ADD COLUMN email TEXT;
+   ALTER TABLE companies ADD COLUMN address TEXT;
+   ALTER TABLE companies ADD COLUMN quote_days INTEGER NOT NULL DEFAULT 7;
+   ALTER TABLE companies ADD COLUMN quote_terms TEXT;
+   ALTER TABLE audit ADD COLUMN old_value TEXT;
+   ALTER TABLE audit ADD COLUMN new_value TEXT;
+   ALTER TABLE audit ADD COLUMN ref TEXT;`,
 ];
 
 let db: DatabaseSync | null = null;

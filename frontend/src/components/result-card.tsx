@@ -17,6 +17,7 @@ import { ConfidenceBadge } from "./confidence-badge";
 import { DecisionMap } from "./decision-map";
 import { AlertIcon, ArrowIcon, CheckIcon, CopyIcon } from "./icons";
 import { LookupCost } from "./lookup-cost";
+import { BEAT, CodeArrives, EASE, m, Moving } from "./motion";
 import { useMe } from "./use-me";
 
 type Decision = "accepted" | "review";
@@ -57,8 +58,8 @@ export function ResultCard({
   // Until the role is known, no decision buttons: a client must never see «Батлах», not even for a moment.
   const known = me !== undefined;
   const approver = me === null || (!!me && can(me.role, "approve"));
-  // A senior or admin checks escalations in the queue; a declarant's own go up and show in the history.
-  const seesQueue = !!me && (me.role === "senior" || me.role === "admin");
+  // A senior checks escalations in the queue; a declarant's own go up and show in the history.
+  const seesQueue = !!me && me.role === "senior";
 
   const chosen = result.candidates.find((c) => c.hs6 === selected) ?? result.candidates[0];
   const changed = selected !== result.code;
@@ -104,6 +105,7 @@ export function ResultCard({
   }
 
   return (
+    <Moving>
     <section aria-label="Үр дүн" className="flex w-full flex-col gap-5 rounded-3xl bg-ink/[0.03] p-5 md:p-8">
       {/* Code + actions */}
       <div className="flex flex-wrap items-center gap-6">
@@ -125,9 +127,9 @@ export function ResultCard({
               className="group inline-flex flex-wrap items-center gap-2 rounded-xl text-left transition-colors hover:text-brand focus-visible:outline-2 focus-visible:outline-brand"
             >
               <span className="tabular text-[40px] leading-none font-bold tracking-[-0.8px] sm:text-[48px]">
-                {nat8 ? formatNatCode(nat8) : formatCode(chosen.hs6)}
+                <CodeArrives key={nat8 ?? chosen.hs6} code={nat8 ?? chosen.hs6} />
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-ink/15 bg-paper px-2 py-1 text-xs font-medium text-ink/60 group-hover:border-brand/40 group-hover:text-brand">
+              <span className="inline-flex items-center gap-1 rounded-full border border-ink/15 bg-paper px-2 py-1 text-xs font-medium text-ink/65 group-hover:border-brand/40 group-hover:text-brand">
                 <CopyIcon className="size-3.5" />
                 {copied ? "Хуулсан" : "Хуулах"}
               </span>
@@ -198,7 +200,7 @@ export function ResultCard({
         <div
           role="status"
           className={`flex flex-wrap items-center gap-2 rounded-2xl px-4 py-3 text-sm ${
-            save.decision === "accepted" || !approver ? "bg-brand/10 text-brand" : "bg-warn/10 text-warn"
+            save.decision === "accepted" || !approver ? "bg-brand/10 text-brand-strong" : "bg-warn/10 text-warn"
           }`}
         >
           {save.decision === "accepted" || !approver ? <CheckIcon className="size-4" /> : <AlertIcon className="size-4" />}
@@ -236,7 +238,7 @@ export function ResultCard({
       {/* The question comes first: its answer can change the code. */}
       {steps.length > 0 && (
         <div className="flex flex-col gap-2 rounded-2xl bg-paper p-5">
-          <p className="text-xs font-medium text-ink/60">Таны хариулт</p>
+          <p className="text-xs font-medium text-ink/65">Таны хариулт</p>
           <ClarifySteps steps={steps} />
         </div>
       )}
@@ -278,7 +280,7 @@ export function ResultCard({
               placeholder="Эсвэл өөрөө бичих…"
               aria-label="Хариултаа бичих"
               disabled={locked}
-              className="min-w-0 flex-1 basis-[160px] disabled:opacity-50 rounded-full border border-ink/20 bg-paper px-3 py-1.5 text-sm placeholder:text-ink/45 focus:border-brand focus:outline-2 focus:outline-brand/25"
+              className="min-w-0 flex-1 basis-[160px] disabled:opacity-50 rounded-full border border-ink/20 bg-paper px-3 py-1.5 text-sm placeholder:text-ink/65 focus:border-brand focus:outline-2 focus:outline-brand/25"
             />
             <button
               type="submit"
@@ -296,18 +298,19 @@ export function ResultCard({
       {/* Chapter → heading → subheading */}
       <ol aria-label="Бүлэг, зүйл, дэд зүйл" className="grid gap-3 md:grid-cols-[1fr_auto_1fr_auto_1fr]">
         {codePath(chosen.hs6, chosen.text_mn || chosen.text).map((step, i, all) => (
-          <li key={step.level} className="contents">
-            <div className="flex flex-col gap-0.5">
+          <li key={`${step.level}${step.code}`} className="contents">
+            {/* Each meaning arrives with its digits above. */}
+            <m.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: i * BEAT, ease: EASE }} className="flex flex-col gap-0.5">
               <span className="text-xs text-ink/70">
                 {step.level} <span className="tabular font-semibold text-ink/80">{step.code}</span>
               </span>
               <span className={`text-sm font-medium ${i === all.length - 1 ? "text-brand" : ""}`}>{step.text}</span>
-            </div>
-            {i < all.length - 1 && <ArrowIcon className="mt-5 hidden size-4 shrink-0 text-ink/50 md:block" />}
+            </m.div>
+            {i < all.length - 1 && <ArrowIcon className="mt-5 hidden size-4 shrink-0 text-ink/65 md:block" />}
           </li>
         ))}
       </ol>
-      {chosen.text_mn && <p className="-mt-2 text-xs text-ink/50">{chosen.text.replaceAll(" > ", " › ")}</p>}
+      {chosen.text_mn && <p className="-mt-2 text-xs text-ink/65">{chosen.text.replaceAll(" > ", " › ")}</p>}
 
       {/* Official gaali.mn 8-digit national codes */}
       {nats.length > 0 && (
@@ -367,7 +370,7 @@ export function ResultCard({
                     <span
                       key={p.kind}
                       title={`${p.name}: гарал үүслийн гэрчилгээтэй бол гаалийн татвар ${percent(p.rate)}`}
-                      className="tabular rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand"
+                      className="tabular rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand-strong"
                     >
                       {p.name} {percent(p.rate)}
                     </span>
@@ -409,7 +412,7 @@ export function ResultCard({
               <summary className="cursor-pointer py-1 font-medium text-ink/70 hover:text-ink">
                 AI-д өгсөн бүлгийн тайлбар ({result.notes_used.map((n) => `${n.chapter}-р бүлэг`).join(", ")})
               </summary>
-              <p className="mt-1 text-xs text-ink/55">
+              <p className="mt-1 text-xs text-ink/65">
                 Үндэслэлд энд байхгүй тайлбар иш татсан бол gaali.mn дээрээс шалгана уу.
               </p>
               {result.notes_used.map((n) => (
@@ -417,7 +420,7 @@ export function ResultCard({
                   key={n.chapter}
                   className="mt-2 max-h-48 overflow-y-auto whitespace-pre-line rounded-lg bg-ink/[0.04] p-3 text-[13px] leading-5 text-ink/80"
                 >
-                  <span className="mb-1 block text-xs font-semibold text-ink/60">{n.chapter}-р бүлэг (эхний хэсэг)</span>
+                  <span className="mb-1 block text-xs font-semibold text-ink/65">{n.chapter}-р бүлэг (эхний хэсэг)</span>
                   {n.excerpt}
                 </blockquote>
               ))}
@@ -444,7 +447,7 @@ export function ResultCard({
                   <span className="tabular w-8 shrink-0 text-[13px] text-ink/70">{c.similarity.toFixed(2)}</span>
                   <span className="line-clamp-2 flex-1 text-sm text-ink/75">{leafText(c.text_mn || c.text)}</span>
                   {c.hs6 === result.code && (
-                    <span className="shrink-0 rounded-full bg-brand/10 px-2 py-0.5 text-xs font-semibold text-brand">
+                    <span className="shrink-0 rounded-full bg-brand/10 px-2 py-0.5 text-xs font-semibold text-brand-strong">
                       AI-ийн санал
                     </span>
                   )}
@@ -452,7 +455,7 @@ export function ResultCard({
               </li>
             ))}
           </ul>
-          <p className="text-xs text-ink/50">Тохирох код дээр дарж сонгоно уу.</p>
+          <p className="text-xs text-ink/65">Тохирох код дээр дарж сонгоно уу.</p>
           {!editing && others.length > shown.length && (
             <button
               type="button"
@@ -467,5 +470,6 @@ export function ResultCard({
 
       <DecisionMap result={result} chosen={chosen.hs6} edited={changed} onPick={choose} disabled={locked || decision !== null} />
     </section>
+    </Moving>
   );
 }

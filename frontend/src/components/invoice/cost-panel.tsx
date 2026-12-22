@@ -24,7 +24,7 @@ export function CostPanel({ s, set, fx, list, onClose }: {
       <div className="flex flex-col gap-3">
         <div className="flex items-baseline gap-3">
           <h2 className="text-base font-semibold">Татвар, өртгийн тооцоо</h2>
-          <button type="button" onClick={onClose} className="ml-auto text-sm text-ink/60 underline-offset-4 hover:underline">
+          <button type="button" onClick={onClose} className="ml-auto text-sm text-ink/65 underline-offset-4 hover:underline">
             Хаах
           </button>
         </div>

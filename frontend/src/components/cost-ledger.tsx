@@ -11,7 +11,7 @@ export function LedgerLine({ name, note, amount, strong }: { name: string; note?
       <dt className="flex min-w-0 flex-1 items-baseline gap-2">
         <span className="min-w-0">
           {name}
-          {note && <span className="tabular ml-1.5 text-xs font-normal text-ink/55">{note}</span>}
+          {note && <span className="tabular ml-1.5 text-xs font-normal text-ink/65">{note}</span>}
         </span>
         <span aria-hidden className="min-w-4 flex-1 border-b border-dotted border-ink/30" />
       </dt>
@@ -60,7 +60,7 @@ export function CostLedger({ cost, qty, measure }: { cost: Cost; qty: number | n
 
 export function EstimateNote() {
   return (
-    <p className="text-xs text-ink/60">
+    <p className="text-xs text-ink/65">
       Ойролцоо тооцоо. Татварын чөлөөлөлт, гаалийн хураамж ороогүй. Татварын хувь хэмжээ: gaali.mn, {TARIFF_DATE}. Мэдүүлэхийн өмнө gaali.mn дээр шалгана уу.
     </p>
   );

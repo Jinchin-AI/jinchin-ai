@@ -3,7 +3,7 @@ import type { ClarifyStep, CodeLabel } from "@/lib/clarify";
 
 function Code({ label, was }: { label: CodeLabel; was?: boolean }) {
   return (
-    <span className={was ? "text-ink/60" : "text-ink/85"}>
+    <span className={was ? "text-ink/65" : "text-ink/85"}>
       <span className="sr-only">{was ? "Өмнөх код: " : "Шинэ код: "}</span>
       <span className="tabular font-semibold">{label.code}</span> {label.name}
     </span>
@@ -17,7 +17,7 @@ export function ClarifySteps({ steps }: { steps: ClarifyStep[] }) {
     <ol aria-label="Таны хариулт" className="flex flex-col gap-2 text-xs">
       {steps.map((s, i) => (
         <li key={i} className="flex flex-col gap-0.5 border-l-2 border-brand/40 pl-2.5">
-          <span className="break-words text-ink/60">
+          <span className="break-words text-ink/65">
             {s.question} <span className="font-semibold text-brand">«{s.answer}»</span>
           </span>
           {s.from.code === s.to.code ? (

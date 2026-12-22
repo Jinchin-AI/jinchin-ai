@@ -48,15 +48,15 @@ test("changes sign the user out, the last admin stays, other companies are out o
   const u = await users.addUser(a.companyId, { name: "U", email: "u@a.test", role: "sales", password: "password1" });
 
   const v = (await users.getUser(u.id)).sessionVersion;
-  await users.setRole(a.companyId, u.id, "senior");
+  await users.setAccess(a.companyId, u.id, { role: "senior", admin: false });
   assert.equal((await users.getUser(u.id)).role, "senior");
   assert.equal((await users.getUser(u.id)).sessionVersion, v + 1);
   await users.setPassword(a.companyId, u.id, "newpassword");
   assert.equal((await users.getUser(u.id)).sessionVersion, v + 2);
 
-  await assert.rejects(users.setRole(a.companyId, a.id, "broker"), /нэг админ/);
+  await assert.rejects(users.setAccess(a.companyId, a.id, { role: "broker", admin: false }), /нэг админ/);
   await assert.rejects(users.setActive(a.companyId, a.id, false), /нэг админ/);
-  await assert.rejects(users.setRole(other.companyId, u.id, "client"), /олдсонгүй/);
+  await assert.rejects(users.setAccess(other.companyId, u.id, { role: "broker", admin: false }), /олдсонгүй/);
   assert.deepEqual((await users.listUsers(a.companyId)).map((x) => x.email).sort(), ["a@a.test", "u@a.test"]);
   // Signing up twice with one email fails cleanly, and leaves no half-made company behind.
   await assert.rejects(users.createCompany({ company: "C", name: "C", email: "a@a.test", password: "password1" }), /аль хэдийн/);
@@ -75,7 +75,7 @@ test("session tokens: signed, expiring, tamper-proof", () => {
 });
 
 test("roles open only their pages", () => {
-  assert.ok(canOpen("client", "/") && canOpen("client", "/lookup"));
+  assert.ok(canOpen("client", "/invoice") && canOpen("client", "/lookup"));
   assert.ok(canOpen("client", "/history") && !canOpen("client", "/queue") && !canOpen("client", "/users"));
   assert.ok(canOpen("broker", "/queue") && !canOpen("broker", "/users"));
   assert.ok(canOpen("sales", "/history") && !canOpen("sales", "/queue"));

@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   reactCompiler: true,
+  // Development only: keep the round "N" button off the menu.
+  devIndicators: { position: "bottom-right" },
   turbopack: {
     rules: {
       "*.css": {

@@ -17,8 +17,8 @@ export function badgeInfo(full: ClassifyResult, clarified = false, nat: string |
     why: ready ? "Эргэлзээтэй зүйл илрээгүй. Батлахын өмнө кодоо нэг харна уу." : whyCheck(result, row.nat),
     confidence:
       conf == null
-        ? "Тохирох магадлал: тооцоогүй."
-        : `Тохирох магадлал: ${Math.round(conf * 100)}%. AI энэ кодыг хэр зөв гэж үзэж байгааг харуулна, баталгаа биш.`,
+        ? "AI-ийн итгэл: тооцоогүй."
+        : `AI-ийн итгэл: ${Math.round(conf * 100)}%. AI энэ кодыг хэр зөв гэж үзэж байгааг харуулна, баталгаа биш.`,
   };
 }
 
@@ -32,11 +32,11 @@ function withPicked(result: ClassifyResult, nat: string | null): ClassifyResult 
 function whyCheck(result: ClassifyResult, nat: string | null): string {
   if (result.decided_by !== "agent") return "AI ажиллаагүй тул зөвхөн хайлтаар олдсон хамгийн ойр кодыг харуулж байна.";
   if (result.clarifying_question?.trim()) return "Кодыг тодорхойлоход нэмэлт мэдээлэл хэрэгтэй. Доорх асуултад хариулна уу.";
-  if (result.confidence == null) return "Тохирох магадлалыг тооцоогүй тул кодыг шалгана уу.";
-  if (result.confidence < REVIEW_THRESHOLD) return `Тохирох магадлал ${Math.round(REVIEW_THRESHOLD * 100)}%-иас бага тул кодыг шалгана уу.`;
+  if (result.confidence == null) return "AI итгэлийн түвшингээ өгөөгүй тул кодыг шалгана уу.";
+  if (result.confidence < REVIEW_THRESHOLD) return `AI-ийн итгэл ${Math.round(REVIEW_THRESHOLD * 100)}%-иас бага тул кодыг шалгана уу.`;
   if (result.needs_review) return "Систем энэ кодыг шалгах шаардлагатай гэж тэмдэглэсэн.";
   if (natsFor(result, result.code).length === 0) return NO_NAT;
   if (!nat) return "Энэ 6 оронтой кодод 8 оронтой хэд хэдэн код багтана. Тохирохыг нь сонгоно уу.";
   if (borderRival(result, result.code, nat)) return "AI-ийн код болон хайлтын эхний кодын гаалийн шаардлага өөр байна. Кодыг шалгана уу.";
-  return "Тохирох магадлал нь автоматаар «Бэлэн» болгоход хүрэлцэхгүй байна. Кодыг шалгана уу.";
+  return "AI-ийн итгэл автоматаар «Бэлэн» болгоход хүрэлцэхгүй байна. Кодыг шалгана уу.";
 }

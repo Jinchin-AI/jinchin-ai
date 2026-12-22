@@ -34,7 +34,7 @@ export function Flags({ r }: { r: Row }) {
         <span
           key={d.kind}
           title={`Гарал үүслийн гэрчилгээтэй бол гаалийн татвар ${percent(d.rate)}`}
-          className="tabular rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand"
+          className="tabular rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand-strong"
         >
           {d.name} {percent(d.rate)}
         </span>
@@ -152,10 +152,10 @@ export function Why({ row }: { row: Row }) {
         <p className="font-medium text-brand">Энэ бараанд өмнө {formatCode(row.code)} кодыг баталсан. AI ч мөн ижил кодыг санал болгосон.</p>
       )}
       <p>{row.edited ? `AI-ийн санал болгосон ${formatCode(r.code)} кодын оронд гараар сонгосон.` : r.reason}</p>
-      <p className="text-xs text-ink/60">{path.map((s) => `${s.level} ${s.code}: ${s.text}`).join(" › ")}</p>
-      <p className="text-xs text-ink/60">
+      <p className="text-xs text-ink/65">{path.map((s) => `${s.level} ${s.code}: ${s.text}`).join(" › ")}</p>
+      <p className="text-xs text-ink/65">
         {r.gir_rule && `Ангиллын дүрэм: ${r.gir_rule}`}
-        {r.confidence != null && ` · Тохирох магадлал ${Math.round(r.confidence * 100)}%`}
+        {r.confidence != null && ` · AI-ийн итгэл ${Math.round(r.confidence * 100)}%`}
         {nats[0] && (
           <>
             {" · "}

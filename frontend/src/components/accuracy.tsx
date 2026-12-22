@@ -32,14 +32,14 @@ export function Accuracy() {
         <Figure value={share(main.readyRight8, main.readyN8)} text="«Бэлэн» кодын нарийвчлал" divided />
         <Figure value={String(main.n)} text="сургалтад ороогүй бараагаар туршсан" divided />
       </div>
-      <p className="text-center text-[13px] text-ink/60">
+      <p className="text-center text-[13px] text-ink/65">
         Эх сурвалж: gaali.mn · {main.date} · {main.model}
       </p>
       <details className="mx-auto w-full max-w-[720px] text-[13px]">
         <summary className="cursor-pointer py-1 text-center font-medium text-ink/70 hover:text-ink">Дэлгэрэнгүй</summary>
         <div className="mt-2 overflow-x-auto">
           <table className="w-full min-w-[560px] text-left">
-            <thead className="text-xs text-ink/60">
+            <thead className="text-xs text-ink/65">
               <tr>
                 {["Жишиг бараа", "Тоо", "6 орон зөв", "8 орон зөв", "Шууд бэлэн", "«Бэлэн» нь зөв"].map((h) => (
                   <th key={h} scope="col" className="py-2 pr-4 font-medium">

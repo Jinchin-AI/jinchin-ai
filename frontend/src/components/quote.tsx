@@ -1,29 +1,35 @@
 "use client";
+// Makes a quote, or goes on with a saved draft. Taxes are calculated here, in the browser; only product names go to the AI.
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { removeAction, saveQuoteAction } from "@/app/quotes/actions";
 import { classifyChunked, errorText, type ClassifyResult } from "@/lib/api";
-import { FLAG_LABEL, unitLabel } from "@/lib/border";
 import { rowCosts, sumCosts, type CostSettings, type RowCost } from "@/lib/cost";
-import { CURRENCIES } from "@/lib/fx";
-import { formatCode, formatNatCode } from "@/lib/hs";
-import { mnt } from "@/lib/money";
+import { QUOTE_DAYS, type Company } from "@/lib/company";
+import { newId } from "@/lib/decisions";
+import { addDays } from "@/lib/due";
+import { CURRENCIES, savedFx } from "@/lib/fx";
 import { COUNTRY_OPTIONS } from "@/lib/origin";
-import { emptyLine, filled, lineInfo, quoteNumber, quoteTotals, validUntil, ymd, type QuoteLine } from "@/lib/quote";
+import { emptyLine, feeOf, filled, keyOf, lineInfo, quoteNumber, slim, type QuoteDetail, type QuoteLine, type Sheet, type SheetLine } from "@/lib/quote";
 import { ROLE_INFO } from "@/lib/roles";
 import { codeFlags, declQuantity, newRow, pickNat, type Row } from "@/lib/rows";
-import { useFx } from "./cost-fields";
+import type { SessionUser } from "@/lib/server/auth";
+import { ubDay } from "@/lib/when";
+import { useTodayFx } from "./cost-fields";
+import { primary, quiet } from "./dashboard/parts";
 import { AlertIcon } from "./icons";
 import { NatPicker } from "./invoice/row-parts";
-import { useMe } from "./use-me";
+import { QuoteSheet } from "./quote/sheet";
 
 const INPUT =
-  "w-full min-w-0 rounded-xl border border-ink/20 bg-paper px-3 py-2 text-[15px] placeholder:text-ink/40 focus:border-brand focus:outline-2 focus:outline-brand/25";
-const LABEL = "flex flex-col gap-1.5 text-xs font-medium text-ink/70";
-const key = (name: string) => name.trim().toLowerCase();
+  "w-full min-w-0 rounded-xl border border-ink/20 bg-paper px-3 py-2 text-[15px] placeholder:text-ink/65 focus:border-brand focus:outline-2 focus:outline-brand/25";
+const LABEL = "flex min-w-0 flex-col gap-1.5 text-xs font-medium text-ink/70";
 
 /** Duty, VAT and everything else for one row, MNT. */
 function split(c: RowCost) {
-  if (c.state !== "done") return null;
+  if (c.state !== "done") return { value: null, duty: null, vat: null, other: null, total: null };
   const sum = (kinds: string[]) => c.cost.taxes.filter((t) => kinds.includes(t.kind)).reduce((s, t) => s + (t.amount ?? 0), 0);
   return { value: c.cost.value, duty: sum(["duty"]), vat: sum(["vat"]), other: sum(["excise", "luxury", "fuel"]), total: c.cost.total };
 }
@@ -36,83 +42,142 @@ function gap(c: RowCost): string {
   return "Тоо хэмжээ дутуу";
 }
 
-export function Quote() {
-  const me = useMe();
-  const fx = useFx();
-  const [client, setClient] = useState("");
-  const [lines, setLines] = useState<QuoteLine[]>(() => [1, 2, 3].map(emptyLine));
-  const [currency, setCurrency] = useState("USD");
-  const [freight, setFreight] = useState("");
-  const [fee, setFee] = useState("");
-  const [certificate, setCertificate] = useState(false);
-  const [days, setDays] = useState(7);
+type Props = { me: SessionUser; company: Company; clients: { id: string; name: string }[]; now: number; /** Chosen before coming here. */ clientId?: string; quote?: QuoteDetail; /** Lines and settings of a quote this one is a copy of. */ copy?: QuoteDetail };
+
+/** Next keeps a page that was left, so a new quote starts from nothing again once it is saved. */
+export function Quote(props: Props) {
+  const [n, setN] = useState(0);
+  return <Editor key={n} {...props} onSaved={() => setN(n + 1)} />;
+}
+
+function Editor({ me, company, clients, now, clientId, quote, copy, onSaved }: Props & { onSaved: () => void }) {
+  const router = useRouter();
+  const day = useTodayFx();
+  const fx = day ?? savedFx;
+  const from = quote ?? copy;
+  const today = ubDay(now);
+  const [id] = useState(() => quote?.id ?? newId());
+  const [number, setNumber] = useState(quote?.number ?? null);
+  const [version, setVersion] = useState(quote?.updatedAt ?? null);
+  const known = (c?: string | null) => (c && clients.some((x) => x.id === c) ? c : "");
+  const [who, setWho] = useState(known(from?.clientId ?? clientId));
+  const [client, setClient] = useState(from && !known(from.clientId) ? from.clientName : "");
+  const [lines, setLines] = useState<QuoteLine[]>(() => from?.input.lines ?? [1, 2, 3].map(emptyLine));
+  const [currency, setCurrency] = useState(from?.input.currency ?? "USD");
+  const [freight, setFreight] = useState(from?.input.freight ?? "");
+  const [fee, setFee] = useState(from?.input.fee ?? "");
+  const [certificate, setCertificate] = useState(from?.input.certificate ?? false);
+  const [days, setDays] = useState(from?.days ?? company.quoteDays);
   /** The AI's answer per product name; prices and quantities never go to the AI. */
-  const [results, setResults] = useState<Record<string, ClassifyResult>>({});
+  const [results, setResults] = useState<Record<string, ClassifyResult>>(from?.input.results ?? {});
   /** 8-digit codes picked by hand, per product name. */
-  const [picks, setPicks] = useState<Record<string, string>>({});
-  const [meta, setMeta] = useState<{ number: string; date: Date } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [picks, setPicks] = useState<Record<string, string>>(from?.input.picks ?? {});
+  const [busy, setBusy] = useState<"codes" | "save" | "send" | "remove" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
 
   const named = filled(lines);
-  const todo = [...new Set(named.map((l) => l.name.trim()).filter((n) => !results[key(n)]))];
+  const todo = [...new Set(named.map((l) => l.name.trim()).filter((n) => !results[keyOf(n)]))];
   // Rows are rebuilt from the current lines, so a changed price or quantity is counted at once.
   const quoted: { line: QuoteLine; row: Row }[] = named.flatMap((l) => {
-    const r = results[key(l.name)];
+    const r = results[keyOf(l.name)];
     if (!r) return [];
     // On a quote the quantity is typed in the code's declaration unit (pieces for cars, kg for cement).
     const row = { ...newRow(r, { source: l.name.trim(), line: lineInfo(l) }), declQty: l.qty.trim() || undefined };
-    const pick = picks[key(l.name)];
+    const pick = picks[keyOf(l.name)];
     return [{ line: l, row: pick ? pickNat(row, pick) : row }];
   });
   const settings: CostSettings = { currency, fx: null, origin: null, certificate, freight };
-  // Only once there is something to quote: the tax engine reads today's date, which a prebuilt page must not.
-  const costs = quoted.length > 0 && meta ? rowCosts(quoted.map((q) => q.row), settings, fx.rates, meta.date) : [];
-  const total = sumCosts(costs);
-  const totals = quoteTotals(total, fee);
+  const costs = quoted.length > 0 ? rowCosts(quoted.map((q) => q.row), settings, fx.rates, new Date(now)) : [];
+  const sheet: Sheet = {
+    lines: quoted.map(({ line, row }, i): SheetLine => {
+      const s = split(costs[i]);
+      return { name: line.name.trim(), qty: line.qty.trim(), unit: declQuantity(row).unit, price: line.price.trim(), code: row.code, nat: row.nat, check: row.state === "check", flags: codeFlags(row.result, row.code, row.nat), ...s, gap: s.total == null ? gap(costs[i]) : null };
+    }),
+    currency,
+    fee: feeOf(fee),
+    saves: sumCosts(costs).saves,
+    fxDate: fx.date,
+  };
+  const clientName = clients.find((c) => c.id === who)?.name ?? client.trim();
+  const ready = quoted.length > 0 && quoted.length === named.length && sheet.lines.every((l) => l.total != null);
 
   const setLine = (id: number, patch: Partial<QuoteLine>) => setLines((ls) => ls.map((l) => (l.id === id ? { ...l, ...patch } : l)));
 
   async function calculate() {
     if (todo.length === 0) return;
-    setBusy(true);
+    setBusy("codes");
     setError(null);
     try {
       const out = await classifyChunked(todo);
-      setResults((prev) => ({ ...prev, ...Object.fromEntries(out.map((r, i) => [key(todo[i]), r])) }));
-      setMeta((m) => m ?? { number: quoteNumber(new Date()), date: new Date() });
+      setResults((prev) => ({ ...prev, ...Object.fromEntries(out.map((r, i) => [keyOf(todo[i]), r])) }));
+      setNumber((n) => n ?? quoteNumber(new Date()));
     } catch (e) {
       setError(errorText(e));
-    } finally {
-      setBusy(false);
     }
+    setBusy(null);
   }
 
-  function reset() {
-    setClient("");
-    setLines([1, 2, 3].map(emptyLine));
-    setResults({});
-    setPicks({});
-    setMeta(null);
-    setFee("");
-    setFreight("");
+  async function save(send: boolean) {
+    setBusy(send ? "send" : "save");
+    setError(null);
+    setDone(null);
+    const no = number ?? quoteNumber(new Date());
+    setNumber(no);
+    const kept = Object.fromEntries(named.flatMap((l) => (results[keyOf(l.name)] ? [[keyOf(l.name), slim(results[keyOf(l.name)])]] : [])));
+    try {
+      const out = await saveQuoteAction({ id, number: no, version, clientId: who || null, clientName: client.trim(), days, input: { lines, currency, freight, fee, certificate, results: kept, picks }, sheet }, send);
+      const saved = out.saved ?? (out.error === undefined ? out : null);
+      if (saved?.version) setVersion(saved.version);
+      if (out.error !== undefined) setError(out.error);
+      else if (!quote) {
+        router.push(`/quotes/${out.id}`);
+        onSaved();
+        return;
+      } else setDone("Хадгаллаа.");
+    } catch {
+      setError("Сервертэй холбогдож чадсангүй. Дахин оролдоно уу.");
+    }
+    setBusy(null);
+  }
+
+  async function remove() {
+    setBusy("remove");
+    setError(null);
+    const out = await removeAction(id).catch(() => ({ error: "Сервертэй холбогдож чадсангүй. Дахин оролдоно уу." }));
+    if (!out.error) return router.push("/quotes");
+    setError(out.error);
+    setBusy(null);
   }
 
   return (
     <div className="flex w-full max-w-[1040px] flex-col gap-5">
-      <div className="flex flex-col gap-1 text-center print:hidden">
-        <h1 className="text-[32px] font-bold">Үнийн санал</h1>
-        <p className="mx-auto max-w-[620px] text-[15px] text-ink/70">
-          Харилцагчийн барааны татвар, импортын нийт өртгийг тооцож, үнийн санал хэвлэнэ. AI-д зөвхөн барааны нэр очно, үнэ энэ браузерээс гарахгүй.
+      <div className="flex flex-col gap-1 print:hidden">
+        <Link href="/quotes" className="self-start text-sm font-semibold text-brand underline-offset-4 hover:underline">
+          ← Үнийн санал
+        </Link>
+        <h1 className="mt-2 text-[30px] leading-tight font-bold tracking-[-0.02em]">{quote ? `Ноорог ${quote.number}` : "Шинэ үнийн санал"}</h1>
+        <p className="max-w-[720px] text-[15px] text-ink/70">
+          Татвар, импортын нийт өртгийг тооцоолно. AI-д зөвхөн барааны нэр очно. Хадгалсан саналын үнэ компанийн мэдээллийн санд үлдэнэ, харилцагчийн эрхээр харагдахгүй.
         </p>
       </div>
 
       <section aria-label="Барааны мэдээлэл" className="flex flex-col gap-5 rounded-3xl bg-ink/[0.03] p-5 md:p-6 print:hidden">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_7rem_minmax(0,1fr)_minmax(0,1fr)_8rem]">
-          <label className={LABEL}>
-            Харилцагч
-            <input value={client} onChange={(e) => setClient(e.target.value)} placeholder="Компани эсвэл хүний нэр" className={INPUT} />
-          </label>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <label className={LABEL}>
+              Харилцагч
+              <select value={who} onChange={(e) => setWho(e.target.value)} className={INPUT}>
+                <option value="">Бүртгэлгүй харилцагч</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {!who && <input aria-label="Бүртгэлгүй харилцагчийн нэр" value={client} maxLength={200} onChange={(e) => setClient(e.target.value)} placeholder="Компани эсвэл хүний нэр" className={INPUT} />}
+          </div>
           <label className={LABEL}>
             Валют
             <select value={currency} onChange={(e) => setCurrency(e.target.value)} className={INPUT}>
@@ -132,7 +197,7 @@ export function Quote() {
           <label className={LABEL}>
             Хүчинтэй
             <select value={days} onChange={(e) => setDays(Number(e.target.value))} className={INPUT}>
-              {[3, 7, 14, 30].map((d) => (
+              {[...new Set([...QUOTE_DAYS, days])].sort((a, b) => a - b).map((d) => (
                 <option key={d} value={d}>
                   {d} хоног
                 </option>
@@ -142,7 +207,7 @@ export function Quote() {
         </div>
 
         <div className="flex flex-col gap-2">
-          <div aria-hidden className="hidden grid-cols-[minmax(0,1fr)_6rem_8rem_11rem_2rem] gap-2 px-1 text-xs text-ink/60 md:grid">
+          <div aria-hidden className="hidden grid-cols-[minmax(0,1fr)_6rem_8rem_11rem_2rem] gap-2 px-1 text-xs text-ink/65 md:grid">
             <span>Бараа</span>
             <span>Тоо (мэдүүлгийн нэгж)</span>
             <span>Нэгж үнэ ({currency})</span>
@@ -172,7 +237,7 @@ export function Quote() {
                 type="button"
                 aria-label={`${n + 1}-р барааг хасах`}
                 onClick={() => setLines((ls) => (ls.length > 1 ? ls.filter((x) => x.id !== l.id) : [emptyLine(l.id + 1)]))}
-                className="justify-self-end rounded-full px-2 text-lg text-ink/45 hover:text-warn"
+                className="justify-self-end rounded-full px-2 text-lg text-ink/65 hover:text-warn"
               >
                 ×
               </button>
@@ -181,7 +246,7 @@ export function Quote() {
           <button
             type="button"
             onClick={() => setLines((ls) => [...ls, emptyLine(Math.max(0, ...ls.map((x) => x.id)) + 1)])}
-            className="self-start rounded-full px-1 text-sm font-semibold text-brand underline-offset-4 hover:underline"
+            className="self-start rounded-full px-1 text-sm font-semibold text-brand-strong underline-offset-4 hover:underline"
           >
             + Бараа нэмэх
           </button>
@@ -192,148 +257,59 @@ export function Quote() {
             <input type="checkbox" checked={certificate} onChange={(e) => setCertificate(e.target.checked)} className="size-4 accent-[var(--brand)]" />
             Гарал үүслийн гэрчилгээтэй
           </label>
-          {error && (
-            <p role="alert" className="flex items-center gap-1.5 text-sm text-warn">
-              <AlertIcon className="size-4" /> {error}
-            </p>
-          )}
           <button
             type="button"
             onClick={calculate}
-            disabled={busy || todo.length === 0}
+            disabled={!!busy || todo.length === 0}
             className="ml-auto rounded-full bg-brand px-6 py-2.5 text-sm font-semibold text-on-brand hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {busy ? "Код олж байна…" : quoted.length > 0 && todo.length > 0 ? `Шинэ ${todo.length} барааг тооцох` : "Тооцох"}
+            {busy === "codes" ? "Код олж байна…" : quoted.length > 0 && todo.length > 0 ? `Шинэ ${todo.length} барааг тооцох` : "Тооцох"}
           </button>
         </div>
       </section>
 
-      {quoted.length > 0 && meta && (
-        <>
-          <article aria-label="Үнийн санал" className="print-report flex flex-col gap-6 rounded-3xl border border-ink/10 bg-paper p-6 md:p-9">
-            <header className="flex flex-wrap items-start justify-between gap-4 border-b border-ink/10 pb-5">
-              <div>
-                <p className="text-xl font-bold">{me?.companyName ?? ""}</p>
-                {client.trim() && <p className="mt-1 text-sm text-ink/70">Харилцагч: <span className="font-semibold text-ink">{client.trim()}</span></p>}
-              </div>
-              <dl className="grid grid-cols-[auto_auto] gap-x-4 gap-y-0.5 text-right text-sm">
-                <dt className="col-span-2 text-base font-bold tracking-wide">ҮНИЙН САНАЛ</dt>
-                <dt className="text-ink/60">Дугаар</dt>
-                <dd className="tabular font-semibold">{meta.number}</dd>
-                <dt className="text-ink/60">Огноо</dt>
-                <dd className="tabular">{ymd(meta.date)}</dd>
-                <dt className="text-ink/60">Хүчинтэй</dt>
-                <dd className="tabular">{ymd(validUntil(meta.date, days))} хүртэл</dd>
-              </dl>
-            </header>
+      {quoted.length > 0 && number && (
+        <QuoteSheet
+          seller={company}
+          client={clientName}
+          number={number}
+          date={today}
+          until={addDays(today, days)}
+          by={`${me.name}, ${ROLE_INFO[me.role].label}`}
+          sheet={sheet}
+          picker={(i) => <NatPicker r={quoted[i].row} i={i} onNat={(code) => setPicks((p) => ({ ...p, [keyOf(quoted[i].line.name)]: code }))} />}
+        />
+      )}
 
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-left text-sm">
-                <thead className="text-xs text-ink/60">
-                  <tr className="border-b border-ink/10">
-                    <th scope="col" className="py-2 pr-3 font-medium">#</th>
-                    <th scope="col" className="py-2 pr-3 font-medium">Бараа</th>
-                    <th scope="col" className="py-2 pr-3 font-medium">БТКУС код</th>
-                    <th scope="col" className="py-2 pr-3 text-right font-medium">Гаалийн үнэ</th>
-                    <th scope="col" className="py-2 pr-3 text-right font-medium">Гаалийн татвар</th>
-                    <th scope="col" className="py-2 pr-3 text-right font-medium">НӨАТ</th>
-                    <th scope="col" className="py-2 pr-3 text-right font-medium">Бусад татвар</th>
-                    <th scope="col" className="py-2 text-right font-medium">Нийт татвар</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {quoted.map(({ line, row }, i) => {
-                    const c = costs[i];
-                    const s = split(c);
-                    const flags = codeFlags(row.result, row.code, row.nat);
-                    return (
-                      <tr key={line.id} className="border-b border-ink/10 align-top last:border-b-0">
-                        <td className="tabular py-2.5 pr-3 text-ink/55">{i + 1}</td>
-                        <td className="py-2.5 pr-3">
-                          <p className="font-medium">{line.name.trim()}</p>
-                          <p className="text-xs text-ink/60">
-                            {[line.qty && `${line.qty} ${unitLabel(declQuantity(row).unit)}`, line.price && `× ${line.price} ${currency}`].filter(Boolean).join(" ")}
-                          </p>
-                          {flags.length > 0 && (
-                            <p className="mt-1 flex flex-wrap gap-1">
-                              {flags.map((f) => (
-                                <span key={f} className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-semibold text-ink/75">
-                                  {FLAG_LABEL[f]}
-                                </span>
-                              ))}
-                            </p>
-                          )}
-                        </td>
-                        <td className="py-2.5 pr-3">
-                          <span className="tabular font-semibold whitespace-nowrap">{row.nat ? formatNatCode(row.nat) : formatCode(row.code)}</span>
-                          {row.state === "check" && <span className="mt-0.5 block text-[11px] text-warn">Мэдүүлэгч шалгана</span>}
-                          <span className="print:hidden">
-                            <NatPicker r={row} i={i} onNat={(code) => setPicks((p) => ({ ...p, [key(line.name)]: code }))} />
-                          </span>
-                        </td>
-                        {s ? (
-                          <>
-                            <td className="tabular py-2.5 pr-3 text-right">{mnt(s.value)}</td>
-                            <td className="tabular py-2.5 pr-3 text-right">{mnt(s.duty)}</td>
-                            <td className="tabular py-2.5 pr-3 text-right">{mnt(s.vat)}</td>
-                            <td className="tabular py-2.5 pr-3 text-right">{s.other >= 1 ? mnt(s.other) : "–"}</td>
-                            <td className="tabular py-2.5 text-right font-semibold">{s.total == null ? "–" : mnt(s.total)}</td>
-                          </>
-                        ) : (
-                          <td colSpan={5} className="py-2.5 text-right text-xs text-warn">
-                            {gap(c)}
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="flex flex-wrap items-end justify-between gap-6">
-              <div className="max-w-[420px] text-xs leading-5 text-ink/60">
-                <p>
-                  Татварыг {fx.date}-ны гаалийн ханш, gaali.mn-ийн хувь хэмжээгээр бодсон ойролцоо дүн. Эцсийн дүнг гаалийн мэдүүлгээр
-                  баталгаажуулна.
-                </p>
-                {total.saves >= 1 && (
-                  <p className="mt-1 font-semibold text-brand">Гарал үүслийн гэрчилгээ ирүүлбэл {mnt(total.saves)} хэмнэнэ.</p>
-                )}
-                {me && (
-                  <p className="mt-3 text-ink/70">
-                    Бэлтгэсэн: {me.name}, {ROLE_INFO[me.role].label}
-                  </p>
-                )}
-              </div>
-              <dl className="grid min-w-[280px] grid-cols-[1fr_auto] gap-x-6 gap-y-1.5 text-sm">
-                <dt className="text-ink/70">Гаалийн үнэ (бараа, тээвэр)</dt>
-                <dd className="tabular text-right">{mnt(totals.value)}</dd>
-                <dt className="text-ink/70">Татвар</dt>
-                <dd className="tabular text-right">{mnt(totals.taxes)}</dd>
-                <dt className="text-ink/70">Үйлчилгээний хөлс</dt>
-                <dd className="tabular text-right">{mnt(totals.fee)}</dd>
-                <dt className="mt-1.5 border-t border-ink/15 pt-2 font-bold">Нийт (ойролцоо)</dt>
-                <dd className="tabular mt-1.5 border-t border-ink/15 pt-2 text-right text-lg font-bold">{mnt(totals.grand)}</dd>
-                {total.missing > 0 && <dd className="col-span-2 text-right text-xs text-warn">{total.missing} бараа тооцоонд ороогүй</dd>}
-              </dl>
-            </div>
-          </article>
-
-          <div className="flex flex-wrap justify-end gap-2 print:hidden">
-            <button type="button" onClick={reset} className="rounded-full border border-ink/20 px-5 py-2.5 text-sm font-semibold hover:bg-ink/5">
-              Шинэ үнийн санал
+      <div className="flex flex-col items-end gap-2 print:hidden">
+        {error && (
+          <p role="alert" className="flex items-center gap-1.5 text-sm text-warn">
+            <AlertIcon className="size-4 shrink-0" /> {error}
+          </p>
+        )}
+        <p role="status" className="text-sm text-brand empty:hidden">
+          {done}
+        </p>
+        <div className="flex flex-wrap justify-end gap-2">
+          {quote && (
+            <button type="button" onClick={remove} disabled={!!busy} className={quiet}>
+              Ноорог устгах
             </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="rounded-full bg-brand px-6 py-2.5 text-sm font-semibold text-on-brand hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-            >
+          )}
+          {ready && (
+            <button type="button" onClick={() => window.print()} className={quiet}>
               Хэвлэх, PDF
             </button>
-          </div>
-        </>
-      )}
+          )}
+          <button type="button" onClick={() => save(false)} disabled={!!busy || named.length === 0} className={quiet}>
+            {busy === "save" ? "Хадгалж байна…" : "Ноорог хадгалах"}
+          </button>
+          <button type="button" onClick={() => save(true)} disabled={!!busy || !ready || !clientName || !day} className={primary}>
+            {busy === "send" ? "Хадгалж байна…" : !day ? "Ханш ачаалж байна…" : "Илгээсэн гэж тэмдэглэх"}
+          </button>
+        </div>
+        <p className="max-w-[560px] text-right text-[13px] text-ink/65">Систем саналыг өөрөө илгээхгүй: хэвлээд, эсвэл PDF-ээр харилцагчдаа өгнө үү. Тэмдэглэсний дараа дүн өөрчлөгдөхгүй.</p>
+      </div>
     </div>
   );
 }

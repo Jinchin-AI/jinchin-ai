@@ -3,6 +3,7 @@ import { closestCodes } from "@/lib/api";
 import { formatCode, formatNatCode } from "@/lib/hs";
 import { tally } from "@/lib/ask";
 import type { Row } from "@/lib/rows";
+import { useCalm } from "../use-calm";
 import { Ring } from "./ring";
 import { outline } from "./styles";
 
@@ -84,7 +85,7 @@ export function Working({ file, items, rows, running, waitUntil, onStop, onClose
               <li
                 key={i}
                 className={`grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-baseline gap-2 border-b border-ink/10 px-4 py-3 text-sm leading-snug transition-colors duration-500 last:border-b-0 ${
-                  i === current ? "bg-brand/10 font-semibold text-brand" : row ? "" : "text-ink/60"
+                  i === current ? "bg-brand/10 font-semibold text-brand-strong" : row ? "" : "text-ink/65"
                 }`}
               >
                 <span className="tabular text-xs opacity-70">{i + 1}</span>
@@ -122,10 +123,12 @@ const EMPTY: string[] = [];
 /** The codes being compared, one after another. */
 function Rolling({ codes }: { codes: string[] }) {
   const [n, setN] = useState(0);
+  const calm = useCalm();
   useEffect(() => {
+    if (calm) return;
     const id = setInterval(() => setN((v) => v + 1), 110);
     return () => clearInterval(id);
-  }, []);
+  }, [calm]);
   return (
     <p aria-hidden className={`${big} text-brand`}>
       {formatCode(codes[n % codes.length])}

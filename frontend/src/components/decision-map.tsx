@@ -50,7 +50,7 @@ function story(m: ReturnType<typeof buildMap>, edited: boolean, steps: AgentStep
 }
 
 function Bar({ leaf }: { leaf: MapLeaf }) {
-  if (leaf.similarity === null) return <span className="text-xs text-ink/50">жагсаалтаас гадуур</span>;
+  if (leaf.similarity === null) return <span className="text-xs text-ink/65">жагсаалтаас гадуур</span>;
   const fill = leaf.chosen ? "bg-brand" : leaf.modelTop ? "bg-ink/50" : "bg-ink/20";
   return (
     <span className="flex items-center gap-2">
@@ -71,7 +71,7 @@ function Leaf({ leaf, onPick, disabled }: { leaf: MapLeaf; onPick?: (hs6: string
         {leaf.label}
       </span>
       {leaf.chosen && (
-        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand-strong">
           <CheckIcon className="size-3" /> Сонгосон
         </span>
       )}
@@ -123,11 +123,11 @@ export function DecisionMap({ result, chosen, edited = false, onPick, disabled, 
                   </span>
                 )}
                 <span className="flex max-w-[20rem] items-center gap-1.5 rounded-full border border-ink/10 py-1 pr-2.5 pl-1" title={s.summary}>
-                  <span className="tabular flex size-5 shrink-0 items-center justify-center rounded-full bg-brand/10 text-[11px] font-semibold text-brand">
+                  <span className="tabular flex size-5 shrink-0 items-center justify-center rounded-full bg-brand/10 text-[11px] font-semibold text-brand-strong">
                     {k + 1}
                   </span>
                   <span className="shrink-0 font-semibold">{(s.tool && STEP_LABEL[s.tool]) || "Алхам"}</span>
-                  <span className="truncate text-ink/60">{s.summary}</span>
+                  <span className="truncate text-ink/65">{s.summary}</span>
                 </span>
               </li>
             );
@@ -139,7 +139,7 @@ export function DecisionMap({ result, chosen, edited = false, onPick, disabled, 
         {chapters.map((c) => (
           <li key={c.code} className="flex flex-col gap-1.5">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className={`tabular rounded-md px-1.5 py-0.5 text-xs font-bold ${c.hasChosen ? "bg-brand/10 text-brand" : "bg-ink/[0.06]"}`}>
+              <span className={`tabular rounded-md px-1.5 py-0.5 text-xs font-bold ${c.hasChosen ? "bg-brand/10 text-brand-strong" : "bg-ink/[0.06]"}`}>
                 {c.code}
               </span>
               <span className={`min-w-0 flex-1 truncate text-[13px] ${c.hasChosen ? "font-semibold" : "text-ink/70"}`} title={c.label}>
@@ -154,7 +154,7 @@ export function DecisionMap({ result, chosen, edited = false, onPick, disabled, 
                 <li key={h.code} className={`flex flex-col gap-0.5 border-l-2 pl-3 ${h.hasChosen ? "border-brand" : "border-ink/10"}`}>
                   <p className="flex min-w-0 items-baseline gap-2 text-[13px]">
                     <span className={`tabular shrink-0 font-semibold ${h.hasChosen ? "" : "text-ink/70"}`}>{h.code}</span>
-                    <span className="truncate text-ink/60" title={h.label}>
+                    <span className="truncate text-ink/65" title={h.label}>
                       {h.label}
                     </span>
                   </p>
@@ -170,7 +170,7 @@ export function DecisionMap({ result, chosen, edited = false, onPick, disabled, 
         ))}
       </ul>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink/55">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink/65">
         <span>Зураас: манай загварын тохирол (0–1).</span>
         {onPick && <span>Өөр код дээр дарж сонгоно.</span>}
         {(hidden > 0 || all) && (

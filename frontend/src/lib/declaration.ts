@@ -93,6 +93,8 @@ export async function buildWorkbook(
   source: Source,
   rows: Row[],
   costs?: CostSheetInput,
+  /** Who checks a row that was handed on. */
+  checker: string = STATE_LABEL.senior,
 ): Promise<{ blob: Blob; fileName: string; keptOriginal: boolean }> {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
@@ -153,7 +155,7 @@ export async function buildWorkbook(
       origin ? countryName(origin) : (r.line?.origin ?? ""),
       ...FLAGS.map((f) => (flags.includes(f) ? "Тийм" : "")),
       deals.map((d) => `${d.name} ${percent(d.rate)}`).join(", "),
-      STATE_LABEL[r.state],
+      r.state === "senior" ? checker : STATE_LABEL[r.state],
       notes.join(" "),
     ]);
   });
@@ -164,7 +166,7 @@ export async function buildWorkbook(
 
   const audit = wb.addWorksheet(sheetName(wb, "Үндэслэл"));
   audit.addRow([
-    "№", "Барааны нэр", "Эцсийн код", "Хэрхэн сонгосон", "AI-ийн санал", "Тохирох магадлал", "Ангиллын дүрэм", "Үндэслэл",
+    "№", "Барааны нэр", "Эцсийн код", "Хэрхэн сонгосон", "AI-ийн санал", "AI-ийн итгэл", "Ангиллын дүрэм", "Үндэслэл",
     "Бүлэг, зүйл, дэд зүйл", "AI-ийн алхмууд", "gaali.mn",
   ]);
   rows.forEach((r, i) => {

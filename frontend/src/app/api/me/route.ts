@@ -5,5 +5,5 @@ import { signedOut } from "@/lib/server/http";
 export async function GET() {
   const u = await currentUser();
   if (!u) return signedOut();
-  return Response.json({ id: u.id, name: u.name, role: u.role, companyName: u.companyName });
+  return Response.json({ id: u.id, name: u.name, role: u.role, admin: u.admin, companyName: u.companyName });
 }

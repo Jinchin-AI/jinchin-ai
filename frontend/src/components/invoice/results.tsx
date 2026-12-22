@@ -1,18 +1,22 @@
+import Link from "next/link";
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { canRetry, errorText } from "@/lib/api";
 import { askOf, askQueue, nextAsk, tally } from "@/lib/ask";
 import type { Batch } from "@/lib/batch";
 import { rowCosts, sumCosts, type CostSettings } from "@/lib/cost";
 import { buildWorkbook, type Source } from "@/lib/declaration";
-import { saveDecisions } from "@/lib/decisions";
+import { forServer, saveDecisions } from "@/lib/decisions";
 import { toSave, type Unsaved } from "@/lib/export-history";
 import type { Saved } from "@/lib/draft";
 import { formatCode, formatNatCode } from "@/lib/hs";
 import { factOf, openQuestions, type Sent } from "@/lib/supplier-letter";
 import type { PackLine, Packing } from "@/lib/packing";
 import { readiness } from "@/lib/readiness";
-import { can } from "@/lib/roles";
-import { confirmRow, pickCode, pickNat, pickTyped, STATE_LABEL, type Row } from "@/lib/rows";
+import type { Shipped } from "@/lib/draft";
+import { shipmentLines } from "@/lib/export-history";
+import { sendShipment } from "@/lib/shipment";
+import { can, checkerOf } from "@/lib/roles";
+import { confirmRow, declQuantity, pickCode, pickNat, pickTyped, STATE_LABEL, type Row } from "@/lib/rows";
 import type { ClarifyFailure } from "../clarify-steps";
 import { AskScreen, type Done } from "./ask";
 import { useFx } from "../cost-fields";
@@ -24,6 +28,8 @@ import { ReadinessRings } from "./readiness-rings";
 import { Report } from "./report";
 import { ExportStatus, IncompleteNotice, type ExcelMessage, type HistoryState } from "./results-notices";
 import { outline, pill } from "./styles";
+import { SaveTarget } from "./save-target";
+import { SubmitDialog } from "./submit-dialog";
 import { SupplierLetter } from "./supplier-letter";
 import { SupplierReply, type Outcome } from "./supplier-reply";
 import { useMe } from "../use-me";
@@ -64,6 +70,9 @@ export function Results({
   setSent,
   packing,
   onPacking,
+  shipId,
+  shipped,
+  setShipped,
   setRow,
   onClarify,
   onReadReply,
@@ -88,6 +97,10 @@ export function Results({
   /** The packing list read against the invoice. */
   packing: Packing | null;
   onPacking: (read: { fileName: string; lines: PackLine[] } | null) => void;
+  shipId: string | null;
+  /** What the company already has of this invoice. */
+  shipped: Shipped;
+  setShipped: Dispatch<SetStateAction<Shipped>>;
   setRow: (i: number, next: (r: Row) => Row) => void;
   /** The row with its new code. */
   onClarify: (i: number, answer: string) => Promise<Row | null>;
@@ -105,8 +118,10 @@ export function Results({
   const [excel, setExcel] = useState<ExcelMessage | null>(null);
   const [history, setHistory] = useState<HistoryState>({ state: "idle" });
   const me = useMe();
-  // Rows from someone who may not approve are stored as sent for checking (see decisions-store.ts).
-  const savedNote = me && !can(me.role, "approve") ? "Кодуудыг мэдүүлэгчид шалгуулахаар илгээлээ. Хариуг «Түүх» хэсгээс харна." : undefined;
+  /** A client or sales cannot approve: for them this page is a draft until they send it to a declarant (SubmitDialog). */
+  const sends = !!me && !can(me.role, "approve");
+  const isSent = sends && shipped.sent;
+  const [submitting, setSubmitting] = useState(false);
   /** Who settles what this person hands on (see escalation in roles.ts). */
   const checker = me && (me.role === "client" || me.role === "sales") ? "мэдүүлэгч шалгана" : "ахлах хянана";
   /** Rows of the last download that are not in the history yet, with their record ids. */
@@ -144,6 +159,23 @@ export function Results({
   const border = readiness(rows, costs, packing);
 
   const { ready, mine, supplier, senior } = tally(rows);
+  /** Codes are only a part: products whose quantity, value or weight is still missing. */
+  const lacking = border.total - border.ready;
+  const noQty = rows.flatMap((r, i) => (declQuantity(r).needsInput ? [i] : []));
+  /** To the first empty quantity, or to the dashboard, which lists everything else. */
+  function fillIn() {
+    if (noQty.length === 0) return setBoard(true);
+    setBoard(false);
+    setFilter("all");
+    setQuery("");
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const goods = document.getElementById(`goods-${noQty[0]}`);
+        goods?.scrollIntoView({ block: "center" });
+        goods?.querySelector<HTMLInputElement>("input[inputmode=decimal]")?.focus({ preventScroll: true });
+      }),
+    );
+  }
   /** Codes the AI settled by itself. */
   const auto = rows.filter((r) => r.auto).length;
   /** The supplier already has every open question. */
@@ -218,6 +250,15 @@ export function Results({
     lock.current = false;
   }
 
+  /** Saves without the Excel file. */
+  async function saveOnly() {
+    if (!batch.complete || lock.current) return;
+    lock.current = true;
+    setExcel(null);
+    await saveHistory(toSave(rows, saved, unsaved));
+    lock.current = false;
+  }
+
   async function retrySave() {
     if (lock.current) return;
     lock.current = true;
@@ -229,7 +270,7 @@ export function Results({
     setExporting(true);
     setExcel(null);
     try {
-      const { blob, fileName, keptOriginal } = await buildWorkbook(sourceData, rows, { settings, fx });
+      const { blob, fileName, keptOriginal } = await buildWorkbook(sourceData, rows, { settings, fx }, me ? checkerOf(me.role) : undefined);
       download(fileName, blob);
       const copied = /\.xlsx$/i.test(sourceData.file?.name ?? "") && !keptOriginal ? " Эх файлыг хэвээр нь хадгалж чадаагүй тул нэхэмжлэхийг шинэ хуудсанд хуулсан." : "";
       setExcel({ ok: true, text: `Excel татлаа.${copied}`, file: true });
@@ -239,37 +280,61 @@ export function Results({
     } finally {
       setExporting(false);
     }
+    // Downloading is not sending: a client's codes go nowhere until they say so.
+    if (sends) return;
+    if (!me) return setHistory({ state: "error", message: "Таны эрхийг шалгаж чадсангүй. Хуудсаа дахин ачаална уу." });
     await saveHistory(toSave(rows, saved, unsaved));
   }
 
   /** Keep a history of what the clerk exported. After an error the same rows, with the same ids, are sent again. */
   async function saveHistory(list: Unsaved[]) {
     setUnsaved(list);
-    if (list.length === 0) {
-      setHistory((prev) => (prev.state === "error" ? { state: "idle" } : prev));
-      return;
-    }
     setHistory({ state: "saving" });
+    const ids = { ...shipped.ids, ...Object.fromEntries(list.map((u) => [u.index, u.decision.id])) };
     try {
       await saveDecisions(list.map((u) => u.decision));
       setSaved((prev) => ({ ...prev, ...Object.fromEntries(list.map((u) => [u.index, u.sig])) }));
+      setShipped((prev) => ({ ...prev, ids }));
       setUnsaved([]);
-      setHistory({ state: "saved" });
     } catch (e) {
       setHistory({ state: "error", message: e instanceof Error ? e.message : String(e) });
+      return;
+    }
+    // Then the shipment, which the whole company follows on «Ачаа»: names and codes, never prices.
+    try {
+      const { into, name, clientId } = shipped.target ?? {};
+      if (shipId) await sendShipment({ id: shipId, name: name?.trim() || source, lines: shipmentLines(rows, ids), into, ...(into ? {} : { clientId }) });
+      setShipped((prev) => ({ ...prev, sent: true }));
+      setHistory({ state: "saved" });
+    } catch (e) {
+      setHistory({ state: "error", shipment: true, message: e instanceof Error ? e.message : String(e) });
     }
   }
 
-  /** A client or sales cannot approve, so their codes go to a declarant instead of a declaration. */
-  const sends = !!me && !can(me.role, "approve");
   // The last step differs by role, so it waits until the role is known instead of showing the wrong one.
   const roleKnown = me !== undefined;
-  const toSend = sends ? toSave(rows, saved, unsaved) : [];
-  async function sendCodes() {
-    if (lock.current) return;
+  /** Sends the whole invoice at once; what is still open goes to the declarant to decide. Null, or why it failed. */
+  async function submit(name: string, note: string): Promise<string | null> {
+    if (lock.current || !shipId) return "Дахин оролдоно уу.";
     lock.current = true;
-    await saveHistory(toSave(rows, saved, unsaved));
-    lock.current = false;
+    const all = rows.map((r) => (r.state === "check" ? { ...r, state: "senior" as const } : r));
+    // After an error the same rows keep their ids, so nothing is sent twice.
+    const list = toSave(all, saved, unsaved);
+    setUnsaved(list);
+    const ids = { ...shipped.ids, ...Object.fromEntries(list.map((u) => [u.index, u.decision.id])) };
+    try {
+      await sendShipment({ id: shipId, name, lines: shipmentLines(all, ids), rows: forServer(list.map((u) => u.decision)), note });
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    } finally {
+      lock.current = false;
+    }
+    all.forEach((r, i) => r !== rows[i] && setRow(i, () => r));
+    setSaved((prev) => ({ ...prev, ...Object.fromEntries(list.map((u) => [u.index, u.sig])) }));
+    setShipped({ ids, sent: true });
+    setUnsaved([]);
+    setHistory({ state: "saved" });
+    return null;
   }
 
   async function copyCodes() {
@@ -282,6 +347,7 @@ export function Results({
 
   const dialogs = (
     <>
+      {submitting && <SubmitDialog rows={rows} source={source} onSend={submit} onClose={() => setSubmitting(false)} />}
       {asking && questions.length > 0 && (
         <SupplierLetter
           list={questions}
@@ -304,7 +370,7 @@ export function Results({
       )}
     </>
   );
-  const report = batch.complete && <Report source={source} rows={rows} costs={costs} settings={settings} fx={fx} />;
+  const report = batch.complete && <Report source={source} rows={rows} costs={costs} settings={settings} fx={fx} checker={me ? checkerOf(me.role) : undefined} />;
 
   if (view === "ask" && rows[current] && askOf(rows[current])) {
     // A question opened from the list can be one that waits for the supplier: it stands alone.
@@ -342,23 +408,29 @@ export function Results({
   const write = { label: "Нийлүүлэгчээс асуух", run: () => setAsking(true) };
   const read = { label: "Нийлүүлэгчийн хариу оруулах", run: () => setReading(true) };
   const excelOut = { label: working ? "Бэлдэж байна…" : sends ? "Excel татах" : "Мэдүүлгийн Excel татах", run: exportExcel };
-  const sendOut = { label: history.state === "saving" ? "Илгээж байна…" : "Мэдүүлэгчид илгээх", run: sendCodes };
+  const sendOut = { label: "Мэдүүлэгчид илгээх", run: () => setSubmitting(true) };
   /** The one next step. */
-  const next = mine > 0 ? { label: "Хариулах", run: () => ask(null) } : supplier === 0 ? (toSend.length > 0 ? sendOut : excelOut) : allSent ? read : write;
-  const nextBusy = (next === excelOut && working) || (next === sendOut && history.state === "saving");
+  const next = mine > 0 ? { label: "Хариулах", run: () => ask(null) } : sends ? sendOut : supplier === 0 ? excelOut : allSent ? read : write;
+  const nextBusy = next === excelOut && working;
   const title = !batch.complete
     ? `${batch.done} / ${batch.total} бараа`
-    : mine > 0
-      ? `${mine} асуулт үлдлээ`
-      : supplier > 0
+    : isSent
+      ? "Мэдүүлэгчид илгээлээ"
+      : mine > 0
+        ? `${mine} асуулт үлдлээ`
+        : sends
+          ? "Илгээхэд бэлэн"
+          : supplier > 0
         ? allSent
           ? "Нийлүүлэгчийн хариуг хүлээж байна"
           : `${supplier} асуултыг нийлүүлэгчээс асууна`
-        : sends && history.state === "saved" && toSend.length === 0
-          ? "Мэдүүлэгчид илгээлээ"
-          : senior > 0
+        : senior > 0
           ? `${ready} код бэлэн, ${senior} барааг ${checker}`
-          : "Бүх код бэлэн";
+          : lacking === 0
+            ? "Мэдүүлэхэд бэлэн"
+            : border.codes < border.total
+              ? `${border.total - border.codes} барааны 8 оронтой код дутуу`
+              : `Код бэлэн. ${noQty.length || lacking} барааны ${noQty.length ? "тоо хэмжээ" : "мэдээлэл"} дутуу`;
 
   const filters = [
     { id: "all", label: "Бүгд", n: rows.length },
@@ -381,15 +453,35 @@ export function Results({
           <h1 className="anim-rise text-[clamp(30px,4vw,44px)] leading-[1.08] font-bold tracking-[-0.04em] text-balance" style={{ animationDelay: "60ms" }}>
             {title}
           </h1>
+          {sends && batch.complete && (
+            <p className="anim-rise text-[15px] text-ink/70" style={{ animationDelay: "90ms" }}>
+              {isSent ? "Кодууд мэдүүлэгч шалгасны дараа эцэслэгдэнэ." : "Энэ бол AI-ийн урьдчилсан үр дүн. Мэдүүлэгчид илгээх хүртэл зөвхөн танд харагдана."}
+            </p>
+          )}
           <div className="anim-rise mt-1.5 flex flex-wrap items-center gap-2" style={{ animationDelay: "120ms" }}>
-            {batch.complete && roleKnown && (
+            {batch.complete && isSent && (
+              <Link href={`/shipments/${shipId}`} className={`${pill} px-6 py-3 text-[15px] bg-brand text-on-brand hover:bg-brand-strong`}>
+                Явцыг харах
+              </Link>
+            )}
+            {batch.complete && roleKnown && !isSent && (
               <button type="button" onClick={next.run} disabled={nextBusy} className={`${pill} px-6 py-3 text-[15px] bg-brand text-on-brand hover:bg-brand-strong`}>
                 {next.label}
               </button>
             )}
+            {batch.complete && sends && !isSent && next !== sendOut && (
+              <button type="button" onClick={sendOut.run} className={`${pill} px-6 py-3 text-[15px] bg-brand/10 text-brand-strong hover:bg-brand/15`}>
+                {sendOut.label}
+              </button>
+            )}
             {batch.complete && roleKnown && next !== excelOut && (
-              <button type="button" onClick={excelOut.run} disabled={working} className={`${pill} px-6 py-3 text-[15px] bg-brand/10 text-brand hover:bg-brand/15`}>
+              <button type="button" onClick={excelOut.run} disabled={working} className={`${pill} px-6 py-3 text-[15px] bg-brand/10 text-brand-strong hover:bg-brand/15`}>
                 {excelOut.label}
+              </button>
+            )}
+            {batch.complete && !isSent && mine === 0 && lacking > 0 && (
+              <button type="button" onClick={fillIn} className={`${pill} px-6 py-3 text-[15px] border border-ink/20 bg-paper hover:bg-ink/5`}>
+                Дутууг нөхөх
               </button>
             )}
             <button type="button" onClick={onNew} className="rounded-full px-3 py-3 text-[15px] text-ink/65 outline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand">
@@ -402,7 +494,18 @@ export function Results({
 
       {dialogs}
       {!batch.complete && <IncompleteNotice batch={batch} warning={warning} onRetry={onRetry} />}
-      <ExportStatus excel={excel} history={history} onRetry={retrySave} onNew={onNew} savedNote={savedNote} />
+      <ExportStatus excel={excel} history={history} onRetry={retrySave} onNew={onNew} />
+      {me && can(me.role, "approve") && batch.complete && (
+        <SaveTarget
+          target={shipped.target ?? {}}
+          setTarget={(target) => setShipped((prev) => ({ ...prev, target }))}
+          name={source}
+          shipId={shipId}
+          saved={shipped.sent}
+          busy={working}
+          onSave={saveOnly}
+        />
+      )}
       <Overview rows={rows} total={total} costOpen={costOpen} onCost={() => setCostOpen((v) => !v)} />
       {costOpen && (
         <div className="overflow-hidden rounded-2xl border border-ink/15">
@@ -439,7 +542,7 @@ export function Results({
                 role="radio"
                 aria-checked={filter === f.id}
                 onClick={() => setFilter(f.id)}
-                className={`rounded-full px-3.5 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-brand ${filter === f.id ? "bg-brand/10 font-semibold text-brand" : "text-ink/70 hover:bg-ink/5"}`}
+                className={`rounded-full px-3.5 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-brand ${filter === f.id ? "bg-brand/10 font-semibold text-brand-strong" : "text-ink/70 hover:bg-ink/5"}`}
               >
                 {f.label} <span className="tabular">{f.n}</span>
               </button>
@@ -452,11 +555,11 @@ export function Results({
             onChange={(e) => setQuery(e.target.value)}
             aria-label="Бараа эсвэл код хайх"
             placeholder="Бараа, код хайх"
-            className="w-44 rounded-full border border-ink/20 bg-paper px-4 py-1.5 text-sm placeholder:text-ink/55 focus:border-brand focus:outline-2 focus:outline-brand/25"
+            className="w-44 rounded-full border border-ink/20 bg-paper px-4 py-1.5 text-sm placeholder:text-ink/65 focus:border-brand focus:outline-2 focus:outline-brand/25"
           />
         )}
         <div className="flex flex-wrap gap-2 sm:ml-auto">
-          {questions.length > 0 && !allSent && next !== write && (
+          {questions.length > 0 && !isSent && !allSent && next !== write && (
             <button type="button" onClick={write.run} className={outline}>
               {write.label} <span className="tabular">{questions.length}</span>
             </button>
@@ -511,6 +614,7 @@ export function Results({
                 onCode={(hs6) => setRow(i, (row) => pickCode(row, hs6))}
                 onTyped={({ cand, nat }) => setRow(i, (row) => pickTyped(row, cand, nat))}
                 onSenior={(to) => setRow(i, (row) => ({ ...row, state: to ? "senior" : "check" }))}
+                onReason={(why) => setRow(i, (row) => ({ ...row, why }))}
                 onQty={(v) => setRow(i, (row) => ({ ...row, declQty: v }))}
                 onValue={(v) => setRow(i, (row) => ({ ...row, value: v }))}
                 onOrigin={(v) => setRow(i, (row) => ({ ...row, origin: v }))}

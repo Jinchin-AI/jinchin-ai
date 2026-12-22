@@ -4,9 +4,10 @@ import { redirect } from "next/navigation";
 import { endSession, startSession } from "@/lib/server/auth";
 import { checkLogin, createCompany, findActiveUser, normalEmail, UserError } from "@/lib/server/users";
 import { demoEmail } from "@/lib/demo";
-import { HOME, isRole } from "@/lib/roles";
+import { homeOf, isRole } from "@/lib/roles";
 
-export type FormState = { error?: string; email?: string } | undefined;
+/** With an error, what was typed comes back, never the password. */
+export type FormState = { error?: string; email?: string; company?: string; name?: string } | undefined;
 
 const field = (f: FormData, k: string) => String(f.get(k) ?? "");
 
@@ -37,7 +38,7 @@ function safeNext(v: string): string {
 export async function login(_: FormState, form: FormData): Promise<FormState> {
   const email = normalEmail(field(form, "email"));
   const password = field(form, "password");
-  if (!email || !password) return { error: "И-мэйл, нууц үгээ бичнэ үү.", email };
+  if (!email || !password) return { error: "Имэйл, нууц үгээ бичнэ үү.", email };
 
   const h = await headers();
   const ip = h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
@@ -48,38 +49,36 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
   const user = await checkLogin(email, password);
   if (!user) {
     failed(keys, now);
-    return { error: "И-мэйл эсвэл нууц үг буруу байна.", email };
+    return { error: "Имэйл эсвэл нууц үг буруу байна.", email };
   }
   keys.forEach((k) => fails.delete(k));
   await startSession(user);
   // A deep link wins; otherwise the role's own start page.
   const next = field(form, "next");
-  redirect(next ? safeNext(next) : HOME[user.role]);
+  redirect(next ? safeNext(next) : homeOf(user.role));
 }
 
-/** One click into the demo company as one of its roles. Only with JINCHIN_DEMO_LOGIN=1, only those accounts, never the admin. */
+/** One click into the demo company as one of its roles. Only with JINCHIN_DEMO_LOGIN=1, only those accounts; the admin only under `npm run dev`. */
 export async function demoLogin(_: FormState, form: FormData): Promise<FormState> {
   if (process.env.JINCHIN_DEMO_LOGIN !== "1") return { error: "Туршилтын эрхээр нэвтрэх боломжгүй байна." };
   const role = field(form, "role");
-  const email = isRole(role) ? demoEmail(role) : null;
+  const email = isRole(role) ? demoEmail(role, process.env.NODE_ENV === "development") : null;
   const user = email ? await findActiveUser(email) : null;
   if (!user || user.role !== role) return { error: "Туршилтын эрх олдсонгүй." };
   await startSession(user);
-  redirect(HOME[user.role]);
+  redirect(homeOf(user.role));
 }
 
 export async function signup(_: FormState, form: FormData): Promise<FormState> {
-  const email = field(form, "email");
+  const typed = { company: field(form, "company"), name: field(form, "name"), email: field(form, "email") };
   try {
     const user = await createCompany({
-      company: field(form, "company"),
-      name: field(form, "name"),
-      email,
+      ...typed,
       password: field(form, "password"),
     });
     await startSession(user);
   } catch (e) {
-    if (e instanceof UserError) return { error: e.message, email };
+    if (e instanceof UserError) return { error: e.message, ...typed };
     throw e;
   }
   redirect("/users");
