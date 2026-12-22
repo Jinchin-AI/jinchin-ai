@@ -6,17 +6,17 @@ import { logout } from "@/app/login/actions";
 import { canOpen, HOME, queueLabel, ROLE_INFO, type Role } from "@/lib/roles";
 import { ServerStatus } from "./server-status";
 import { ThemeToggle } from "./theme-toggle";
+import { WorkspaceSwitch, type Workspaces } from "./workspace-switch";
 
 const NAV = [
   { href: "/", label: "Нэхэмжлэх", short: "Нэхэмжлэх" },
-  { href: "/lookup", label: "Нэг бараа", short: "Нэг бараа" },
   { href: "/quote", label: "Үнийн санал", short: "Санал" },
   { href: "/queue", label: "Хянах бараа", short: "Хянах" },
   { href: "/history", label: "Түүх", short: "Түүх" },
   { href: "/users", label: "Хэрэглэгчид", short: "Хүмүүс" },
 ] as const;
 
-export type BarUser = { name: string; role: Role; companyName: string } | null;
+export type BarUser = { name: string; role: Role; companyName: string; clientName?: string | null } | null;
 
 function UserMenu({ user }: { user: NonNullable<BarUser> }) {
   return (
@@ -45,7 +45,7 @@ function UserMenu({ user }: { user: NonNullable<BarUser> }) {
   );
 }
 
-export function TopBar({ user }: { user: BarUser }) {
+export function TopBar({ user, workspaces = null }: { user: BarUser; workspaces?: Workspaces | null }) {
   const pathname = usePathname();
   // The role's own start page comes first; the review page is named for what it holds for this role.
   const open = user ? NAV.filter((n) => canOpen(user.role, n.href)).map((n) => (n.href === "/queue" ? { ...n, ...queueLabel(user.role) } : n)) : [];
@@ -55,9 +55,18 @@ export function TopBar({ user }: { user: BarUser }) {
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-[var(--bar)] backdrop-blur-xl backdrop-saturate-150">
       <div className="mx-auto flex w-full max-w-[1280px] flex-wrap items-center gap-2 px-4 py-2.5 sm:px-6">
-      <Link href={home} className="flex flex-1 items-center">
-        <span className="text-[15px] font-semibold tracking-[-0.01em] whitespace-nowrap">Жинчин AI</span>
-      </Link>
+      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        <Link href={home} className="flex items-center">
+          <span className="text-[15px] font-semibold tracking-[-0.01em] whitespace-nowrap">Жинчин AI</span>
+        </Link>
+        {/* Whose work is open: a client company's people share one workspace; staff can open each. */}
+        {(workspaces || user?.clientName) && <span aria-hidden className="text-ink/25">/</span>}
+        {workspaces ? (
+          <WorkspaceSwitch ws={workspaces} />
+        ) : (
+          user?.clientName && <span className="truncate text-sm font-medium text-ink/70">{user.clientName}</span>
+        )}
+      </div>
 
       {nav.length > 0 && (
         <nav

@@ -4,8 +4,24 @@ import { can, canResolve, isRole, type Role } from "../roles";
 import type { Decision, DecisionStatus } from "../decisions";
 import { getDb } from "./db";
 import { assertStorage, q, remote, rest } from "./rest";
+import { listClients } from "./users";
 
-export type Actor = { id: string; companyId: string; role: Role };
+export type Actor = { id: string; companyId: string; role: Role; /** A client user's company. */ clientId?: string | null };
+
+/**
+ * Whose work a list shows or a save belongs to. Staff choose it (the workspace switcher, cookie
+ * jinchin_ws): every client, the brokerage's own work, or one client company. A client user always works in
+ * their company's workspace.
+ */
+export type Workspace = { kind: "all" } | { kind: "own" } | { kind: "client"; id: string };
+
+/** The workspace a request asks for, checked: a client company must be one of this brokerage's. */
+export async function workspaceOf(actor: Actor, asked: string | null | undefined): Promise<Workspace> {
+  if (actor.role === "client") return actor.clientId ? { kind: "client", id: actor.clientId } : { kind: "own" };
+  if (asked === "own") return { kind: "own" };
+  if (asked && ID.test(asked) && (await listClients(actor.companyId)).some((c) => c.id === asked)) return { kind: "client", id: asked };
+  return { kind: "all" };
+}
 
 export class DecisionError extends Error {
   status: 403 | 404 | 409 | 422;
@@ -65,15 +81,16 @@ function clean(r: unknown, role: Role): Clean {
   };
 }
 
-type Filter = { companyId: string; userId?: string; status?: DecisionStatus; senders?: Role[]; limit: number };
+/** clientId: undefined for every workspace, null for the brokerage's own work, an id for one client company. */
+type Filter = { companyId: string; userId?: string; clientId?: string | null; status?: DecisionStatus; senders?: Role[]; limit: number };
 type Memory = { description: string; chosen_code: string };
 
 /** Where the rows are kept. */
 type Repo = {
   /** Inserts the rows that are not stored yet, all or none; returns how many were new. */
-  insert(actor: Actor, rows: Clean[]): Promise<number>;
+  insert(actor: Actor, clientId: string | null, rows: Clean[]): Promise<number>;
   list(f: Filter): Promise<Decision[]>;
-  memory(companyId: string, limit: number): Promise<Memory[]>;
+  memory(f: Filter): Promise<Memory[]>;
   head(id: string, companyId: string): Promise<{ status: string; submitted_role: unknown } | null>;
   /** Settles a row still in review; null when it is not (any more). */
   resolve(actor: Actor, id: string, chosen: string, note: string | null): Promise<Decision | null>;
@@ -84,6 +101,7 @@ function toDecision(r: Record<string, unknown>): Decision {
   const name = (v: unknown) => (v && typeof v === "object" ? (v as { name?: string }).name : v);
   const by = name(r.created_by_name ?? r.creator);
   const resolver = name(r.resolved_by_name ?? r.resolver);
+  const client = name(r.client_name ?? r.client);
   return {
     id: String(r.id),
     created_at: String(r.created_at),
@@ -106,19 +124,37 @@ function toDecision(r: Record<string, unknown>): Decision {
     created_by_name: String(by ?? ""),
     resolved_by_name: resolver == null ? null : String(resolver),
     submitted_role: role,
+    client_id: r.client_id == null ? null : String(r.client_id),
+    client_name: client == null ? null : String(client),
   };
 }
 
-const SQL = `SELECT d.*, u.name AS created_by_name, r.name AS resolved_by_name
-  FROM decisions d JOIN users u ON u.id = d.user_id LEFT JOIN users r ON r.id = d.resolved_by`;
+const SQL = `SELECT d.*, u.name AS created_by_name, r.name AS resolved_by_name, cl.name AS client_name
+  FROM decisions d JOIN users u ON u.id = d.user_id LEFT JOIN users r ON r.id = d.resolved_by LEFT JOIN clients cl ON cl.id = d.client_id`;
+
+/** SQL conditions for a filter, shared by the list and the memory. */
+function sqlWhere(f: Filter, alias = "d."): { where: string[]; args: (string | number)[] } {
+  const where = [`${alias}company_id = ?`];
+  const args: (string | number)[] = [f.companyId];
+  if (f.userId) {
+    where.push(`${alias}user_id = ?`);
+    args.push(f.userId);
+  }
+  if (f.clientId === null) where.push(`${alias}client_id IS NULL`);
+  else if (f.clientId) {
+    where.push(`${alias}client_id = ?`);
+    args.push(f.clientId);
+  }
+  return { where, args };
+}
 
 const sqlite: Repo = {
-  async insert(actor, list) {
+  async insert(actor, clientId, list) {
     const db = getDb();
     const insert = db.prepare(
       `INSERT OR IGNORE INTO decisions (id, company_id, user_id, submitted_role, created_at, description, suggested_code,
-         chosen_code, status, candidates, note, nat_code, model, prompt_version, tariff_edition, confidence, reason)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         chosen_code, status, candidates, note, nat_code, model, prompt_version, tariff_edition, confidence, reason, client_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     const now = new Date().toISOString();
     let saved = 0;
@@ -127,7 +163,7 @@ const sqlite: Repo = {
       for (const d of list) {
         const r = insert.run(d.id, actor.companyId, actor.id, actor.role, now, d.description, d.suggested_code, d.chosen_code,
           d.status, JSON.stringify(d.candidates), d.note ?? null, d.nat_code ?? null, d.model ?? null, d.prompt_version ?? null,
-          d.tariff_edition ?? null, d.confidence ?? null, d.reason ?? null);
+          d.tariff_edition ?? null, d.confidence ?? null, d.reason ?? null, clientId);
         saved += Number(r.changes);
       }
       db.exec("COMMIT");
@@ -138,12 +174,7 @@ const sqlite: Repo = {
     return saved;
   },
   async list(f) {
-    const where = ["d.company_id = ?"];
-    const args: (string | number)[] = [f.companyId];
-    if (f.userId) {
-      where.push("d.user_id = ?");
-      args.push(f.userId);
-    }
+    const { where, args } = sqlWhere(f);
     if (f.status) {
       where.push("d.status = ?");
       args.push(f.status);
@@ -158,13 +189,14 @@ const sqlite: Repo = {
       .all(...args)
       .map(toDecision);
   },
-  async memory(companyId, limit) {
+  async memory(f) {
+    const { where, args } = sqlWhere(f, "");
     return getDb()
       .prepare(
-        `SELECT description, chosen_code FROM decisions WHERE company_id = ? AND status IN ('accepted','resolved')
+        `SELECT description, chosen_code FROM decisions WHERE ${where.join(" AND ")} AND status IN ('accepted','resolved')
          ORDER BY created_at DESC, rowid DESC LIMIT ?`,
       )
-      .all(companyId, limit)
+      .all(...args, f.limit)
       .map((r) => ({ description: String(r.description), chosen_code: String(r.chosen_code) }));
   },
   async head(id, companyId) {
@@ -182,10 +214,19 @@ const sqlite: Repo = {
   },
 };
 
-const NAMES = "creator:app_users!app_decisions_user_fk(name),resolver:app_users!app_decisions_resolver_fk(name)";
+const NAMES = "creator:app_users!app_decisions_user_fk(name),resolver:app_users!app_decisions_resolver_fk(name),client:app_clients(name)";
+
+/** PostgREST filters for a filter, shared by the list and the memory. */
+function restWhere(f: Filter): string[] {
+  const parts = [`company_id=eq.${q(f.companyId)}`];
+  if (f.userId) parts.push(`user_id=eq.${q(f.userId)}`);
+  if (f.clientId === null) parts.push("client_id=is.null");
+  else if (f.clientId) parts.push(`client_id=eq.${q(f.clientId)}`);
+  return parts;
+}
 
 const supabase: Repo = {
-  async insert(actor, list) {
+  async insert(actor, clientId, list) {
     // One statement: a bad row fails them all; ids already stored are skipped and not returned.
     const rows = list.map((d) => ({
       id: d.id,
@@ -204,6 +245,7 @@ const supabase: Repo = {
       tariff_edition: d.tariff_edition ?? null,
       confidence: d.confidence ?? null,
       reason: d.reason ?? null,
+      client_id: clientId,
     }));
     const saved = await rest<unknown[]>("app_decisions?on_conflict=id&select=id", {
       method: "POST",
@@ -213,16 +255,15 @@ const supabase: Repo = {
     return saved.length;
   },
   async list(f) {
-    const parts = [`company_id=eq.${q(f.companyId)}`];
-    if (f.userId) parts.push(`user_id=eq.${q(f.userId)}`);
+    const parts = restWhere(f);
     if (f.status) parts.push(`status=eq.${q(f.status)}`);
     if (f.senders) parts.push(`submitted_role=in.(${f.senders.join(",")})`);
     const rows = await rest<Record<string, unknown>[]>(`app_decisions?${parts.join("&")}&select=*,${NAMES}&order=created_at.desc,seq.desc&limit=${f.limit}`);
     return rows.map(toDecision);
   },
-  async memory(companyId, limit) {
+  async memory(f) {
     return rest<Memory[]>(
-      `app_decisions?company_id=eq.${q(companyId)}&status=in.(accepted,resolved)&select=description,chosen_code&order=created_at.desc,seq.desc&limit=${limit}`,
+      `app_decisions?${restWhere(f).join("&")}&status=in.(accepted,resolved)&select=description,chosen_code&order=created_at.desc,seq.desc&limit=${f.limit}`,
     );
   },
   async head(id, companyId) {
@@ -244,31 +285,47 @@ function repo(): Repo {
   return remote() ? supabase : sqlite;
 }
 
-/** Saves all rows or none. A row whose id is already stored is skipped, so sending twice is safe. */
-export async function saveRows(actor: Actor, rows: unknown): Promise<number> {
+/** The rows a workspace holds: a client company's, the brokerage's own (null), or every one (undefined). */
+const scope = (ws: Workspace): string | null | undefined => (ws.kind === "client" ? ws.id : ws.kind === "own" ? null : undefined);
+
+/**
+ * Saves all rows or none. A row whose id is already stored is skipped, so sending twice is safe.
+ * Rows belong to the workspace they were made in; with every workspace open, to the brokerage's own work.
+ */
+export async function saveRows(actor: Actor, rows: unknown, ws: Workspace = { kind: "all" }): Promise<number> {
   if (!Array.isArray(rows) || rows.length === 0 || rows.length > MAX_ROWS) {
     throw new DecisionError("Буруу мэдээлэл: мөрүүд", 422);
   }
-  return repo().insert(actor, rows.map((r) => clean(r, actor.role)));
+  const list = rows.map((r) => clean(r, actor.role));
+  return repo().insert(actor, ws.kind === "client" ? ws.id : null, list);
+}
+
+/** A client user sees their company's workspace; one without a company (older accounts) sees their own rows. */
+function forClient(actor: Actor): Pick<Filter, "userId" | "clientId"> {
+  return actor.clientId ? { clientId: actor.clientId } : { userId: actor.id };
 }
 
 /**
  * The company's rows, newest first. A client sees only their own. For the review queue a declarant
  * gets only what clients and sales sent, since a declarant's own rows go up to a senior.
  */
-export function listRows(actor: Actor, status?: DecisionStatus, limit = 200): Promise<Decision[]> {
+export function listRows(actor: Actor, status?: DecisionStatus, limit = 200, ws: Workspace = { kind: "all" }): Promise<Decision[]> {
   return repo().list({
     companyId: actor.companyId,
-    userId: actor.role === "client" ? actor.id : undefined,
+    ...(actor.role === "client" ? forClient(actor) : { clientId: scope(ws) }),
     status,
     senders: status === "review" && actor.role === "broker" ? ["client", "sales"] : undefined,
     limit: Math.max(1, Math.min(limit, 1000)),
   });
 }
 
-/** Latest approved code per description, for the company's memory. */
+/** Latest approved codes, for the memory. Staff learn from every client; a client only from their own workspace. */
 export function memoryRows(actor: Actor, limit = 5000): Promise<Memory[]> {
-  return repo().memory(actor.companyId, Math.max(1, Math.min(limit, 20_000)));
+  return repo().memory({
+    companyId: actor.companyId,
+    ...(actor.role === "client" ? forClient(actor) : {}),
+    limit: Math.max(1, Math.min(limit, 20_000)),
+  });
 }
 
 /** Settles a row sent for checking. Only once, and only by someone allowed to check that sender's rows. */

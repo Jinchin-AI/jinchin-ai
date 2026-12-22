@@ -106,7 +106,11 @@ export function Results({
   const [history, setHistory] = useState<HistoryState>({ state: "idle" });
   const me = useMe();
   // Rows from someone who may not approve are stored as sent for checking (see decisions-store.ts).
-  const savedNote = me && !can(me.role, "approve") ? "Кодуудыг мэдүүлэгчид шалгуулахаар илгээлээ. Хариуг «Түүх» хэсгээс харна." : undefined;
+  const savedNote = !me
+    ? undefined
+    : !can(me.role, "approve")
+      ? "Кодуудыг мэдүүлэгчид шалгуулахаар илгээлээ. Хариуг «Түүх» хэсгээс харна."
+      : `Түүхэнд хадгаллаа.${rows.some((r) => r.state === "senior") ? " Хянуулсан барааг ахлах «Хянах бараа» хэсгээс харна." : ""}`;
   /** Who settles what this person hands on (see escalation in roles.ts). */
   const checker = me && (me.role === "client" || me.role === "sales") ? "мэдүүлэгч шалгана" : "ахлах хянана";
   /** Rows of the last download that are not in the history yet, with their record ids. */
@@ -264,7 +268,9 @@ export function Results({
   const sends = !!me && !can(me.role, "approve");
   // The last step differs by role, so it waits until the role is known instead of showing the wrong one.
   const roleKnown = me !== undefined;
-  const toSend = sends ? toSave(rows, saved, unsaved) : [];
+  /** Settled rows the history does not have yet. */
+  const pending = toSave(rows, saved, unsaved);
+  const toSend = sends ? pending : [];
   async function sendCodes() {
     if (lock.current) return;
     lock.current = true;
@@ -390,6 +396,12 @@ export function Results({
             {batch.complete && roleKnown && next !== excelOut && (
               <button type="button" onClick={excelOut.run} disabled={working} className={`${pill} px-6 py-3 text-[15px] bg-brand/10 text-brand hover:bg-brand/15`}>
                 {excelOut.label}
+              </button>
+            )}
+            {/* A declarant can keep what is settled without making a declaration file, e.g. for one product. */}
+            {batch.complete && roleKnown && !sends && pending.length > 0 && (
+              <button type="button" onClick={sendCodes} disabled={working} className={`${pill} px-5 py-3 text-[15px] border border-ink/15 hover:bg-ink/5`}>
+                {history.state === "saving" ? "Хадгалж байна…" : "Түүхэнд хадгалах"}
               </button>
             )}
             <button type="button" onClick={onNew} className="rounded-full px-3 py-3 text-[15px] text-ink/65 outline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand">

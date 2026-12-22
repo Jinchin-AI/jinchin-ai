@@ -161,6 +161,7 @@ export function History() {
                     <td className="tabular px-4 py-3 whitespace-nowrap text-ink/60">{formatDate(d.created_at)}</td>
                     <td className="px-4 py-3">
                       <p className="font-medium">{d.description}</p>
+                      {!own && d.client_name && <p className="mt-0.5 text-xs font-medium text-brand">{d.client_name}</p>}
                       {d.note && <p className="mt-0.5 text-xs text-ink/60">Тэмдэглэл: {d.note}</p>}
                     </td>
                     <td className="tabular px-4 py-3 font-semibold whitespace-nowrap">{formatCode(d.chosen_code)}</td>

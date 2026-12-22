@@ -7,7 +7,10 @@ import { COOKIE, MAX_AGE, readToken, signToken } from "./token";
 import { getUser, type User } from "./users";
 
 /** What the browser may know about the signed-in user. */
-export type SessionUser = Pick<User, "id" | "name" | "email" | "role" | "companyId" | "companyName">;
+export type SessionUser = Pick<User, "id" | "name" | "email" | "role" | "companyId" | "companyName" | "clientId" | "clientName">;
+
+/** The workspace a staff member has open (see workspaceOf in decisions-store.ts). Not a secret: the server checks it. */
+export const WS_COOKIE = "jinchin_ws";
 
 const narrow = (u: User): SessionUser => ({
   id: u.id,
@@ -16,6 +19,8 @@ const narrow = (u: User): SessionUser => ({
   role: u.role,
   companyId: u.companyId,
   companyName: u.companyName,
+  clientId: u.clientId,
+  clientName: u.clientName,
 });
 
 /** The signed-in user, or null. Checks the cookie, then that the account still exists, is active and unchanged. */

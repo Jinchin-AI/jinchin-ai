@@ -2,7 +2,7 @@
 import { refresh } from "next/cache";
 import { requireUser } from "@/lib/server/auth";
 import { newPassword } from "@/lib/server/password";
-import { addUser, setActive, setPassword, setRole, UserError } from "@/lib/server/users";
+import { addClient, addUser, setActive, setPassword, setRole, UserError } from "@/lib/server/users";
 import { isRole } from "@/lib/roles";
 
 /** password: shown once to the admin, who hands it over; it is never stored in plain text. */
@@ -26,9 +26,20 @@ export async function addUserAction(_: UserState, form: FormData): Promise<UserS
   return run(async (companyId) => {
     const role = field(form, "role");
     if (!isRole(role)) return { error: "Эрхээ сонгоно уу." };
+    // A client user joins a client company's workspace: one chosen from the list, or a new one named here.
+    const pick = field(form, "client");
+    const clientId = role !== "client" ? null : pick === "new" ? (await addClient(companyId, field(form, "newClient"))).id : pick;
     const password = newPassword();
-    const u = await addUser(companyId, { name: field(form, "name"), email: field(form, "email"), role, password });
+    const u = await addUser(companyId, { name: field(form, "name"), email: field(form, "email"), role, password, clientId });
     return { done: `${u.name} нэмэгдлээ.`, password, email: u.email };
+  });
+}
+
+/** A new client company: a new workspace for its people and for the declarants who serve it. */
+export async function addClientAction(_: UserState, form: FormData): Promise<UserState> {
+  return run(async (companyId) => {
+    const c = await addClient(companyId, field(form, "name"));
+    return { done: `${c.name} нэмэгдлээ.` };
   });
 }
 

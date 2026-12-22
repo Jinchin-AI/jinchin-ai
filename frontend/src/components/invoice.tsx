@@ -22,6 +22,7 @@ import type { Outcome } from "./invoice/supplier-reply";
 import { UploadPanel, type UploadInfo } from "./invoice/upload-panel";
 import { HowItWorks } from "./invoice/how-it-works";
 import { CHUNK, Working } from "./invoice/working";
+import { useMe } from "./use-me";
 
 type State =
   | { status: "idle" }
@@ -50,6 +51,8 @@ export function Invoice() {
   const [hints, setHints] = useState<(string | null)[]>([]);
   const [infos, setInfos] = useState<LineInfo[]>([]);
   const [state, setState] = useState<State>({ status: "idle" });
+  /** Staff working in a client company's workspace: what they save belongs to that client. */
+  const forClient = useMe()?.workspace?.name ?? null;
   const fileRef = useRef<HTMLInputElement>(null);
   /** The run in progress. Only that run may change the results; null when nothing is running. */
   const abortRef = useRef<AbortController | null>(null);
@@ -378,6 +381,9 @@ export function Invoice() {
       // The ring takes the height that is left (upload-panel.tsx); the rest of the page begins below the fold.
       <div className={upload ? "contents" : "flex flex-col gap-5 lg:h-[calc(100svh-108px)] lg:min-h-[560px]"}>
         <div className="relative isolate flex shrink-0 flex-col items-center gap-4 pt-4 text-center sm:pt-[clamp(4px,calc(2.5svh_-_8px),24px)]">
+          {forClient && (
+            <p className="anim-rise -mb-1 rounded-full bg-brand/10 px-3.5 py-1 text-sm font-medium text-brand">Ажлын орчин: {forClient}</p>
+          )}
           <div aria-hidden className="pointer-events-none absolute top-[-240px] left-1/2 -z-10 h-[1000px] w-[min(1400px,100vw)] -translate-x-1/2 bg-[radial-gradient(closest-side,var(--glow),transparent)]" />
           <h1 className="anim-rise text-[clamp(34px,min(8.4vw,5.8svh),64px)] leading-[1.06] font-bold tracking-[-0.04em] text-balance">
             Нэхэмжлэхээ оруулаарай.

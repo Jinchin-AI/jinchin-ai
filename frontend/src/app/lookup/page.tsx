@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
-import { Lookup } from "@/components/lookup";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Нэг бараа" };
-
+// One product is now typed on the start page and goes through the same flow as an invoice.
 export default function Page() {
-  return <Lookup />;
+  redirect("/");
 }

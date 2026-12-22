@@ -1,10 +1,11 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { addUserAction, resetPasswordAction, setActiveAction, setRoleAction, type UserState } from "@/app/users/actions";
+import { addClientAction, addUserAction, resetPasswordAction, setActiveAction, setRoleAction, type UserState } from "@/app/users/actions";
 import { ROLE_INFO, ROLES, type Role } from "@/lib/roles";
 
-type Row = { id: string; name: string; email: string; role: Role; active: boolean; lastLoginAt: string | null };
+type Row = { id: string; name: string; email: string; role: Role; active: boolean; lastLoginAt: string | null; clientName: string | null };
+type ClientRow = { id: string; name: string; people: number };
 
 const INPUT =
   "w-full rounded-xl border border-ink/20 bg-paper px-3.5 py-2.5 text-[15px] placeholder:text-ink/40 focus:border-brand focus:outline-2 focus:outline-brand/25";
@@ -60,7 +61,10 @@ function UserRow({ u, self }: { u: Row; self: boolean }) {
           <p className="truncate font-semibold">
             {u.name} {self && <span className="text-xs font-normal text-ink/55">(та)</span>}
           </p>
-          <p className="truncate text-sm text-ink/60">{u.email}</p>
+          <p className="truncate text-sm text-ink/60">
+            {u.email}
+            {u.role === "client" && u.clientName && <span className="text-ink/80"> · {u.clientName}</span>}
+          </p>
         </div>
         <label className="sr-only" htmlFor={`role-${u.id}`}>
           {u.name}-ийн эрх
@@ -96,8 +100,44 @@ function UserRow({ u, self }: { u: Row; self: boolean }) {
   );
 }
 
-export function UserAdmin({ company, selfId, users }: { company: string; selfId: string; users: Row[] }) {
+/** Client companies: each is a workspace its people share and the brokerage's declarants can open. */
+function Clients({ clients }: { clients: ClientRow[] }) {
+  const [state, action, pending] = useActionState(addClientAction, undefined);
+  return (
+    <section aria-labelledby="clients" className="rounded-3xl border border-ink/10 bg-paper p-5 sm:p-6">
+      <h2 id="clients" className="text-lg font-bold">
+        Харилцагч компаниуд
+      </h2>
+      <p className="mb-4 text-sm text-ink/65">Компани бүр өөрийн ажлын орчинтой. Мэдүүлэгч, ахлах бүгдийг нь нээж ажиллана.</p>
+      {clients.length > 0 && (
+        <div className="mb-4 flex flex-wrap gap-2">
+          {clients.map((c) => (
+            <span key={c.id} className="rounded-full bg-ink/[0.05] px-3 py-1.5 text-sm">
+              {c.name} <span className="tabular text-ink/55">· {c.people} хүн</span>
+            </span>
+          ))}
+        </div>
+      )}
+      <form action={action} className="flex flex-wrap gap-2">
+        <input name="name" required placeholder="Компанийн нэр" aria-label="Харилцагч компанийн нэр" className={`${INPUT} max-w-xs flex-1`} />
+        <button type="submit" disabled={pending} className="rounded-full border border-ink/20 px-5 py-2.5 text-sm font-semibold hover:bg-ink/5 disabled:opacity-60">
+          {pending ? "Нэмж байна…" : "Компани нэмэх"}
+        </button>
+      </form>
+      {state?.error && (
+        <p role="alert" className="mt-3 text-sm text-warn">
+          {state.error}
+        </p>
+      )}
+      {state?.done && !state.error && <p className="mt-3 text-sm text-brand">{state.done}</p>}
+    </section>
+  );
+}
+
+export function UserAdmin({ company, selfId, users, clients }: { company: string; selfId: string; users: Row[]; clients: ClientRow[] }) {
   const [state, action, pending] = useActionState(addUserAction, undefined);
+  const [role, setRole] = useState<string>("broker");
+  const [pick, setPick] = useState<string>("");
   const active = users.filter((u) => u.active).length;
 
   return (
@@ -130,7 +170,7 @@ export function UserAdmin({ company, selfId, users }: { company: string; selfId:
               </label>
               <label className="flex flex-col gap-1.5 text-sm font-medium">
                 Эрх
-                <select name="role" defaultValue="broker" className={INPUT}>
+                <select name="role" value={role} onChange={(e) => setRole(e.target.value)} className={INPUT}>
                   {ROLES.map((r) => (
                     <option key={r} value={r}>
                       {ROLE_INFO[r].label}
@@ -145,6 +185,30 @@ export function UserAdmin({ company, selfId, users }: { company: string; selfId:
               >
                 {pending ? "Нэмж байна…" : "Нэмэх"}
               </button>
+              {role === "client" && (
+                <div className="grid gap-3 sm:col-span-4 sm:grid-cols-2">
+                  <label className="flex flex-col gap-1.5 text-sm font-medium">
+                    Харилцагч компани
+                    <select name="client" required value={pick} onChange={(e) => setPick(e.target.value)} className={INPUT}>
+                      <option value="" disabled>
+                        Сонгоно уу
+                      </option>
+                      {clients.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                      <option value="new">＋ Шинэ компани…</option>
+                    </select>
+                  </label>
+                  {pick === "new" && (
+                    <label className="flex flex-col gap-1.5 text-sm font-medium">
+                      Шинэ компанийн нэр
+                      <input name="newClient" required className={INPUT} />
+                    </label>
+                  )}
+                </div>
+              )}
             </form>
             {state?.error && (
               <p role="alert" className="mt-3 text-sm text-warn">
@@ -159,6 +223,7 @@ export function UserAdmin({ company, selfId, users }: { company: string; selfId:
             )}
           </section>
 
+          <Clients clients={clients} />
         </div>
 
         <aside aria-labelledby="roles" className="flex flex-col gap-3 self-start rounded-3xl bg-ink/[0.03] p-5">

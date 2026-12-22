@@ -73,6 +73,7 @@ export function Queue() {
       <div className="flex flex-col gap-2">
         <h1 className="anim-rise text-[clamp(32px,4vw,46px)] leading-[1.08] font-bold tracking-[-0.04em]">{inbox ? "Ирсэн бараа" : "Хянах бараа"}</h1>
         <p className="anim-rise text-[17px] text-ink/65" style={{ animationDelay: "60ms" }}>
+          {me?.workspace?.name && <span className="font-medium text-ink">{me.workspace.name} · </span>}
           {inbox ? "Харилцагч, борлуулалтын ажилтны илгээсэн бараа. Кодыг шалгаад батална." : "Мэдүүлэгчийн хянуулсан бараа. Кодыг хянаж батална."}
         </p>
       </div>
@@ -187,6 +188,7 @@ function ReviewItem({
         </span>
       </div>
       <p className="text-[19px] leading-snug font-semibold tracking-[-0.015em] break-words">{d.description}</p>
+      {d.client_name && <p className="-mt-2 text-sm font-medium text-brand">{d.client_name}</p>}
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="tabular text-[clamp(30px,4vw,40px)] leading-none font-bold tracking-[-0.03em]">{formatCode(code)}</span>
         <span className="text-sm text-ink/65">

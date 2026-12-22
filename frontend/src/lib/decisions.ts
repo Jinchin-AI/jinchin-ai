@@ -31,6 +31,9 @@ export type Decision = {
   created_by_name?: string | null;
   resolved_by_name?: string | null;
   submitted_role?: Role | null;
+  /** The client company's workspace this belongs to; null for the brokerage's own work. */
+  client_id?: string | null;
+  client_name?: string | null;
 };
 
 type Audit = Pick<Decision, "nat_code" | "model" | "prompt_version" | "tariff_edition" | "confidence" | "reason">;

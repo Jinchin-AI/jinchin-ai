@@ -46,6 +46,17 @@ const MIGRATIONS = [
      reason TEXT
    );
    CREATE INDEX decisions_company ON decisions(company_id, created_at DESC);`,
+  // Client workspaces: the client companies a brokerage serves (docs/supabase_v4_client_workspaces.sql).
+  `CREATE TABLE clients (
+     id TEXT PRIMARY KEY,
+     company_id TEXT NOT NULL REFERENCES companies(id),
+     name TEXT NOT NULL,
+     created_at TEXT NOT NULL
+   );
+   CREATE INDEX clients_company ON clients(company_id);
+   ALTER TABLE users ADD COLUMN client_id TEXT REFERENCES clients(id);
+   ALTER TABLE decisions ADD COLUMN client_id TEXT REFERENCES clients(id);
+   CREATE INDEX decisions_client ON decisions(client_id, created_at DESC);`,
 ];
 
 let db: DatabaseSync | null = null;
