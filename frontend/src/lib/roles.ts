@@ -50,6 +50,17 @@ export const isRole = (v: unknown): v is Role => typeof v === "string" && (ROLES
 
 export const can = (role: Role, p: Permission): boolean => ROLE_INFO[role].can.includes(p);
 
+/**
+ * Where a product goes when this role cannot settle it, as its button reads. Clients and sales hand it to a
+ * declarant, a declarant to a senior; a senior or the admin settles it, so they get no such button.
+ */
+export function escalation(role: Role): { label: string; undo: string } | null {
+  if (role === "admin" || role === "senior") return null;
+  return role === "broker"
+    ? { label: "Ахлахаар хянуулах", undo: "Хянуулахаа болих" }
+    : { label: "Мэдүүлэгчээр шалгуулах", undo: "Шалгуулахаа болих" };
+}
+
 /** Pages that need more than being signed in. Everything else is open to every role. */
 export const PAGE_PERMISSION: Record<string, Permission> = {
   "/queue": "review",

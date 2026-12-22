@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { askOf } from "@/lib/ask";
 import { FLAG_LABEL } from "@/lib/border";
 import { formatCode, formatNatCode } from "@/lib/hs";
+import { escalation } from "@/lib/roles";
 import { borderRival, codeFlags, codeName, type Row } from "@/lib/rows";
 import type { TypedCode } from "@/lib/typed-code";
 import { Answering, ClarifyError, type ClarifyFailure } from "../clarify-steps";
 import { ArrowIcon } from "../icons";
+import { useMe } from "../use-me";
 import { CodePicker, Why } from "./row-parts";
 import { outline } from "./styles";
 
@@ -43,6 +45,8 @@ export function AskScreen({ r, i, n, total, busy, error, done, onReply, onConfir
   const ask = askOf(r);
   const [own, setOwn] = useState("");
   const [more, setMore] = useState(false);
+  const me = useMe();
+  const esc = me ? escalation(me.role) : null;
 
   const picks: { key: string; label: string; note?: string; run: () => void; main?: boolean }[] = !ask
     ? []
@@ -152,9 +156,11 @@ export function AskScreen({ r, i, n, total, busy, error, done, onReply, onConfir
               Нийлүүлэгчээс асуух
             </button>
           )}
-          <button type="button" disabled={busy !== null} onClick={onSenior} className={outline}>
-            Ахлахаар хянуулах
-          </button>
+          {esc && (
+            <button type="button" disabled={busy !== null} onClick={onSenior} className={outline}>
+              {esc.label}
+            </button>
+          )}
           {!more && (another || (ask.kind === "nat" && ask.rest.length > 0)) && (
             <button type="button" disabled={busy !== null} onClick={() => setMore(true)} className={link}>
               Өөр код

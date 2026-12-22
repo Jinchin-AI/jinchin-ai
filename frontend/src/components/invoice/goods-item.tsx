@@ -1,9 +1,11 @@
 import type { RowCost } from "@/lib/cost";
 import { formatCode, formatNatCode } from "@/lib/hs";
+import { escalation } from "@/lib/roles";
 import { checkReason, codeName, READY_LABEL, STATE_LABEL, type Row } from "@/lib/rows";
 import type { TypedCode } from "@/lib/typed-code";
 import { ClarifySteps } from "../clarify-steps";
 import { DecisionMap } from "../decision-map";
+import { useMe } from "../use-me";
 import { AlertIcon, CheckIcon, ChevronIcon } from "../icons";
 import { CostCell, RowLedger } from "./cost-cell";
 import { CodePicker, Flags, NatPicker, PackFacts, Quantity, Why } from "./row-parts";
@@ -33,6 +35,8 @@ export function GoodsItem({ i, r, cost, currency, editCost, open, onToggle, onAs
   const name = codeName(r);
   const by = !r.edited && r.readyBy ? READY_LABEL[r.readyBy] : null;
   const check = r.state === "check";
+  const me = useMe();
+  const esc = me ? escalation(me.role) : null;
 
   return (
     <li id={`goods-${i}`} className={`scroll-mt-24 border-b border-ink/10 last:border-b-0 ${check ? "bg-warn/[0.04]" : ""}`}>
@@ -101,9 +105,11 @@ export function GoodsItem({ i, r, cost, currency, editCost, open, onToggle, onAs
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <CodePicker r={r} i={i} onCode={onCode} onTyped={onTyped} />
             <NatPicker r={r} i={i} onNat={onNat} />
-            <button type="button" onClick={() => onSenior(r.state !== "senior")} className="text-ink/65 underline-offset-4 hover:underline">
-              {r.state === "senior" ? "Хянуулахаа болих" : "Ахлахаар хянуулах"}
-            </button>
+            {esc && (
+              <button type="button" onClick={() => onSenior(r.state !== "senior")} className="text-ink/65 underline-offset-4 hover:underline">
+                {r.state === "senior" ? esc.undo : esc.label}
+              </button>
+            )}
           </div>
         </div>
       )}
