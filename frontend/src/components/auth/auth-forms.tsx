@@ -26,9 +26,6 @@ function Shell({ title, lead, children, after, foot }: { title: string; lead: st
   return (
     <div className="flex w-full max-w-[400px] flex-col gap-6 pt-6 sm:pt-12">
       <div className="flex flex-col items-center gap-3 text-center">
-        <span className="flex size-11 items-center justify-center rounded-full bg-brand text-lg font-bold text-on-brand" aria-hidden>
-          Ж
-        </span>
         <h1 className="text-[26px] font-bold leading-tight">{title}</h1>
         <p className="text-[15px] text-ink/65">{lead}</p>
       </div>

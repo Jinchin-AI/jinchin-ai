@@ -19,17 +19,17 @@ const NAV = [
 export type BarUser = { name: string; role: Role; companyName: string } | null;
 
 function UserMenu({ user }: { user: NonNullable<BarUser> }) {
-  const initial = user.name.trim().charAt(0).toUpperCase() || "?";
   return (
     <details className="group relative">
       <summary
-        className="flex cursor-pointer list-none items-center gap-2 rounded-full bg-ink/[0.06] py-1 pl-1 pr-3 text-sm transition-colors hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand [&::-webkit-details-marker]:hidden"
+        className="flex cursor-pointer list-none items-center gap-1 rounded-full bg-ink/[0.06] p-1 text-sm transition-colors hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand [&::-webkit-details-marker]:hidden"
         aria-label={`${user.name}, ${ROLE_INFO[user.role].label}`}
       >
-        <span className="flex size-7 items-center justify-center rounded-full bg-paper text-[13px] font-bold shadow-[inset_0_0_0_1px_var(--line)]" aria-hidden>
-          {initial}
-        </span>
-        <span className="hidden max-w-[9rem] truncate font-medium 2xl:inline">{user.name}</span>
+        <svg viewBox="0 0 24 24" className="m-1.5 size-4 text-ink/70" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+          <circle cx="12" cy="8.5" r="3.5" />
+          <path d="M5 19.5c1.2-3.3 3.8-5 7-5s5.8 1.7 7 5" />
+        </svg>
+        <span className="hidden max-w-[9rem] truncate pr-2.5 font-medium 2xl:inline">{user.name}</span>
       </summary>
       <div className="anim-rise absolute right-0 z-30 mt-2 w-64 rounded-[20px] bg-paper p-4 shadow-[var(--shadow-lift)] ring-1 ring-line">
         <p className="truncate font-semibold">{user.name}</p>
@@ -55,10 +55,7 @@ export function TopBar({ user }: { user: BarUser }) {
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-[var(--bar)] backdrop-blur-xl backdrop-saturate-150">
       <div className="mx-auto flex w-full max-w-[1280px] flex-wrap items-center gap-2 px-4 py-2.5 sm:px-6">
-      <Link href={home} className="flex flex-1 items-center gap-2.5">
-        <span className="flex size-6 items-center justify-center rounded-[7px] bg-ink text-[13px] font-bold text-page" aria-hidden>
-          Ж
-        </span>
+      <Link href={home} className="flex flex-1 items-center">
         <span className="text-[15px] font-semibold tracking-[-0.01em] whitespace-nowrap">Жинчин AI</span>
       </Link>
 
