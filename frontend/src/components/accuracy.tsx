@@ -26,16 +26,17 @@ export function Accuracy() {
   const main = sets.find((r) => r.n8 > 0);
   if (!main) return null;
   return (
-    <section aria-label="Хэмжсэн нарийвчлал" className="flex flex-col gap-4 rounded-3xl bg-ink/[0.03] p-5 md:p-6">
-      <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
-        <Figure value={share(main.right8, main.n8)} text="8 оронтой код яг таарсан" />
-        <Figure value={share(main.readyRight8, main.readyN8)} text="«Бэлэн» гэсэн код зөв байсан" />
-        <p className="max-w-[360px] flex-1 basis-[260px] text-[13px] leading-5 text-ink/70">
-          gaali.mn өөрөө ангилсан, загварын сургалтад ороогүй {main.n} бараагаар {main.date}-нд хэмжсэн.
-        </p>
+    <section aria-label="Хэмжсэн нарийвчлал" className="anim-rise flex flex-col gap-5 pt-8">
+      <div className="grid gap-y-7 sm:grid-cols-3">
+        <Figure value={share(main.right8, main.n8)} text="8 оронтой кодыг яг зөв олсон" />
+        <Figure value={share(main.readyRight8, main.readyN8)} text="«Бэлэн» кодын нарийвчлал" divided />
+        <Figure value={String(main.n)} text="сургалтад ороогүй бараагаар туршсан" divided />
       </div>
-      <details className="text-[13px]">
-        <summary className="cursor-pointer py-1 font-medium text-ink/70 hover:text-ink">Дэлгэрэнгүй</summary>
+      <p className="text-center text-[13px] text-ink/60">
+        Эх сурвалж: gaali.mn · {main.date} · {main.model}
+      </p>
+      <details className="mx-auto w-full max-w-[720px] text-[13px]">
+        <summary className="cursor-pointer py-1 text-center font-medium text-ink/70 hover:text-ink">Дэлгэрэнгүй</summary>
         <div className="mt-2 overflow-x-auto">
           <table className="w-full min-w-[560px] text-left">
             <thead className="text-xs text-ink/60">
@@ -62,7 +63,7 @@ export function Accuracy() {
           </table>
         </div>
         <p className="mt-3 max-w-[720px] text-ink/65">
-          gaali.mn-ийн бараа голчлон хүнсний ногоо, жимс, мах тул бусад төрлийн бараанд үр дүн өөр гарч болно. АНУ-ын шийдвэрт орсон нь ангилахад
+          Эдгээр жишиг бараа голчлон хүнсний ногоо, жимс, мах тул бусад төрлийн бараанд үр дүн өөр гарч болно. АНУ-ын шийдвэрт орсон нь ангилахад
           маргаантай байсан бараа бөгөөд кодын зөвхөн эхний 6 орныг харьцуулсан. AI загвар: {main.model}.
         </p>
       </details>
@@ -70,11 +71,11 @@ export function Accuracy() {
   );
 }
 
-function Figure({ value, text }: { value: string; text: string }) {
+function Figure({ value, text, divided }: { value: string; text: string; divided?: boolean }) {
   return (
-    <p className="flex flex-col gap-1">
-      <span className="tabular text-[34px] leading-none font-bold tracking-[-0.5px]">{value}</span>
-      <span className="text-[13px] text-ink/70">{text}</span>
+    <p className={`flex flex-col items-center gap-1.5 px-5 text-center ${divided ? "sm:border-l sm:border-line" : ""}`}>
+      <span className="tabular text-[48px] leading-none font-bold tracking-[-0.04em]">{value}</span>
+      <span className="text-[15px] text-ink/65">{text}</span>
     </p>
   );
 }

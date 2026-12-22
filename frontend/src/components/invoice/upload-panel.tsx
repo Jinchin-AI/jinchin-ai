@@ -3,6 +3,7 @@ import { MAX_LINES } from "@/lib/api";
 import { sampleLines } from "@/lib/samples";
 import type { ParsedSheet } from "@/lib/spreadsheet";
 import { AlertIcon, ArrowIcon, CameraIcon, UploadIcon } from "../icons";
+import { IdleRing } from "./idle-ring";
 import { outline, pill } from "./styles";
 
 export type UploadInfo = { sheet: ParsedSheet; file: File; column: number; skipHeader: boolean; details: number[]; hsColumn: number | null };
@@ -46,9 +47,13 @@ export function UploadPanel({ upload, changeUpload, uploadError, failedFile, rea
           setDragging(false);
           handleFile(e.dataTransfer.files?.[0]);
         }}
-        className={`flex flex-col items-center justify-center gap-5 rounded-3xl border-2 border-dashed px-5 text-center transition-colors ${upload ? "py-8" : "min-h-64 py-9"} ${
-          dragging ? "border-brand bg-brand/[0.06]" : "border-ink/20 bg-ink/[0.02]"
-        }`}
+        className={
+          upload
+            ? `flex flex-col items-center justify-center gap-5 rounded-3xl border-2 border-dashed px-5 py-8 text-center transition-colors ${
+                dragging ? "border-brand bg-brand/[0.06]" : "border-ink/20 bg-paper"
+              }`
+            : "relative mx-auto w-[min(720px,100%)]"
+        }
       >
         <input
           ref={fileRef}
@@ -65,35 +70,48 @@ export function UploadPanel({ upload, changeUpload, uploadError, failedFile, rea
           <Check upload={upload} changeUpload={changeUpload} notes={notes} itemCount={itemCount} tooMany={tooMany} onRun={onRun} onClear={onClear} />
         ) : (
           <>
-            <UploadIcon className="size-9 text-brand" />
-            <div className="flex flex-wrap items-center justify-center gap-3">
-              <label htmlFor="invoice-file" className={`${start} peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand`}>
-                Файл сонгох
-              </label>
-              {/* Phones and tablets: straight to the camera, for a paper invoice. */}
-              <input
-                type="file"
-                accept="image/*"
-                capture="environment"
-                className="peer/photo sr-only"
-                id="invoice-photo"
-                onChange={(e) => {
-                  handleFile(e.target.files?.[0]);
-                  e.target.value = "";
-                }}
-              />
-              <label
-                htmlFor="invoice-photo"
-                className="hidden cursor-pointer items-center gap-2 rounded-full border border-ink/20 bg-paper px-6 py-3.5 text-sm font-semibold hover:bg-ink/5 pointer-coarse:inline-flex peer-focus-visible/photo:outline-2 peer-focus-visible/photo:outline-brand"
-              >
-                <CameraIcon className="size-5" />
-                Зураг авах
-              </label>
+            {/* The whole tariff, one dot per code; the invoice goes into its centre. */}
+            <div className="relative aspect-square w-full">
+              <IdleRing />
             </div>
-            <p role="status" className="text-sm text-ink/65">
-              {reading ?? "Excel, CSV, PDF, зураг"}
-              {!reading && <span className="mt-1 block">Үнэ, нийлүүлэгчийн мэдээллийг энэ браузерт нуугаад, үлдсэн бичвэрийг л AI-д илгээнэ.</span>}
-            </p>
+            <div className="absolute top-1/2 left-1/2 w-[min(340px,56%)] -translate-x-1/2 -translate-y-1/2 max-sm:relative max-sm:top-auto max-sm:left-auto max-sm:mx-auto max-sm:-mt-12 max-sm:w-full max-sm:translate-x-0 max-sm:translate-y-0">
+              <div
+                className={`anim-rise flex flex-col items-center gap-3 rounded-[28px] bg-paper px-6 py-7 text-center shadow-[var(--shadow-lift)] transition-shadow ${dragging ? "ring-2 ring-brand" : ""}`}
+                style={{ animationDelay: "160ms" }}
+              >
+                <span className="flex size-13 items-center justify-center rounded-full bg-brand/10 text-brand">
+                  <UploadIcon className="size-6" />
+                </span>
+                <p className="text-[17px] font-semibold tracking-[-0.015em]">Нэхэмжлэхээ энд оруулна уу</p>
+                <div className="order-last mt-1 flex flex-wrap items-center justify-center gap-2">
+                  <label htmlFor="invoice-file" className={`${start} peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand`}>
+                    Файл сонгох
+                  </label>
+                  {/* Phones and tablets: straight to the camera, for a paper invoice. */}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="peer/photo sr-only"
+                    id="invoice-photo"
+                    onChange={(e) => {
+                      handleFile(e.target.files?.[0]);
+                      e.target.value = "";
+                    }}
+                  />
+                  <label
+                    htmlFor="invoice-photo"
+                    className="hidden cursor-pointer items-center gap-2 rounded-full border border-ink/20 bg-paper px-6 py-3.5 text-sm font-semibold hover:bg-ink/5 pointer-coarse:inline-flex peer-focus-visible/photo:outline-2 peer-focus-visible/photo:outline-brand"
+                  >
+                    <CameraIcon className="size-5" />
+                    Зураг авах
+                  </label>
+                </div>
+                <p role="status" className="text-sm text-ink/65">
+                  {reading ?? "Excel, CSV, PDF эсвэл зураг"}
+                </p>
+              </div>
+            </div>
           </>
         )}
       </div>
@@ -111,8 +129,9 @@ export function UploadPanel({ upload, changeUpload, uploadError, failedFile, rea
 
       {!upload && (
         <>
+          <p className="-mt-1 text-center text-[13px] text-ink/60">Цэг бүр нэг БТКУС код. Нийт 5,613.</p>
           <form
-            className="relative"
+            className="relative mx-auto w-full max-w-[560px]"
             onSubmit={(e) => {
               e.preventDefault();
               if (typed.trim() && !reading) onText(typed);
@@ -139,8 +158,15 @@ export function UploadPanel({ upload, changeUpload, uploadError, failedFile, rea
             )}
           </form>
           <button type="button" onClick={() => onText(sampleLines())} className="self-center text-sm font-semibold text-brand underline-offset-4 hover:underline">
-            Жишээгээр турших
+            Жишээ бараагаар туршиж үзэх
           </button>
+          <p className="flex items-center justify-center gap-2 text-sm text-ink/65">
+            <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+              <rect x="5" y="11" width="14" height="9" rx="2.5" />
+              <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+            </svg>
+            Үнэ, нийлүүлэгчийн мэдээллийг AI хэзээ ч харахгүй
+          </p>
         </>
       )}
     </div>

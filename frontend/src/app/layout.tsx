@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Manrope } from "next/font/google";
+import { Inter } from "next/font/google";
 import Script from "next/script";
 import { THEME_SCRIPT } from "@/components/theme-toggle";
 import { Suspense } from "react";
@@ -13,10 +13,11 @@ async function SessionTopBar() {
   return <TopBar user={u && { name: u.name, role: u.role, companyName: u.companyName }} />;
 }
 
-// cyrillic-ext carries the Mongolian letters Ө ө Ү ү.
-const manrope = Manrope({
-  variable: "--font-manrope",
+// cyrillic-ext carries the Mongolian letters Ө ө Ү ү; opsz draws large headings tighter.
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin", "cyrillic", "cyrillic-ext"],
+  axes: ["opsz"],
 });
 
 export const metadata: Metadata = {
@@ -26,7 +27,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="mn" className={`${manrope.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang="mn" className={`${inter.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="flex min-h-full flex-col font-sans">
         <Script id="theme" strategy="beforeInteractive">
           {THEME_SCRIPT}

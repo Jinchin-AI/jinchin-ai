@@ -20,6 +20,7 @@ import { AlertIcon } from "./icons";
 import { Results } from "./invoice/results";
 import type { Outcome } from "./invoice/supplier-reply";
 import { UploadPanel, type UploadInfo } from "./invoice/upload-panel";
+import { HowItWorks } from "./invoice/how-it-works";
 import { CHUNK, Working } from "./invoice/working";
 
 type State =
@@ -367,12 +368,17 @@ export function Invoice() {
   }
 
   return (
-    <div className={`flex w-full flex-col gap-5 ${state.status === "loading" || state.status === "done" ? "max-w-[1040px]" : "max-w-[760px]"}`}>
+    <div className={`flex w-full flex-col gap-5 ${state.status === "loading" || state.status === "done" ? "max-w-[1040px]" : "max-w-[900px]"}`}>
       {state.status !== "loading" && state.status !== "done" && (
-        <div className="flex flex-col gap-2 pt-2 text-center md:pt-4">
-          <h1 className="text-[26px] leading-tight font-bold sm:text-[30px] md:text-[34px]">Нэхэмжлэхээс БТКУС код олох</h1>
-          <p className="mx-auto max-w-[56ch] text-[15px] text-balance text-ink/70">
-            Бараа бүрийн 8 оронтой код, татвар, гаалийн шаардлагыг гаргаж, мэдүүлгийн Excel бэлдэнэ.
+        <div className="relative isolate flex flex-col items-center gap-4 pt-4 text-center md:pt-10">
+          <div aria-hidden className="pointer-events-none absolute top-[-240px] left-1/2 -z-10 h-[1000px] w-[min(1400px,100vw)] -translate-x-1/2 bg-[radial-gradient(closest-side,var(--glow),transparent)]" />
+          <h1 className="anim-rise text-[36px] leading-[1.06] font-bold tracking-[-0.04em] text-balance sm:text-[50px] md:text-[64px]">
+            Нэхэмжлэхээ оруулаарай.
+            <br />
+            <span className="bg-gradient-to-r from-[var(--g1)] to-[var(--g2)] bg-clip-text text-transparent">Кодыг нь Жинчин AI олно.</span>
+          </h1>
+          <p className="anim-rise mx-auto max-w-[600px] text-[17px] text-balance text-ink/65 sm:text-[19px]" style={{ animationDelay: "70ms" }}>
+            Бараа бүрийн 8 оронтой код, татвар, гаалийн шаардлага нэг дор. Мэдүүлгийн Excel-ээ шууд татаарай.
           </p>
         </div>
       )}
@@ -407,6 +413,8 @@ export function Invoice() {
       )}
 
       {state.status === "idle" && !upload && <Accuracy />}
+
+      {state.status === "idle" && !upload && <HowItWorks />}
 
       <div aria-live="polite" className="contents">
 

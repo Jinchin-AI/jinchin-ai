@@ -23,15 +23,15 @@ function UserMenu({ user }: { user: NonNullable<BarUser> }) {
   return (
     <details className="group relative">
       <summary
-        className="flex cursor-pointer list-none items-center gap-2 rounded-full border border-ink/15 py-1 pl-1 pr-3 text-sm hover:border-ink/30 focus-visible:outline-2 focus-visible:outline-brand [&::-webkit-details-marker]:hidden"
+        className="flex cursor-pointer list-none items-center gap-2 rounded-full bg-ink/[0.06] py-1 pl-1 pr-3 text-sm transition-colors hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand [&::-webkit-details-marker]:hidden"
         aria-label={`${user.name}, ${ROLE_INFO[user.role].label}`}
       >
-        <span className="flex size-7 items-center justify-center rounded-full bg-ink/[0.07] text-[13px] font-bold" aria-hidden>
+        <span className="flex size-7 items-center justify-center rounded-full bg-paper text-[13px] font-bold shadow-[inset_0_0_0_1px_var(--line)]" aria-hidden>
           {initial}
         </span>
         <span className="hidden max-w-[9rem] truncate font-medium lg:inline">{user.name}</span>
       </summary>
-      <div className="absolute right-0 z-30 mt-2 w-64 rounded-2xl border border-ink/10 bg-paper p-4 shadow-lg">
+      <div className="anim-rise absolute right-0 z-30 mt-2 w-64 rounded-[20px] bg-paper p-4 shadow-[var(--shadow-lift)] ring-1 ring-line">
         <p className="truncate font-semibold">{user.name}</p>
         <p className="text-sm text-brand">{ROLE_INFO[user.role].label}</p>
         <p className="mt-1 truncate text-sm text-ink/60">{user.companyName}</p>
@@ -50,12 +50,13 @@ export function TopBar({ user }: { user: BarUser }) {
   const nav = user ? NAV.filter((n) => canOpen(user.role, n.href)) : [];
 
   return (
-    <header className="flex flex-wrap items-center gap-2 px-4 py-4 sm:px-6 md:px-10">
+    <header className="sticky top-0 z-40 border-b border-line bg-[var(--bar)] backdrop-blur-xl backdrop-saturate-150">
+      <div className="mx-auto flex w-full max-w-[1120px] flex-wrap items-center gap-2 px-4 py-2.5 sm:px-6">
       <Link href="/" className="flex flex-1 items-center gap-2.5">
-        <span className="flex size-7 items-center justify-center rounded-full bg-brand text-sm font-bold text-on-brand" aria-hidden>
+        <span className="flex size-6 items-center justify-center rounded-[7px] bg-ink text-[13px] font-bold text-page" aria-hidden>
           Ж
         </span>
-        <span className="text-base font-bold">Жинчин AI</span>
+        <span className="text-[15px] font-semibold tracking-[-0.01em] whitespace-nowrap">Жинчин AI</span>
       </Link>
 
       {nav.length > 0 && (
@@ -71,7 +72,7 @@ export function TopBar({ user }: { user: BarUser }) {
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={`rounded-full px-2 py-2 text-[13px] min-[400px]:px-3 sm:px-4 sm:text-sm focus-visible:outline-2 focus-visible:outline-brand ${
-                  active ? "bg-brand/10 font-semibold text-brand" : "text-ink/70 hover:bg-ink/5 hover:text-ink"
+                  active ? "bg-ink/[0.07] font-semibold text-ink" : "text-ink/65 hover:text-ink"
                 }`}
               >
                 <span aria-hidden className="sm:hidden">
@@ -88,6 +89,7 @@ export function TopBar({ user }: { user: BarUser }) {
         {user && <ServerStatus />}
         <ThemeToggle />
         {user && <UserMenu user={user} />}
+      </div>
       </div>
     </header>
   );

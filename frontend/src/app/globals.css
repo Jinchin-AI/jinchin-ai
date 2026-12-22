@@ -1,39 +1,62 @@
 @import "tailwindcss";
 
-/* Design tokens from Figma "02 Зөөлөн · Soft" (white + ink + green).
+/* Light: a soft grey page with white cards. Dark: black, with cards lifted by lighter greys, not shadows.
    Amber is only for "Шалгах" (needs review), always with an icon and a word. */
 :root {
-  --page: #ffffff;
+  --page: #f5f5f7;
   --paper: #ffffff;
-  --ink: #1c1917;
-  --brand: #15803d;
-  --brand-strong: #166534;
+  --ink: #1d1d1f;
+  --brand: #1a7f45;
+  --brand-strong: #146b39;
   --on-brand: #ffffff;
-  --warn: #b45309;
+  --warn: #b25000;
+  --line: rgb(0 0 0 / 0.09);
+  --bar: rgb(245 245 247 / 0.72);
+  --glow: rgb(26 127 69 / 0.11);
+  --g1: #1a7f45;
+  --g2: #0e7490;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 22px 44px -18px rgb(0 0 0 / 0.16);
+  --shadow-lift: 0 2px 6px rgb(0 0 0 / 0.05), 0 30px 60px -22px rgb(0 0 0 / 0.24);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
   color-scheme: light;
 }
 
 /* Dark: follows Windows/macOS unless the user picked a theme with the top-bar toggle. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --page: #131210;
-    --paper: #1d1c1a;
-    --ink: #ece8e1;
-    --brand: #4ade80;
-    --brand-strong: #86efac;
-    --on-brand: #052e16;
-    --warn: #fbbf24;
+    --page: #000000;
+    --paper: #1c1c1e;
+    --ink: #f5f5f7;
+    --brand: #30d158;
+    --brand-strong: #63e08a;
+    --on-brand: #000000;
+    --warn: #ff9f0a;
+    --line: rgb(255 255 255 / 0.11);
+    --bar: rgb(0 0 0 / 0.6);
+    --glow: rgb(48 209 88 / 0.17);
+    --g1: #30d158;
+    --g2: #64d2ff;
+    --shadow: none;
+    --shadow-lift: 0 0 0 1px rgb(255 255 255 / 0.08), 0 30px 60px -22px rgb(0 0 0 / 0.7);
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --page: #131210;
-  --paper: #1d1c1a;
-  --ink: #ece8e1;
-  --brand: #4ade80;
-  --brand-strong: #86efac;
-  --on-brand: #052e16;
-  --warn: #fbbf24;
+  --page: #000000;
+  --paper: #1c1c1e;
+  --ink: #f5f5f7;
+  --brand: #30d158;
+  --brand-strong: #63e08a;
+  --on-brand: #000000;
+  --warn: #ff9f0a;
+  --line: rgb(255 255 255 / 0.11);
+  --bar: rgb(0 0 0 / 0.6);
+  --glow: rgb(48 209 88 / 0.17);
+  --g1: #30d158;
+  --g2: #64d2ff;
+  --shadow: none;
+  --shadow-lift: 0 0 0 1px rgb(255 255 255 / 0.08), 0 30px 60px -22px rgb(0 0 0 / 0.7);
   color-scheme: dark;
 }
 
@@ -45,12 +68,26 @@
   --color-brand-strong: var(--brand-strong);
   --color-on-brand: var(--on-brand);
   --color-warn: var(--warn);
-  --font-sans: var(--font-manrope), system-ui, sans-serif;
+  --font-sans: var(--font-inter), -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --color-line: var(--line);
 }
 
 body {
   background: var(--page);
   color: var(--ink);
+  transition: background-color 550ms var(--ease-out), color 550ms var(--ease-out);
+}
+
+/* Motion: things arrive by rising out of a soft blur. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+    filter: blur(10px);
+  }
+}
+.anim-rise {
+  animation: rise 850ms var(--ease-out) both;
 }
 
 /* HS codes and scores line up in lists */
