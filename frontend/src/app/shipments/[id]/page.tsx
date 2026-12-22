@@ -15,7 +15,7 @@ import { requireUser } from "@/lib/server/auth";
 import { DecisionError } from "@/lib/server/decisions-store";
 import { quoteOf } from "@/lib/server/quotes-store";
 import { getShipment, listShipments } from "@/lib/server/shipments-store";
-import { listUsers } from "@/lib/server/users";
+import { clientLabel, listUsers } from "@/lib/server/users";
 import { asksClient, statusesFor, worksOn, type Activity } from "@/lib/shipment";
 import { when } from "@/lib/when";
 import { nextStep } from "@/lib/work";
@@ -197,7 +197,7 @@ async function Shipment({ params }: Pick<PageProps<"/shipments/[id]">, "params">
             {assign ? (
               <>
                 <Choice id={s.id} field="assignee" label="Мэдүүлэгч" value={s.assignedTo ?? ""} options={options(declarants.map((p) => ({ id: p.id, name: `${p.name} · ${p.open} ачаа` })), s.assignedTo, s.assignedName)} />
-                <Choice id={s.id} field="client" label="Харилцагч" value={s.clientId ?? ""} options={options(people.filter((u) => u.role === "client"), s.clientId, s.clientName)} />
+                <Choice id={s.id} field="client" label="Харилцагч" value={s.clientId ?? ""} options={options(people.filter((u) => u.role === "client").map((u) => ({ id: u.id, name: clientLabel(u.clientName, u.name) ?? u.name })), s.clientId, s.clientName)} />
                 <DueForm key={s.due ?? ""} id={s.id} value={s.due} />
                 {s.due && s.status !== "released" && (
                   <p className="-mt-1 text-sm">
@@ -233,7 +233,7 @@ async function Shipment({ params }: Pick<PageProps<"/shipments/[id]">, "params">
             )}
           </Card>
           <Card id="papers" title="Бичиг баримт">
-            {!client && <Checklist id={s.id} papers={s.papers} told={Object.fromEntries(s.messages.filter((m) => m.kind === "answer" && m.replyTo).map((m) => [m.replyTo, m.text]))} edit={track} client={!!s.clientId} />}
+            {!client && <Checklist id={s.id} papers={s.papers} told={Object.fromEntries(s.messages.filter((m) => m.kind === "answer" && m.replyTo).map((m) => [m.replyTo, m.text]))} edit={track} client={!!s.clientName} />}
             {papers.length === 0 && !client ? null : papers.length === 0 ? (
               <Empty>Хүссэн бичиг баримт алга.</Empty>
             ) : (

@@ -5,6 +5,7 @@ import { assertStorage, remote, rest, RestError } from "./rest";
 /** Every SQL file the live site needs, in the order they are run, and something only that file adds. */
 export const SCHEMA = [
   { file: "supabase_v3_company_login.sql", path: "app_users?select=id" },
+  { file: "supabase_v4_client_workspaces.sql", path: "app_clients?select=id" },
   { file: "supabase_v4_shipments.sql", path: "app_shipments?select=id" },
   { file: "supabase_v6_demo_requests.sql", path: "app_demo_requests?select=id" },
   { file: "supabase_v7_clarifications.sql", path: "app_shipment_messages?select=reply_to" },
@@ -12,6 +13,7 @@ export const SCHEMA = [
   { file: "supabase_v9_reasons.sql", path: "app_decisions?select=change_reason" },
   { file: "supabase_v10_coordinator.sql", path: "app_quotes?select=id" },
   { file: "supabase_v11_admin.sql", path: "app_companies?select=quote_days" },
+  { file: "supabase_v12_workspaces.sql", path: "app_shipments?select=workspace_id" },
 ] as const;
 
 // Postgres: no such table, no such column. PostgREST: no such function, table, column or relation.

@@ -16,6 +16,9 @@ export type User = {
   role: Role;
   /** Runs the company: people, settings, the action log. */
   admin: boolean;
+  /** A client user's company, whose workspace they share; null for the brokerage's own staff. */
+  clientId: string | null;
+  clientName: string | null;
   active: boolean;
   sessionVersion: number;
   createdAt: string;
@@ -24,10 +27,16 @@ export type User = {
 
 export class UserError extends Error {}
 
-type NewUser = { id: string; companyId: string; email: string; name: string; hash: string; access: Access };
+/** A client company the brokerage serves: one workspace. */
+export type Client = { id: string; name: string };
+
+/** A client company and its person, as staff read them; often a company has one login with its own name. */
+export const clientLabel = (company: string | null | undefined, person: string | null | undefined): string | null => (company && person && company !== person ? `${company} · ${person}` : company || person || null);
+
+type NewUser = { id: string; companyId: string; email: string; name: string; hash: string; access: Access; clientId: string | null };
 /** In the tables an administrator has role 'admin', and in work_role the professional work they do besides, if any. */
 type Access = { role: Role; work_role: WorkRole | null };
-type Change = { access?: Access; active?: boolean; hash?: string; name?: string };
+type Change = { access?: Access; active?: boolean; hash?: string; name?: string; clientId?: string | null };
 
 /** Has been signed in, so the account is theirs. Not the session version: a new link or another role raises that too. */
 export const joined = (u: Pick<User, "lastLoginAt">) => !!u.lastLoginAt;
@@ -45,13 +54,16 @@ type Repo = {
   /** False when `version` is given and the person changed since. Never leaves a company without an active administrator. */
   update(id: string, change: Change, version?: number): Promise<boolean>;
   renameCompany(companyId: string, name: string): Promise<void>;
+  clients(companyId: string): Promise<Client[]>;
+  addClient(companyId: string, c: Client): Promise<void>;
+  renameClient(id: string, name: string): Promise<void>;
 };
 
 const LAST_ADMIN = "Компанид нэвтрэх эрхтэй дор хаяж нэг админ үлдэнэ.";
 const DUPLICATE = "Энэ имэйлээр бүртгэл аль хэдийн байна.";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function toUser(r: Record<string, unknown>, companyName: unknown): User {
+function toUser(r: Record<string, unknown>, companyName: unknown, clientName: unknown = null): User {
   const role = isRole(r.role) ? r.role : "client";
   const admin = role === "admin";
   return {
@@ -62,6 +74,8 @@ function toUser(r: Record<string, unknown>, companyName: unknown): User {
     name: String(r.name),
     role: admin && isWorkRole(r.work_role) ? r.work_role : role,
     admin,
+    clientId: r.client_id == null ? null : String(r.client_id),
+    clientName: clientName == null ? null : String(clientName),
     active: r.active === true || Number(r.active) === 1,
     sessionVersion: Number(r.session_version),
     createdAt: String(r.created_at),
@@ -69,14 +83,15 @@ function toUser(r: Record<string, unknown>, companyName: unknown): User {
   };
 }
 
-const SQL = `SELECT u.*, c.name AS company_name FROM users u JOIN companies c ON c.id = u.company_id`;
+const SQL = `SELECT u.*, c.name AS company_name, cl.name AS client_name FROM users u JOIN companies c ON c.id = u.company_id
+  LEFT JOIN clients cl ON cl.id = u.client_id`;
 
 /** Synchronous, so a transaction around it never yields to another request on the shared connection. */
 function insertRow(u: NewUser): void {
   try {
     getDb()
-      .prepare("INSERT INTO users (id, company_id, email, name, role, work_role, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(u.id, u.companyId, u.email, u.name, u.access.role, u.access.work_role, u.hash, new Date().toISOString());
+      .prepare("INSERT INTO users (id, company_id, email, name, role, work_role, password_hash, client_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(u.id, u.companyId, u.email, u.name, u.access.role, u.access.work_role, u.hash, u.clientId, new Date().toISOString());
   } catch (e) {
     if (String(e).includes("UNIQUE")) throw new UserError(DUPLICATE);
     throw e;
@@ -86,17 +101,17 @@ function insertRow(u: NewUser): void {
 const sqlite: Repo = {
   async byId(id) {
     const r = getDb().prepare(`${SQL} WHERE u.id = ?`).get(id);
-    return r ? toUser(r, r.company_name) : null;
+    return r ? toUser(r, r.company_name, r.client_name) : null;
   },
   async byEmail(email) {
     const r = getDb().prepare(`${SQL} WHERE u.email = ?`).get(email);
-    return r ? { user: toUser(r, r.company_name), hash: String(r.password_hash) } : null;
+    return r ? { user: toUser(r, r.company_name, r.client_name), hash: String(r.password_hash) } : null;
   },
   async list(companyId) {
     return getDb()
       .prepare(`${SQL} WHERE u.company_id = ? ORDER BY u.active DESC, u.created_at`)
       .all(companyId)
-      .map((r) => toUser(r, r.company_name));
+      .map((r) => toUser(r, r.company_name, r.client_name));
   },
   async touch(id) {
     getDb().prepare("UPDATE users SET last_login_at = ? WHERE id = ?").run(new Date().toISOString(), id);
@@ -135,6 +150,7 @@ const sqlite: Repo = {
     };
     if (c.access && !guarded("role = ?, work_role = ?", [c.access.role, c.access.work_role], c.access.role !== "admin")) return false;
     if (c.active !== undefined && !guarded("active = ?", [c.active ? 1 : 0], !c.active)) return false;
+    if (c.clientId !== undefined && !guarded("client_id = ?", [c.clientId], false)) return false;
     if (c.hash !== undefined) db.prepare("UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE id = ?").run(c.hash, id);
     if (c.name !== undefined) db.prepare("UPDATE users SET name = ? WHERE id = ?").run(c.name, id);
     return true;
@@ -142,14 +158,26 @@ const sqlite: Repo = {
   async renameCompany(companyId, name) {
     getDb().prepare("UPDATE companies SET name = ? WHERE id = ?").run(name, companyId);
   },
+  async clients(companyId) {
+    return getDb()
+      .prepare("SELECT id, name FROM clients WHERE company_id = ? ORDER BY name")
+      .all(companyId)
+      .map((r) => ({ id: String(r.id), name: String(r.name) }));
+  },
+  async addClient(companyId, c) {
+    getDb().prepare("INSERT INTO clients (id, company_id, name, created_at) VALUES (?, ?, ?, ?)").run(c.id, companyId, c.name, new Date().toISOString());
+  },
+  async renameClient(id, name) {
+    getDb().prepare("UPDATE clients SET name = ? WHERE id = ?").run(name, id);
+  },
 };
 
 // Every page asks who is signed in; a short memory spares a round trip to Supabase on each one.
 const seen = new Map<string, { user: User | null; at: number }>();
 const FRESH_MS = 10_000;
 
-const REST_USER = "select=*,company:app_companies(name)";
-const fromRest = (r: Record<string, unknown>) => toUser(r, (r.company as { name?: string } | null)?.name);
+const REST_USER = "select=*,company:app_companies(name),client:app_clients(name)";
+const fromRest = (r: Record<string, unknown>) => toUser(r, (r.company as { name?: string } | null)?.name, (r.client as { name?: string } | null)?.name);
 
 const supabase: Repo = {
   async byId(id, version = 0) {
@@ -187,7 +215,7 @@ const supabase: Repo = {
     try {
       await rest("app_users", {
         method: "POST",
-        body: { id: u.id, company_id: u.companyId, email: u.email, name: u.name, ...u.access, password_hash: u.hash },
+        body: { id: u.id, company_id: u.companyId, email: u.email, name: u.name, ...u.access, password_hash: u.hash, client_id: u.clientId },
         prefer: "return=minimal",
       });
     } catch (e) {
@@ -206,6 +234,7 @@ const supabase: Repo = {
     if (c.active !== undefined) body.active = c.active;
     if (c.hash !== undefined) body.password_hash = c.hash;
     if (c.name !== undefined) body.name = c.name;
+    if (c.clientId !== undefined) body.client_id = c.clientId;
     seen.delete(id);
     try {
       const rows = await rest<unknown[]>(`app_users?id=eq.${q(id)}${version === undefined ? "" : `&session_version=eq.${version}`}&select=id`, { method: "PATCH", body, prefer: "return=representation" });
@@ -219,6 +248,16 @@ const supabase: Repo = {
   },
   async renameCompany(companyId, name) {
     await rest(`app_companies?id=eq.${q(companyId)}`, { method: "PATCH", body: { name }, prefer: "return=minimal" });
+    seen.clear();
+  },
+  async clients(companyId) {
+    return rest<Client[]>(`app_clients?company_id=eq.${q(companyId)}&select=id,name&order=name.asc`);
+  },
+  async addClient(companyId, c) {
+    await rest("app_clients", { method: "POST", body: { id: c.id, company_id: companyId, name: c.name }, prefer: "return=minimal" });
+  },
+  async renameClient(id, name) {
+    await rest(`app_clients?id=eq.${q(id)}`, { method: "PATCH", body: { name }, prefer: "return=minimal" });
     seen.clear();
   },
 };
@@ -270,14 +309,46 @@ const DUMMY_HASH = "scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA$" + "A".repeat(86);
 
 const accessOf = (role: Role, admin: boolean): Access => ({ role: admin ? "admin" : role, work_role: admin && isWorkRole(role) ? role : null });
 
-const newUser = (companyId: string, email: string, name: string, access: Access, hash: string): NewUser => ({
+const newUser = (companyId: string, email: string, name: string, access: Access, hash: string, clientId: string | null = null): NewUser => ({
   id: randomUUID(),
   companyId,
   email: normalEmail(email),
   name: name.trim(),
   access,
   hash,
+  clientId,
 });
+
+export function listClients(companyId: string): Promise<Client[]> {
+  return repo().clients(companyId);
+}
+
+/** A client company's name that no other one of the brokerage has. */
+async function freeClientName(companyId: string, name: string, self?: string): Promise<string> {
+  const clean = name.trim();
+  if (!clean || clean.length > 200) throw new UserError("Харилцагч компанийн нэрээ бичнэ үү.");
+  const taken = (await listClients(companyId)).some((c) => c.id !== self && c.name.toLowerCase() === clean.toLowerCase());
+  if (taken) throw new UserError("Ийм нэртэй харилцагч компани аль хэдийн байна.");
+  return clean;
+}
+
+/** A new client company, that is a new workspace. Names are unique within the brokerage. */
+export async function addClient(companyId: string, name: string): Promise<Client> {
+  const c = { id: randomUUID(), name: await freeClientName(companyId, name) };
+  await repo().addClient(companyId, c);
+  return c;
+}
+
+export async function renameClient(companyId: string, clientId: string, name: string): Promise<void> {
+  await ownClient(companyId, clientId);
+  await repo().renameClient(clientId, await freeClientName(companyId, name, clientId));
+}
+
+/** A client company of this brokerage, or an error: every workspace reference is checked against the list. */
+async function ownClient(companyId: string, clientId: string | null | undefined): Promise<string> {
+  if (!clientId || !(await listClients(companyId)).some((c) => c.id === clientId)) throw new UserError("Харилцагч компанийг сонгоно уу.");
+  return clientId;
+}
 
 /** A new company with its first user as admin. */
 export async function createCompany(input: { company: string; name: string; email: string; password: string }): Promise<User> {
@@ -288,9 +359,16 @@ export async function createCompany(input: { company: string; name: string; emai
   return (await getUser(first.id))!;
 }
 
-export async function addUser(companyId: string, input: { name: string; email: string; role: Role; admin?: boolean; password: string }): Promise<User> {
+export async function addUser(companyId: string, input: { name: string; email: string; role: Role; admin?: boolean; password: string; clientId?: string | null; /** Instead of clientId: a client company that is not there yet. */ newClient?: string }): Promise<User> {
   checkInput(input.email, input.name, input.password);
-  const u = newUser(companyId, input.email, input.name, accessOf(input.role, input.admin === true || input.role === "admin"), await hashPassword(input.password));
+  // A client user always belongs to one client company; staff never do.
+  let clientId: string | null = null;
+  if (input.role === "client" && input.newClient !== undefined) {
+    // First everything that can be refused, so no company is left behind without its person.
+    if (await repo().byEmail(normalEmail(input.email))) throw new UserError(DUPLICATE);
+    clientId = (await addClient(companyId, input.newClient)).id;
+  } else if (input.role === "client") clientId = await ownClient(companyId, input.clientId);
+  const u = newUser(companyId, input.email, input.name, accessOf(input.role, input.admin === true || input.role === "admin"), await hashPassword(input.password), clientId);
   await repo().insert(u);
   return (await getUser(u.id))!;
 }
@@ -313,6 +391,14 @@ export async function setAccess(companyId: string, userId: string, to: { role: R
   if (u.role === to.role && u.admin === to.admin) return;
   if (u.admin && !to.admin && u.active && (await repo().activeAdmins(companyId)) <= 1) throw new UserError(LAST_ADMIN);
   if (!(await repo().update(userId, { access: accessOf(to.role, to.admin) }, version))) throw new UserError(CHANGED);
+}
+
+/** Moves a client user to another client company's workspace. What was sent stays with the company it was sent for. */
+export async function setClient(companyId: string, userId: string, clientId: string, version?: number): Promise<void> {
+  const u = await sameCompany(companyId, userId);
+  if (u.role !== "client") throw new UserError("Зөвхөн харилцагчийг харилцагч компанид оноож болно.");
+  if (u.clientId === clientId) return;
+  if (!(await repo().update(userId, { clientId: await ownClient(companyId, clientId) }, version))) throw new UserError(CHANGED);
 }
 
 export async function setActive(companyId: string, userId: string, active: boolean, version?: number): Promise<void> {

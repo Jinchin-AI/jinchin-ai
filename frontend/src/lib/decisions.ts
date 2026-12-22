@@ -36,6 +36,9 @@ export type Decision = {
   /** The code as it was sent (6 or 8 digits) and why whoever checked it chose another. Null when it was not corrected. */
   changed_from?: string | null;
   change_reason?: ChangeReason | null;
+  /** The client company's workspace this belongs to; null for the brokerage's own work. */
+  client_id?: string | null;
+  client_name?: string | null;
 };
 
 type Audit = Pick<Decision, "nat_code" | "model" | "prompt_version" | "tariff_edition" | "confidence" | "reason">;
@@ -177,7 +180,7 @@ export function resolveDecision(id: string, chosen_code: string, nat_code: strin
 
 export type Choices = { ships: { id: string; name: string; client: string | null }[]; clients: { id: string; name: string }[] };
 /** The shipments an invoice can join and the clients it can be for. */
-export const loadChoices = () => call<Choices>(TIMEOUT, "/api/shipments");
+export const loadChoices = (into?: string) => call<Choices>(TIMEOUT, `/api/shipments${into ? `?into=${encodeURIComponent(into)}` : ""}`);
 
 /** Everything the signed-in person has to check. */
 export const loadReview = () => call<Review>(TIMEOUT, "/api/review");

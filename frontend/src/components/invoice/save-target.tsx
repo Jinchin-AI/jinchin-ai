@@ -25,9 +25,10 @@ export function SaveTarget({ target, setTarget, name, shipId, saved, busy, onSav
   const [choices, setChoices] = useState<Choices | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [again, setAgain] = useState(0);
+  const [first] = useState(target.into);
   useEffect(() => {
     let alive = true;
-    loadChoices().then(
+    loadChoices(first).then(
       (c) => {
         if (!alive) return;
         setChoices(c);
@@ -38,7 +39,7 @@ export function SaveTarget({ target, setTarget, name, shipId, saved, busy, onSav
     return () => {
       alive = false;
     };
-  }, [again]);
+  }, [again, first]);
   const into = target.into ? choices?.ships.find((s) => s.id === target.into) : undefined;
   const gone = !!target.into && !!choices && !into;
 

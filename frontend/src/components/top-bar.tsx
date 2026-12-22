@@ -9,8 +9,9 @@ import { homeOf, roleLabel, type Role } from "@/lib/roles";
 import { MenuButton } from "./side-nav";
 import { ServerStatus } from "./server-status";
 import { ThemeToggle } from "./theme-toggle";
+import { WorkspaceSwitch, type Workspaces } from "./workspace-switch";
 
-export type BarUser = { name: string; role: Role; admin: boolean; companyName: string } | null;
+export type BarUser = { name: string; role: Role; admin: boolean; companyName: string; clientName?: string | null } | null;
 
 function UserMenu({ user }: { user: NonNullable<BarUser> }) {
   return (
@@ -26,6 +27,7 @@ function UserMenu({ user }: { user: NonNullable<BarUser> }) {
         <p className="truncate font-semibold">{user.name}</p>
         <p className="text-sm text-brand">{roleLabel(user)}</p>
         <p className="mt-1 truncate text-sm text-ink/65">{user.companyName}</p>
+        {user.clientName && <p className="truncate text-sm text-ink/65">{user.clientName}</p>}
         <Link href="/account" className="mt-3 block rounded-full border border-ink/15 px-3 py-2 text-center text-sm hover:border-brand hover:text-brand">
           Тохиргоо
         </Link>
@@ -67,14 +69,16 @@ function VisitorLinks() {
 }
 
 /** One line. Also the static fallback while the session is read, so only `guest` (known to be signed out) may read the address. */
-export function TopBar({ user, guest = false }: { user: BarUser; guest?: boolean }) {
+export function TopBar({ user, guest = false, workspaces = null }: { user: BarUser; guest?: boolean; workspaces?: Workspaces | null }) {
   return (
     <header className="site-bar sticky top-0 z-40 flex h-[var(--top)] items-center gap-2 border-b border-line bg-[var(--bar)] px-3.5 backdrop-blur-xl backdrop-saturate-150">
       {user && <MenuButton who={user} />}
-      <Link href={user ? homeOf(user.role) : "/"} className="rounded-lg px-1.5 text-base font-semibold tracking-[-0.01em] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-brand">
+      <Link href={user ? homeOf(user.role) : "/"} className={`rounded-lg px-1.5 text-base font-semibold tracking-[-0.01em] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-brand ${workspaces || user?.clientName ? "max-[480px]:sr-only" : ""}`}>
         Жинчин AI
       </Link>
-      {user && <span className="hidden min-w-0 truncate border-l border-ink/15 pl-3 text-sm text-ink/65 sm:block">{user.companyName}</span>}
+      {user && <span className="hidden min-w-0 truncate border-l border-ink/15 pl-3 text-sm text-ink/65 md:block">{user.companyName}</span>}
+      {/* Whose work is open: a client company's people share one workspace; staff can open each. */}
+      {workspaces ? <WorkspaceSwitch key={workspaces.current} ws={workspaces} /> : user?.clientName && <span className="min-w-0 truncate border-l border-ink/15 pl-3 text-sm font-medium text-ink/75">{user.clientName}</span>}
       {guest && <SectionLinks />}
       <div className="ml-auto flex shrink-0 items-center gap-2">
         {user && <ServerStatus />}

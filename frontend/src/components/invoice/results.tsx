@@ -251,18 +251,18 @@ export function Results({
   }
 
   /** Saves without the Excel file. */
-  async function saveOnly() {
+  async function saveOnly(ship = true) {
     if (!batch.complete || lock.current) return;
     lock.current = true;
     setExcel(null);
-    await saveHistory(toSave(rows, saved, unsaved));
+    await saveHistory(toSave(rows, saved, unsaved), ship);
     lock.current = false;
   }
 
   async function retrySave() {
     if (lock.current) return;
     lock.current = true;
-    await saveHistory(unsaved);
+    await saveHistory(unsaved, !(history.state === "error" && history.loose));
     lock.current = false;
   }
 
@@ -287,7 +287,7 @@ export function Results({
   }
 
   /** Keep a history of what the clerk exported. After an error the same rows, with the same ids, are sent again. */
-  async function saveHistory(list: Unsaved[]) {
+  async function saveHistory(list: Unsaved[], ship = true) {
     setUnsaved(list);
     setHistory({ state: "saving" });
     const ids = { ...shipped.ids, ...Object.fromEntries(list.map((u) => [u.index, u.decision.id])) };
@@ -297,9 +297,10 @@ export function Results({
       setShipped((prev) => ({ ...prev, ids }));
       setUnsaved([]);
     } catch (e) {
-      setHistory({ state: "error", message: e instanceof Error ? e.message : String(e) });
+      setHistory({ state: "error", loose: !ship, message: e instanceof Error ? e.message : String(e) });
       return;
     }
+    if (!ship) return setHistory({ state: "saved", loose: true });
     // Then the shipment, which the whole company follows on «Ачаа»: names and codes, never prices.
     try {
       const { into, name, clientId } = shipped.target ?? {};
@@ -484,6 +485,12 @@ export function Results({
                 Дутууг нөхөх
               </button>
             )}
+            {/* A declarant can keep what is settled without a declaration file or a shipment, e.g. for one product. */}
+            {batch.complete && roleKnown && !!me && !sends && !shipped.sent && toSave(rows, saved, unsaved).length > 0 && (
+              <button type="button" onClick={() => saveOnly(false)} disabled={working} className={`${pill} px-6 py-3 text-[15px] border border-ink/20 bg-paper hover:bg-ink/5`}>
+                {history.state === "saving" ? "Хадгалж байна…" : "Түүхэнд хадгалах"}
+              </button>
+            )}
             <button type="button" onClick={onNew} className="rounded-full px-3 py-3 text-[15px] text-ink/65 outline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand">
               Шинэ нэхэмжлэх
             </button>
@@ -503,7 +510,7 @@ export function Results({
           shipId={shipId}
           saved={shipped.sent}
           busy={working}
-          onSave={saveOnly}
+          onSave={() => saveOnly()}
         />
       )}
       <Overview rows={rows} total={total} costOpen={costOpen} onCost={() => setCostOpen((v) => !v)} />

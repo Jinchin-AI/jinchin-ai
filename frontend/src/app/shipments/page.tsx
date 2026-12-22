@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { ShipBoard } from "@/components/dashboard/ship-table";
 import { byUrgency, Cards } from "@/components/dashboard/client";
 import { Card, Empty, Loading, PageHead, primary } from "@/components/dashboard/parts";
-import { requireUser } from "@/lib/server/auth";
+import { openWorkspace, requireUser } from "@/lib/server/auth";
 import { listShipments } from "@/lib/server/shipments-store";
 import { declarantsOf } from "@/lib/coordinate";
 import { listUsers } from "@/lib/server/users";
@@ -15,15 +15,17 @@ export const metadata: Metadata = { title: "Ачаа" };
 
 async function Shipments({ searchParams }: Pick<PageProps<"/shipments">, "searchParams">) {
   const me = await requireUser();
-  const all = await listShipments(me);
-  const people = can(me.role, "assign") ? await listUsers(me.companyId) : null;
+  const { ws, name } = await openWorkspace(me);
+  const assign = can(me.role, "assign");
+  // How busy each declarant is counts every client's shipments, not only those of the open workspace.
+  const [all, people, every] = await Promise.all([listShipments(me, ws), assign ? listUsers(me.companyId) : null, assign && ws.kind !== "all" ? listShipments(me) : null]);
   if (me.role !== "client") {
     return (
       <div className="flex w-full max-w-[1240px] flex-col gap-4">
-        <PageHead title="Ачаа" lead="Компанийн бүх ачаа, дараагийн алхам, хариуцсан мэдүүлэгч.">
+        <PageHead title="Ачаа" of={name} lead="Компанийн бүх ачаа, дараагийн алхам, хариуцсан мэдүүлэгч.">
           {can(me, "classify") && invoice}
         </PageHead>
-        <ShipBoard ships={all} me={{ id: me.id, role: me.role, review: can(me.role, "review") }} now={new Date().getTime()} declarants={people ? declarantsOf(people, all) : undefined} />
+        <ShipBoard ships={all} me={{ id: me.id, role: me.role, review: can(me.role, "review") }} now={new Date().getTime()} declarants={people ? declarantsOf(people, every ?? all) : undefined} />
       </div>
     );
   }
@@ -33,7 +35,7 @@ async function Shipments({ searchParams }: Pick<PageProps<"/shipments">, "search
   const filters = [{ key: null, label: "Бүгд", n: all.length }, ...SHIPMENT_STATUSES.map((key) => ({ key, label: key === "new" ? "Илгээсэн" : SHIPMENT_LABEL[key], n: all.filter((s) => s.status === key).length }))];
   return (
     <div className="flex w-full max-w-[1040px] flex-col gap-5">
-      <PageHead title="Миний ачаа" lead="Илгээсэн нэхэмжлэх бүрийн явц.">
+      <PageHead title="Миний ачаа" lead={me.clientName ? "Танай компанийн илгээсэн нэхэмжлэх бүрийн явц." : "Илгээсэн нэхэмжлэх бүрийн явц."}>
         {invoice}
       </PageHead>
       <nav aria-label="Төлөвөөр шүүх" className="flex flex-wrap gap-1.5">

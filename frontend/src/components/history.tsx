@@ -32,16 +32,16 @@ export function History({ rows, dates, full }: { rows: HistoryRow[]; /** Of each
   const [n, setN] = useState(PAGE);
   const needle = q.trim().toLowerCase();
   const digits = needle.replaceAll(".", "");
-  const found = rows.filter((r) => !needle || [r.description, r.by, r.checkedBy, r.ship?.name].some((t) => t?.toLowerCase().includes(needle)) || (/^\d+$/.test(digits) && (r.nat ?? r.code).startsWith(digits)));
+  const found = rows.filter((r) => !needle || [r.description, r.by, r.checkedBy, r.ship?.name, r.client].some((t) => t?.toLowerCase().includes(needle)) || (/^\d+$/.test(digits) && (r.nat ?? r.code).startsWith(digits)));
   const shown = found.filter((r) => isIn(r, filter));
 
   const download = () =>
     saveCsv(
       "jinchin-history.csv",
       [
-        ["Огноо", "Бараа", "БТКУС 6", "БТКУС 8", "AI-ийн код", "Илгээсэн код", "Зассан шалтгаан", "Төлөв", "Ачаа", "Хадгалсан", "Хянасан", "Тэмдэглэл"].map(csvText).join(","),
+        ["Огноо", "Бараа", "БТКУС 6", "БТКУС 8", "AI-ийн код", "Илгээсэн код", "Зассан шалтгаан", "Төлөв", "Харилцагч", "Ачаа", "Хадгалсан", "Хянасан", "Тэмдэглэл"].map(csvText).join(","),
         ...shown.map((r) =>
-          [csvText(dates[r.id]), csvText(r.description), csvCode(r.code), csvCode(r.nat ?? ""), csvCode(r.ai ?? r.code), csvCode(r.from ?? ""), csvText(r.why ? CHANGE_REASON[r.why] : ""), csvText(STATE[r.state].label), csvText(r.ship?.name ?? ""), csvText(r.by), csvText(r.checkedBy ?? ""), csvText(r.note ?? "")].join(","),
+          [csvText(dates[r.id]), csvText(r.description), csvCode(r.code), csvCode(r.nat ?? ""), csvCode(r.ai ?? r.code), csvCode(r.from ?? ""), csvText(r.why ? CHANGE_REASON[r.why] : ""), csvText(STATE[r.state].label), csvText(r.client ?? ""), csvText(r.ship?.name ?? ""), csvText(r.by), csvText(r.checkedBy ?? ""), csvText(r.note ?? "")].join(","),
         ),
       ].join("\n"),
     );
@@ -104,6 +104,7 @@ export function History({ rows, dates, full }: { rows: HistoryRow[]; /** Of each
                 <tr key={r.id} className="align-top max-md:flex max-md:flex-wrap max-md:items-baseline max-md:gap-x-3 max-md:gap-y-1.5 max-md:px-4 max-md:py-4">
                   <th scope="row" className="px-3 py-3 font-normal first:pl-5 max-md:w-full max-md:p-0 max-md:first:pl-0">
                     <span className="block text-[15px] font-semibold break-words">{r.description}</span>
+                    {r.client && <span className="block text-[13px] text-ink/70">{r.client}</span>}
                     {r.ship && (
                       <Link href={`/shipments/${r.ship.id}`} className="text-[13px] font-medium text-brand underline-offset-4 hover:underline">
                         {r.ship.name}

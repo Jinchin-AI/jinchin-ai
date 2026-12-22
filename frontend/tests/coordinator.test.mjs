@@ -28,7 +28,7 @@ const B = {};
 before(async () => {
   A.admin = await users.createCompany({ company: "A", name: "Админ", email: "admin@a.test", password: "password1" });
   for (const [key, role] of [["senior", "senior"], ["broker", "broker"], ["sales", "sales"], ["sales2", "sales"], ["client", "client"], ["client2", "client"]])
-    A[key] = await users.addUser(A.admin.companyId, { name: key, email: `${key}@a.test`, role, password: "password1" });
+    A[key] = await users.addUser(A.admin.companyId, { name: key, email: `${key}@a.test`, role, password: "password1", ...(role === "client" && { newClient: key }) });
   B.admin = await users.createCompany({ company: "B", name: "B", email: "admin@b.test", password: "password1" });
   B.sales = await users.addUser(B.admin.companyId, { name: "b", email: "sales@b.test", role: "sales", password: "password1" });
 });

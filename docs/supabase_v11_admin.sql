@@ -1,5 +1,5 @@
 -- Administrators apart from professional work, the company's profile, and clearer entries in the action log.
--- Run in the Supabase SQL editor AFTER supabase_v10_coordinator.sql and BEFORE deploying the administrator's pages:
+-- Run in the Supabase SQL editor AFTER supabase_v4_client_workspaces.sql and supabase_v10_coordinator.sql, and BEFORE deploying the administrator's pages:
 -- without it changing someone's role, «Компани» and the action log fail.
 -- Running it again is safe.
 --
@@ -15,7 +15,7 @@ alter table public.app_users
 create or replace function public.app_users_bump() returns trigger language plpgsql as $$
 begin
   if new.role is distinct from old.role or new.work_role is distinct from old.work_role or new.active is distinct from old.active
-     or new.password_hash is distinct from old.password_hash then
+     or new.password_hash is distinct from old.password_hash or new.client_id is distinct from old.client_id then
     new.session_version := old.session_version + 1;
   end if;
   return new;

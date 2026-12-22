@@ -92,7 +92,7 @@ export function Queue({ start }: { start: { ship?: string; tab?: string; id?: st
   const found = list.filter(
     (x) =>
       (!ship || shipOf(x) === ship) &&
-      (!needle || [x.decision.description, x.ship?.shipName, x.ship?.clientName, x.decision.created_by_name].some((t) => t?.toLowerCase().includes(needle)) || (/^\d+$/.test(digits) && x.decision.chosen_code.startsWith(digits))),
+      (!needle || [x.decision.description, x.ship?.shipName, x.ship?.clientName, x.decision.client_name, x.decision.created_by_name].some((t) => t?.toLowerCase().includes(needle)) || (/^\d+$/.test(digits) && x.decision.chosen_code.startsWith(digits))),
   );
   // A declarant's products of one shipment stand together, in the order of its first one; a senior's go by risk alone.
   const groups: [string, ReviewItem[]][] = broker ? [...Map.groupBy(found, shipOf)] : found.length > 0 ? [["all", found]] : [];
@@ -137,7 +137,7 @@ export function Queue({ start }: { start: { ship?: string; tab?: string; id?: st
   return (
     <div className="flex w-full max-w-[1360px] flex-col gap-4">
       <div className={reading ? "max-lg:hidden" : ""}>
-        <PageHead title={broker ? "Ирсэн бараа" : "Хянах бараа"} lead={watch ? "Шийдвэр хүлээж буй код. Та харах эрхтэй, шийдвэрийг мэдүүлэгч, ахлах гаргана." : broker ? "Танд хуваарилсан болон мэдүүлэгчгүй ачааны бараа." : "Мэдүүлэгчийн шилжүүлсэн барааны кодыг шийднэ, эсвэл тайлбартай буцаана."}>
+        <PageHead title={broker ? "Ирсэн бараа" : "Хянах бараа"} of={me.workspace?.name} lead={watch ? "Шийдвэр хүлээж буй код. Та харах эрхтэй, шийдвэрийг мэдүүлэгч, ахлах гаргана." : broker ? "Танд хуваарилсан болон мэдүүлэгчгүй ачааны бараа." : "Мэдүүлэгчийн шилжүүлсэн барааны кодыг шийднэ, эсвэл тайлбартай буцаана."}>
           <button type="button" onClick={reload} className={quiet}>
             Шинэчлэх
           </button>
@@ -298,7 +298,7 @@ function Detail({ x, tab, broker, watch, head, info, load, work, onWork, onStay,
                 {` · ${x.ship.clientName ?? "харилцагчгүй"}`}
               </>
             ) : (
-              "Ачаанд хамаараагүй"
+              ["Ачаанд хамаараагүй", d.client_name].filter(Boolean).join(" · ")
             )}
             {` · ${when(d.created_at)} · илгээсэн ${d.created_by_name ?? ""}`}
             {d.submitted_role && ` (${ROLE_INFO[d.submitted_role].label})`}

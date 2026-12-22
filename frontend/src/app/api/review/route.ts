@@ -1,5 +1,5 @@
 // The codes to check, for the review page. GET: everything open for this person; POST: one step on one code, answered with the new state.
-import { currentUser } from "@/lib/server/auth";
+import { currentUser, openWorkspace } from "@/lib/server/auth";
 import { audit } from "@/lib/server/audit";
 import { DecisionError } from "@/lib/server/decisions-store";
 import { invalid, jsonBody, refused, signedOut } from "@/lib/server/http";
@@ -12,7 +12,7 @@ export async function GET() {
   if (!u) return signedOut();
   if (!can(u, "queue")) return refused();
   try {
-    return Response.json(await review(u));
+    return Response.json(await review(u, (await openWorkspace(u)).ws));
   } catch (e) {
     return failed("review list", e);
   }
@@ -33,7 +33,7 @@ export async function POST(req: Request) {
     else if (step === "return") await audit(u, "return", await sendBack(u, id, w));
     else if (step === "seen") await markSeen(u, id);
     else return invalid("Буруу үйлдэл.");
-    return Response.json(await review(u));
+    return Response.json(await review(u, (await openWorkspace(u)).ws));
   } catch (e) {
     if (e instanceof DecisionError) return Response.json({ detail: e.message }, { status: e.status });
     return failed(`review ${String(step)}`, e);

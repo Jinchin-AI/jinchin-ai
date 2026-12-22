@@ -1,6 +1,6 @@
 // The signed-in company's codes: GET lists them, POST saves approved or sent-for-checking rows.
 import type { NextRequest } from "next/server";
-import { currentUser } from "@/lib/server/auth";
+import { currentUser, openWorkspace } from "@/lib/server/auth";
 import { DecisionError, listRows, saveRows } from "@/lib/server/decisions-store";
 import { invalid, jsonBody, refused, signedOut } from "@/lib/server/http";
 import { failed } from "@/lib/server/problem";
@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
   if (status && status !== "accepted" && status !== "review" && status !== "resolved") return invalid("Буруу төлөв.");
   const limit = Number(req.nextUrl.searchParams.get("limit") ?? 200) || 200;
   try {
-    return Response.json(await listRows(u, (status as DecisionStatus | null) ?? undefined, limit));
+    return Response.json(await listRows(u, (status as DecisionStatus | null) ?? undefined, limit, (await openWorkspace(u)).ws));
   } catch (e) {
     return failed("code list", e);
   }
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
   if (!can(u.role, "classify")) return refused();
   const body = await jsonBody(req);
   try {
-    const saved = await saveRows(u, (body as { rows?: unknown } | null)?.rows);
+    const saved = await saveRows(u, (body as { rows?: unknown } | null)?.rows, (await openWorkspace(u)).ws);
     if (saved > 0) await audit(u, "codes", products(body, saved));
     return Response.json({ saved });
   } catch (e) {

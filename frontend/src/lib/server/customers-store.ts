@@ -6,12 +6,15 @@ import type { Actor } from "./decisions-store";
 import { newPassword } from "./password";
 import { assertStorage, q, remote, rest, RestError } from "./rest";
 import { signInvite } from "./token";
-import { addUser, joined, listUsers, setName, UserError } from "./users";
+import { addUser, joined, listUsers, renameClient, setName, UserError } from "./users";
 
 export type CustomerDetails = { contact: string | null; phone: string | null; regNo: string | null; address: string | null; note: string | null };
 export type Customer = CustomerDetails & {
   id: string;
   name: string;
+  /** The client company whose workspace they share. */
+  clientId: string | null;
+  company: string | null;
   email: string;
   active: boolean;
   /** Has chosen a password or logged in, so the account is theirs. */
@@ -75,7 +78,7 @@ export async function listCustomers(actor: Actor): Promise<Customer[]> {
     .filter((u) => u.role === "client")
     .map((u): Customer => {
       const r = of.get(u.id);
-      return { id: u.id, name: u.name, email: u.email, active: u.active, joined: joined(u), createdAt: u.createdAt, contact: r?.contact ?? null, phone: r?.phone ?? null, regNo: r?.reg_no ?? null, address: r?.address ?? null, note: r?.note ?? null };
+      return { id: u.id, name: u.name, clientId: u.clientId, company: u.clientName, email: u.email, active: u.active, joined: joined(u), createdAt: u.createdAt, contact: r?.contact ?? null, phone: r?.phone ?? null, regNo: r?.reg_no ?? null, address: r?.address ?? null, note: r?.note ?? null };
     })
     .sort((a, b) => Number(b.active) - Number(a.active) || Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }
@@ -104,13 +107,13 @@ async function free(actor: Actor, regNo: string | null, self?: string): Promise<
 
 const row = (actor: Actor, id: string, d: CustomerDetails): Row => ({ user_id: id, company_id: actor.companyId, contact: d.contact, phone: d.phone, reg_no: d.regNo, address: d.address, note: d.note, updated_at: new Date().toISOString() });
 
-/** Registers a customer. `invite`: the token of the link with which they choose their own password. */
+/** Registers a customer: a client company with its first person, or with `client` one more person at a company there is. `invite`: the token of the link with which they choose their own password. */
 export async function addCustomer(actor: Actor, input: Record<string, unknown>): Promise<{ id: string; name: string; invite: string }> {
   mayManage(actor);
   const d = clean(input);
   await free(actor, d.regNo);
   // The role is fixed here: whoever registers customers cannot make a member of staff.
-  const u = await addUser(actor.companyId, { name: String(input.name ?? ""), email: String(input.email ?? ""), role: "client", password: newPassword() });
+  const u = await addUser(actor.companyId, { name: String(input.name ?? ""), email: String(input.email ?? ""), role: "client", password: newPassword(), ...(input.client ? { clientId: String(input.client) } : { newClient: String(input.name ?? "") }) });
   await repo().put(row(actor, u.id, d));
   return { id: u.id, name: u.name, invite: signInvite(u.id, u.sessionVersion) };
 }
@@ -126,7 +129,11 @@ export async function updateCustomer(actor: Actor, id: string, input: Record<str
   const d = clean(input);
   await free(actor, d.regNo, id);
   const name = String(input.name ?? "").trim();
-  if (name !== c.name) await setName(id, name);
+  if (name !== c.name) {
+    // A company registered under its own name has one name, not two.
+    if (c.clientId && c.company === c.name) await renameClient(actor.companyId, c.clientId, name);
+    await setName(id, name);
+  }
   await repo().put(row(actor, id, d));
   return name;
 }

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Role } from "@/lib/roles";
 
-export type Me = { id: string; name: string; role: Role; admin: boolean; companyName: string };
+export type Me = { id: string; name: string; role: Role; admin: boolean; companyName: string; /** A client user's company. */ clientName?: string | null; /** What staff have open; name is null while that is everything. */ workspace?: { kind: "all" | "own" | "client"; name: string | null } };
 
 // Shared by components that mount together; short-lived, since signing in as someone else does not reload the page.
 let cached: { at: number; me: Promise<Me | null> } | null = null;

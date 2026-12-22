@@ -4,6 +4,17 @@ import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+const CLIENTS = `CREATE TABLE clients (
+     id TEXT PRIMARY KEY,
+     company_id TEXT NOT NULL REFERENCES companies(id),
+     name TEXT NOT NULL,
+     created_at TEXT NOT NULL
+   );
+   CREATE INDEX clients_company ON clients(company_id);
+   ALTER TABLE users ADD COLUMN client_id TEXT REFERENCES clients(id);
+   ALTER TABLE decisions ADD COLUMN client_id TEXT REFERENCES clients(id);
+   CREATE INDEX decisions_client ON decisions(client_id, created_at DESC);`;
+
 const MIGRATIONS = [
   `CREATE TABLE companies (
      id TEXT PRIMARY KEY,
@@ -190,7 +201,15 @@ const MIGRATIONS = [
    ALTER TABLE audit ADD COLUMN old_value TEXT;
    ALTER TABLE audit ADD COLUMN new_value TEXT;
    ALTER TABLE audit ADD COLUMN ref TEXT;`,
+  // Client workspaces: the client companies a brokerage serves (docs/supabase_v4_client_workspaces.sql).
+  CLIENTS,
+  // The client company a shipment belongs to (live site: docs/supabase_v12_workspaces.sql). client_id is the person there.
+  `ALTER TABLE shipments ADD COLUMN workspace_id TEXT REFERENCES clients(id);
+   CREATE INDEX shipments_workspace ON shipments(workspace_id, updated_at DESC);`,
 ];
+
+/** Before both lines of work were joined, client workspaces came right after the first steps: such a file has them already. */
+const BEFORE_CLIENTS = MIGRATIONS.findIndex((m) => m.includes("CREATE TABLE shipments ("));
 
 let db: DatabaseSync | null = null;
 
@@ -208,10 +227,12 @@ export function getDb(): DatabaseSync {
   const row = d.prepare("SELECT v FROM schema_version").get();
   let v = row ? Number(row.v) : 0;
   if (!row) d.prepare("INSERT INTO schema_version (v) VALUES (0)").run();
+  const has = (table: string) => !!d.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
+  if (v === BEFORE_CLIENTS + 1 && has("clients") && !has("shipments")) v = BEFORE_CLIENTS;
   for (; v < MIGRATIONS.length; v++) {
     d.exec("BEGIN");
     try {
-      d.exec(MIGRATIONS[v]);
+      if (MIGRATIONS[v] !== CLIENTS || !has("clients")) d.exec(MIGRATIONS[v]);
       d.prepare("UPDATE schema_version SET v = ?").run(v + 1);
       d.exec("COMMIT");
     } catch (e) {

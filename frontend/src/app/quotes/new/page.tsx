@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Loading } from "@/components/dashboard/parts";
 import { Quote } from "@/components/quote";
-import { requireUser } from "@/lib/server/auth";
+import { openWorkspace, requireUser } from "@/lib/server/auth";
 import { getCompany } from "@/lib/server/company-store";
 import { DecisionError } from "@/lib/server/decisions-store";
 import { getQuote, quoteClients } from "@/lib/server/quotes-store";
@@ -22,7 +22,11 @@ async function New({ searchParams }: Pick<PageProps<"/quotes/new">, "searchParam
         })
       : undefined,
   ]);
-  return <Quote key={`${client}-${copy}`} me={me} company={company} clients={clients} now={new Date().getTime()} clientId={typeof client === "string" ? client : undefined} copy={from} />;
+  // In a client company's workspace with one person, the quote is for them.
+  const { ws } = await openWorkspace(me);
+  const here = ws.kind === "client" ? await quoteClients(me, ws) : [];
+  const chosen = typeof client === "string" ? client : here.length === 1 ? here[0].id : undefined;
+  return <Quote key={`${chosen}-${copy}`} me={me} company={company} clients={clients} now={new Date().getTime()} clientId={chosen} copy={from} />;
 }
 
 export default function Page({ searchParams }: PageProps<"/quotes/new">) {

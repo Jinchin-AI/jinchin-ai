@@ -2,18 +2,19 @@
 import Link from "next/link";
 import { DASHBOARD, panelsFor } from "@/lib/dashboard-layout";
 import type { Role } from "@/lib/roles";
-import type { SessionUser } from "@/lib/server/auth";
+import { openWorkspace, type SessionUser } from "@/lib/server/auth";
 import { dashboardData } from "@/lib/server/dashboard-data";
 import { Panel, tilesOf } from "./panels";
 import { PageHead, primary, quiet, Tiles } from "./parts";
 
 export async function DashboardView({ me, as = me.role }: { me: SessionUser; as?: Role }) {
   const { title, actions } = DASHBOARD[as];
-  const d = await dashboardData(me, as);
+  const { ws, name } = await openWorkspace(me);
+  const d = await dashboardData(me, as, ws);
   const tiles = tilesOf(d, as);
   return (
     <div className="flex w-full max-w-[1040px] flex-col gap-5">
-      <PageHead title={title} lead={`${me.name}, ${me.companyName}`}>
+      <PageHead title={title} of={name} lead={`${me.name}, ${me.companyName}`}>
         {actions.map((a, i) => (
           <Link key={a.href} href={a.href} className={i === 0 ? primary : quiet}>
             {a.label}
