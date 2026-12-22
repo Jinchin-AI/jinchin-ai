@@ -1,4 +1,5 @@
-// Demo company with one user per role, in the local database (.data/jinchin.db).
+// Demo company with one user per role, in the local database (.data/jinchin.db), or in the store
+// JINCHIN_REST_URL points to (a local PostgREST for tests). A real Supabase project needs --live.
 // Passwords are random and written to demo-users.md next to the database (git-ignored). Run: npm run seed:demo
 import { writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
@@ -8,8 +9,9 @@ registerHooks({
   resolve: (spec, ctx, next) =>
     next(ctx.parentURL?.includes("/src/") && /^\.\.?\//.test(spec) && !/\.\w+$/.test(spec) ? `${spec}.ts` : spec, ctx),
 });
-const { addUser, createCompany, getUser, listUsers, normalEmail } = await import("../src/lib/server/users.ts");
-const { dbPath, getDb } = await import("../src/lib/server/db.ts");
+const { addUser, createCompany, UserError } = await import("../src/lib/server/users.ts");
+const { dbPath } = await import("../src/lib/server/db.ts");
+const { remote } = await import("../src/lib/server/rest.ts");
 const { newPassword } = await import("../src/lib/server/password.ts");
 const { ROLE_INFO } = await import("../src/lib/roles.ts");
 
@@ -22,17 +24,22 @@ const PEOPLE = [
   ["client", "Харилцагч Туршилт", "client@demo.test"],
 ];
 
-const existing = getDb().prepare("SELECT id FROM users WHERE email = ?").get(normalEmail(PEOPLE[0][2]));
-if (existing) {
-  const u = getUser(String(existing.id));
-  console.log(`Demo company already exists (${listUsers(u.companyId).length} users). Logins: ${join(dirname(dbPath()), "demo-users.md")}`);
-  process.exit(0);
+if (remote() && !process.env.JINCHIN_REST_URL && !process.argv.includes("--live")) {
+  console.error("SUPABASE_SECRET_KEY is set: this would write to the live Supabase. Add --live if that is meant.");
+  process.exit(1);
 }
 
 const lines = [`# ${COMPANY}: demo logins (local only)`, "", "| Эрх | И-мэйл | Нууц үг |", "|---|---|---|"];
 const [, adminName, adminEmail] = PEOPLE[0];
 const adminPassword = newPassword();
-const admin = await createCompany({ company: COMPANY, name: adminName, email: adminEmail, password: adminPassword });
+let admin;
+try {
+  admin = await createCompany({ company: COMPANY, name: adminName, email: adminEmail, password: adminPassword });
+} catch (e) {
+  if (!(e instanceof UserError)) throw e;
+  console.log(`Demo company already exists. Logins: ${join(dirname(dbPath()), "demo-users.md")}`);
+  process.exit(0);
+}
 lines.push(`| ${ROLE_INFO.admin.label} | ${adminEmail} | ${adminPassword} |`);
 for (const [role, name, email] of PEOPLE.slice(1)) {
   const password = newPassword();

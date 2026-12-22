@@ -36,9 +36,9 @@ test("a company starts with an admin; login checks password and access", async (
   await assert.rejects(users.addUser(admin.companyId, { name: "X", email: "S@demo.test", role: "client", password: "password3" }), /аль хэдийн/);
   await assert.rejects(users.addUser(admin.companyId, { name: "X", email: "x@demo.test", role: "client", password: "short" }), /8 тэмдэгт/);
 
-  users.setActive(admin.companyId, b.id, false);
+  await users.setActive(admin.companyId, b.id, false);
   assert.equal(await users.checkLogin("s@demo.test", "password2"), null);
-  users.setActive(admin.companyId, b.id, true);
+  await users.setActive(admin.companyId, b.id, true);
   assert.ok(await users.checkLogin("s@demo.test", "password2"));
 });
 
@@ -47,17 +47,19 @@ test("changes sign the user out, the last admin stays, other companies are out o
   const other = await users.createCompany({ company: "B", name: "B", email: "b@b.test", password: "password1" });
   const u = await users.addUser(a.companyId, { name: "U", email: "u@a.test", role: "sales", password: "password1" });
 
-  const v = users.getUser(u.id).sessionVersion;
-  users.setRole(a.companyId, u.id, "senior");
-  assert.equal(users.getUser(u.id).role, "senior");
-  assert.equal(users.getUser(u.id).sessionVersion, v + 1);
+  const v = (await users.getUser(u.id)).sessionVersion;
+  await users.setRole(a.companyId, u.id, "senior");
+  assert.equal((await users.getUser(u.id)).role, "senior");
+  assert.equal((await users.getUser(u.id)).sessionVersion, v + 1);
   await users.setPassword(a.companyId, u.id, "newpassword");
-  assert.equal(users.getUser(u.id).sessionVersion, v + 2);
+  assert.equal((await users.getUser(u.id)).sessionVersion, v + 2);
 
-  assert.throws(() => users.setRole(a.companyId, a.id, "broker"), /нэг админ/);
-  assert.throws(() => users.setActive(a.companyId, a.id, false), /нэг админ/);
-  assert.throws(() => users.setRole(other.companyId, u.id, "client"), /олдсонгүй/);
-  assert.deepEqual(users.listUsers(a.companyId).map((x) => x.email).sort(), ["a@a.test", "u@a.test"]);
+  await assert.rejects(users.setRole(a.companyId, a.id, "broker"), /нэг админ/);
+  await assert.rejects(users.setActive(a.companyId, a.id, false), /нэг админ/);
+  await assert.rejects(users.setRole(other.companyId, u.id, "client"), /олдсонгүй/);
+  assert.deepEqual((await users.listUsers(a.companyId)).map((x) => x.email).sort(), ["a@a.test", "u@a.test"]);
+  // Signing up twice with one email fails cleanly, and leaves no half-made company behind.
+  await assert.rejects(users.createCompany({ company: "C", name: "C", email: "a@a.test", password: "password1" }), /аль хэдийн/);
 });
 
 test("session tokens: signed, expiring, tamper-proof", () => {

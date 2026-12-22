@@ -6,5 +6,5 @@ import { signedOut } from "@/lib/server/http";
 export async function GET() {
   const u = await currentUser();
   if (!u) return signedOut();
-  return Response.json(memoryRows(u));
+  return Response.json(await memoryRows(u));
 }

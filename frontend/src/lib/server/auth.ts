@@ -22,7 +22,7 @@ const narrow = (u: User): SessionUser => ({
 export async function currentUser(): Promise<SessionUser | null> {
   const claims = readToken((await cookies()).get(COOKIE)?.value);
   if (!claims) return null;
-  const u = getUser(claims.u);
+  const u = await getUser(claims.u);
   if (!u || !u.active || u.sessionVersion !== claims.v) return null;
   return narrow(u);
 }

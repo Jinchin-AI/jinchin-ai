@@ -36,73 +36,82 @@ const row = (over = {}) => ({
   ...over,
 });
 
-test("a client's or sales person's 'approved' row is stored as sent for checking", () => {
+test("a client's or sales person's 'approved' row is stored as sent for checking", async () => {
   const c = row();
   const s = row({ description: "Wool scarf", chosen_code: "611710", suggested_code: "611710", nat_code: null });
-  saveRows(A.client, [c]);
-  saveRows(A.sales, [s]);
-  const byId = Object.fromEntries(listRows(A.admin).map((d) => [d.id, d]));
+  await saveRows(A.client, [c]);
+  await saveRows(A.sales, [s]);
+  const byId = Object.fromEntries((await listRows(A.admin)).map((d) => [d.id, d]));
   assert.equal(byId[c.id].status, "review");
   assert.equal(byId[c.id].submitted_role, "client");
   assert.equal(byId[c.id].created_by_name, "client");
   assert.equal(byId[s.id].status, "review");
 });
 
-test("a declarant's approved row stays approved and feeds the company memory", () => {
+test("a declarant's approved row stays approved and feeds the company memory", async () => {
   const r = row({ description: "Steel bolts M8", suggested_code: "731815", chosen_code: "731815", nat_code: null });
-  saveRows(A.broker, [r]);
-  assert.equal(listRows(A.broker).find((d) => d.id === r.id).status, "accepted");
-  assert.ok(memoryRows(A.client).some((m) => m.description === "Steel bolts M8"));
-  assert.ok(!memoryRows(B.admin).some((m) => m.description === "Steel bolts M8"));
+  await saveRows(A.broker, [r]);
+  assert.equal((await listRows(A.broker)).find((d) => d.id === r.id).status, "accepted");
+  assert.ok((await memoryRows(A.client)).some((m) => m.description === "Steel bolts M8"));
+  assert.ok(!(await memoryRows(B.admin)).some((m) => m.description === "Steel bolts M8"));
 });
 
-test("saving the same id twice keeps one row; a bad row stops the whole save", () => {
+test("saving the same id twice keeps one row; a bad row stops the whole save", async () => {
   const r = row({ description: "Leather belt", suggested_code: "420330", chosen_code: "420330", nat_code: null });
-  assert.equal(saveRows(A.broker, [r]), 1);
-  assert.equal(saveRows(A.broker, [r]), 0);
+  assert.equal(await saveRows(A.broker, [r]), 1);
+  assert.equal(await saveRows(A.broker, [r]), 0);
   const good = row({ description: "Good one" });
-  assert.throws(() => saveRows(A.broker, [good, row({ chosen_code: "61A910" })]), (e) => e instanceof DecisionError && e.status === 422);
-  assert.ok(!listRows(A.admin).some((d) => d.id === good.id));
-  assert.throws(() => saveRows(A.broker, []), DecisionError);
-  assert.throws(() => saveRows(A.broker, "nope"), DecisionError);
-  assert.throws(() => saveRows(A.broker, [row({ status: "resolved" })]), DecisionError);
+  await assert.rejects(saveRows(A.broker, [good, row({ chosen_code: "61A910" })]), (e) => e instanceof DecisionError && e.status === 422);
+  assert.ok(!(await listRows(A.admin)).some((d) => d.id === good.id));
+  await assert.rejects(saveRows(A.broker, []), DecisionError);
+  await assert.rejects(saveRows(A.broker, "nope"), DecisionError);
+  await assert.rejects(saveRows(A.broker, [row({ status: "resolved" })]), DecisionError);
 });
 
-test("companies never see each other's rows, and a client sees only their own", () => {
+test("companies never see each other's rows, and a client sees only their own", async () => {
   const mine = row({ description: "Only for client2" });
-  saveRows(A.client2, [mine]);
-  assert.ok(!listRows(B.admin).some((d) => d.company_id || d.description === "Only for client2"));
-  assert.ok(!listRows(A.client).some((d) => d.id === mine.id));
-  assert.ok(listRows(A.client2).every((d) => d.created_by_name === "client2"));
-  assert.ok(listRows(A.broker).some((d) => d.id === mine.id));
+  await saveRows(A.client2, [mine]);
+  assert.ok(!(await listRows(B.admin)).some((d) => d.company_id || d.description === "Only for client2"));
+  assert.ok(!(await listRows(A.client)).some((d) => d.id === mine.id));
+  assert.ok((await listRows(A.client2)).every((d) => d.created_by_name === "client2"));
+  assert.ok((await listRows(A.broker)).some((d) => d.id === mine.id));
 });
 
-test("the review queue: a declarant gets clients' and sales rows, a senior gets everything", () => {
+test("the review queue: a declarant gets clients' and sales rows, a senior gets everything", async () => {
   const escalated = row({ description: "Hard one", status: "review" });
-  saveRows(A.broker, [escalated]);
-  const forBroker = listRows(A.broker, "review");
+  await saveRows(A.broker, [escalated]);
+  const forBroker = await listRows(A.broker, "review");
   assert.ok(forBroker.length > 0 && forBroker.every((d) => d.submitted_role === "client" || d.submitted_role === "sales"));
   assert.ok(!forBroker.some((d) => d.id === escalated.id));
-  assert.ok(listRows(A.senior, "review").some((d) => d.id === escalated.id));
+  assert.ok((await listRows(A.senior, "review")).some((d) => d.id === escalated.id));
 });
 
-test("settling: only once, only by the right person, only inside the company", () => {
+test("settling: only once, only by the right person, only inside the company", async () => {
   const fromClient = row({ description: "Client sent" });
   const fromBroker = row({ description: "Broker escalated", status: "review" });
-  saveRows(A.client, [fromClient]);
-  saveRows(A.broker, [fromBroker]);
+  await saveRows(A.client, [fromClient]);
+  await saveRows(A.broker, [fromBroker]);
 
-  assert.throws(() => resolveRow(A.broker, fromBroker.id, "610910", null), (e) => e.status === 403);
-  assert.throws(() => resolveRow(A.sales, fromClient.id, "610910", null), (e) => e.status === 403);
-  assert.throws(() => resolveRow(B.admin, fromClient.id, "610910", null), (e) => e.status === 404);
-  assert.throws(() => resolveRow(A.broker, fromClient.id, "61091", null), (e) => e.status === 422);
+  await assert.rejects(resolveRow(A.broker, fromBroker.id, "610910", null), (e) => e.status === 403);
+  await assert.rejects(resolveRow(A.sales, fromClient.id, "610910", null), (e) => e.status === 403);
+  await assert.rejects(resolveRow(B.admin, fromClient.id, "610910", null), (e) => e.status === 404);
+  await assert.rejects(resolveRow(A.broker, fromClient.id, "61091", null), (e) => e.status === 422);
+  await assert.rejects(resolveRow(A.broker, "not-an-id", "610910", null), (e) => e.status === 404);
 
-  const done = resolveRow(A.broker, fromClient.id, "610990", "Нэхмэл биш, сүлжмэл");
+  const done = await resolveRow(A.broker, fromClient.id, "610990", "Нэхмэл биш, сүлжмэл");
   assert.equal(done.status, "resolved");
   assert.equal(done.chosen_code, "610990");
   assert.equal(done.changed, true);
   assert.equal(done.resolved_by_name, "broker");
-  assert.throws(() => resolveRow(A.senior, fromClient.id, "610910", null), (e) => e.status === 409);
+  assert.equal(done.created_by_name, "client");
+  await assert.rejects(resolveRow(A.senior, fromClient.id, "610910", null), (e) => e.status === 409);
 
-  assert.equal(resolveRow(A.senior, fromBroker.id, "610910", null).resolved_by_name, "senior");
+  assert.equal((await resolveRow(A.senior, fromBroker.id, "610910", null)).resolved_by_name, "senior");
+});
+
+test("the newest rows come first, also when saved together", async () => {
+  const [one, two] = [row({ description: "First of two" }), row({ description: "Second of two" })];
+  await saveRows(A.broker, [one, two]);
+  const list = (await listRows(A.broker)).map((d) => d.description);
+  assert.ok(list.indexOf("Second of two") < list.indexOf("First of two"), JSON.stringify(list.slice(0, 4)));
 });

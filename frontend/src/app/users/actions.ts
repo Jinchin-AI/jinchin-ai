@@ -35,7 +35,7 @@ export async function addUserAction(_: UserState, form: FormData): Promise<UserS
 export async function setRoleAction(userId: string, role: string): Promise<UserState> {
   return run(async (companyId) => {
     if (!isRole(role)) return { error: "Эрх буруу байна." };
-    setRole(companyId, userId, role);
+    await setRole(companyId, userId, role);
     return { done: "Эрх солигдлоо." };
   });
 }
@@ -43,7 +43,7 @@ export async function setRoleAction(userId: string, role: string): Promise<UserS
 export async function setActiveAction(userId: string, active: boolean): Promise<UserState> {
   return run(async (companyId, selfId) => {
     if (userId === selfId && !active) return { error: "Өөрийгөө хаах боломжгүй." };
-    setActive(companyId, userId, active);
+    await setActive(companyId, userId, active);
     return { done: active ? "Нэвтрэх эрх нээгдлээ." : "Нэвтрэх эрх хаагдлаа." };
   });
 }

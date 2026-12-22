@@ -1,7 +1,9 @@
 // A company's approved and sent-for-checking codes. Every call is scoped to the actor's company and role.
+// The rules live here once; the rows live in Supabase on the live site, or in the local SQLite file.
 import { can, canResolve, isRole, type Role } from "../roles";
 import type { Decision, DecisionStatus } from "../decisions";
 import { getDb } from "./db";
+import { assertStorage, q, remote, rest } from "./rest";
 
 export type Actor = { id: string; companyId: string; role: Role };
 
@@ -63,41 +65,25 @@ function clean(r: unknown, role: Role): Clean {
   };
 }
 
-/** Saves all rows or none. A row whose id is already stored is skipped, so sending twice is safe. */
-export function saveRows(actor: Actor, rows: unknown): number {
-  if (!Array.isArray(rows) || rows.length === 0 || rows.length > MAX_ROWS) {
-    throw new DecisionError("Буруу мэдээлэл: мөрүүд", 422);
-  }
-  const list = rows.map((r) => clean(r, actor.role));
-  const db = getDb();
-  const insert = db.prepare(
-    `INSERT OR IGNORE INTO decisions (id, company_id, user_id, submitted_role, created_at, description, suggested_code,
-       chosen_code, status, candidates, note, nat_code, model, prompt_version, tariff_edition, confidence, reason)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  );
-  const now = new Date().toISOString();
-  let saved = 0;
-  db.exec("BEGIN");
-  try {
-    for (const d of list) {
-      const r = insert.run(d.id, actor.companyId, actor.id, actor.role, now, d.description, d.suggested_code, d.chosen_code,
-        d.status, JSON.stringify(d.candidates), d.note ?? null, d.nat_code ?? null, d.model ?? null, d.prompt_version ?? null,
-        d.tariff_edition ?? null, d.confidence ?? null, d.reason ?? null);
-      saved += Number(r.changes);
-    }
-    db.exec("COMMIT");
-  } catch (e) {
-    db.exec("ROLLBACK");
-    throw e;
-  }
-  return saved;
-}
+type Filter = { companyId: string; userId?: string; status?: DecisionStatus; senders?: Role[]; limit: number };
+type Memory = { description: string; chosen_code: string };
 
-const SELECT = `SELECT d.*, u.name AS created_by_name, r.name AS resolved_by_name
-  FROM decisions d JOIN users u ON u.id = d.user_id LEFT JOIN users r ON r.id = d.resolved_by`;
+/** Where the rows are kept. */
+type Repo = {
+  /** Inserts the rows that are not stored yet, all or none; returns how many were new. */
+  insert(actor: Actor, rows: Clean[]): Promise<number>;
+  list(f: Filter): Promise<Decision[]>;
+  memory(companyId: string, limit: number): Promise<Memory[]>;
+  head(id: string, companyId: string): Promise<{ status: string; submitted_role: unknown } | null>;
+  /** Settles a row still in review; null when it is not (any more). */
+  resolve(actor: Actor, id: string, chosen: string, note: string | null): Promise<Decision | null>;
+};
 
 function toDecision(r: Record<string, unknown>): Decision {
   const role = isRole(r.submitted_role) ? r.submitted_role : "broker";
+  const name = (v: unknown) => (v && typeof v === "object" ? (v as { name?: string }).name : v);
+  const by = name(r.created_by_name ?? r.creator);
+  const resolver = name(r.resolved_by_name ?? r.resolver);
   return {
     id: String(r.id),
     created_at: String(r.created_at),
@@ -106,7 +92,7 @@ function toDecision(r: Record<string, unknown>): Decision {
     chosen_code: String(r.chosen_code),
     changed: r.suggested_code !== r.chosen_code,
     status: r.status as DecisionStatus,
-    candidates: JSON.parse(String(r.candidates)),
+    candidates: typeof r.candidates === "string" ? JSON.parse(r.candidates) : (r.candidates as Decision["candidates"]),
     note: r.note == null ? null : String(r.note),
     resolved_at: r.resolved_at == null ? null : String(r.resolved_at),
     user_id: String(r.user_id),
@@ -117,59 +103,184 @@ function toDecision(r: Record<string, unknown>): Decision {
     tariff_edition: r.tariff_edition == null ? null : String(r.tariff_edition),
     confidence: r.confidence == null ? null : Number(r.confidence),
     reason: r.reason == null ? null : String(r.reason),
-    created_by_name: String(r.created_by_name),
-    resolved_by_name: r.resolved_by_name == null ? null : String(r.resolved_by_name),
+    created_by_name: String(by ?? ""),
+    resolved_by_name: resolver == null ? null : String(resolver),
     submitted_role: role,
   };
+}
+
+const SQL = `SELECT d.*, u.name AS created_by_name, r.name AS resolved_by_name
+  FROM decisions d JOIN users u ON u.id = d.user_id LEFT JOIN users r ON r.id = d.resolved_by`;
+
+const sqlite: Repo = {
+  async insert(actor, list) {
+    const db = getDb();
+    const insert = db.prepare(
+      `INSERT OR IGNORE INTO decisions (id, company_id, user_id, submitted_role, created_at, description, suggested_code,
+         chosen_code, status, candidates, note, nat_code, model, prompt_version, tariff_edition, confidence, reason)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const now = new Date().toISOString();
+    let saved = 0;
+    db.exec("BEGIN");
+    try {
+      for (const d of list) {
+        const r = insert.run(d.id, actor.companyId, actor.id, actor.role, now, d.description, d.suggested_code, d.chosen_code,
+          d.status, JSON.stringify(d.candidates), d.note ?? null, d.nat_code ?? null, d.model ?? null, d.prompt_version ?? null,
+          d.tariff_edition ?? null, d.confidence ?? null, d.reason ?? null);
+        saved += Number(r.changes);
+      }
+      db.exec("COMMIT");
+    } catch (e) {
+      db.exec("ROLLBACK");
+      throw e;
+    }
+    return saved;
+  },
+  async list(f) {
+    const where = ["d.company_id = ?"];
+    const args: (string | number)[] = [f.companyId];
+    if (f.userId) {
+      where.push("d.user_id = ?");
+      args.push(f.userId);
+    }
+    if (f.status) {
+      where.push("d.status = ?");
+      args.push(f.status);
+    }
+    if (f.senders) {
+      where.push(`d.submitted_role IN (${f.senders.map(() => "?").join(",")})`);
+      args.push(...f.senders);
+    }
+    args.push(f.limit);
+    return getDb()
+      .prepare(`${SQL} WHERE ${where.join(" AND ")} ORDER BY d.created_at DESC, d.rowid DESC LIMIT ?`)
+      .all(...args)
+      .map(toDecision);
+  },
+  async memory(companyId, limit) {
+    return getDb()
+      .prepare(
+        `SELECT description, chosen_code FROM decisions WHERE company_id = ? AND status IN ('accepted','resolved')
+         ORDER BY created_at DESC, rowid DESC LIMIT ?`,
+      )
+      .all(companyId, limit)
+      .map((r) => ({ description: String(r.description), chosen_code: String(r.chosen_code) }));
+  },
+  async head(id, companyId) {
+    const r = getDb().prepare("SELECT status, submitted_role FROM decisions WHERE id = ? AND company_id = ?").get(id, companyId);
+    return r ? { status: String(r.status), submitted_role: r.submitted_role } : null;
+  },
+  async resolve(actor, id, chosen, note) {
+    const r = getDb()
+      .prepare(
+        "UPDATE decisions SET status = 'resolved', chosen_code = ?, note = ?, resolved_at = ?, resolved_by = ? WHERE id = ? AND company_id = ? AND status = 'review'",
+      )
+      .run(chosen, note, new Date().toISOString(), actor.id, id, actor.companyId);
+    if (Number(r.changes) === 0) return null;
+    return toDecision(getDb().prepare(`${SQL} WHERE d.id = ?`).get(id)!);
+  },
+};
+
+const NAMES = "creator:app_users!app_decisions_user_fk(name),resolver:app_users!app_decisions_resolver_fk(name)";
+
+const supabase: Repo = {
+  async insert(actor, list) {
+    // One statement: a bad row fails them all; ids already stored are skipped and not returned.
+    const rows = list.map((d) => ({
+      id: d.id,
+      company_id: actor.companyId,
+      user_id: actor.id,
+      submitted_role: actor.role,
+      description: d.description,
+      suggested_code: d.suggested_code,
+      chosen_code: d.chosen_code,
+      status: d.status,
+      candidates: d.candidates,
+      note: d.note ?? null,
+      nat_code: d.nat_code ?? null,
+      model: d.model ?? null,
+      prompt_version: d.prompt_version ?? null,
+      tariff_edition: d.tariff_edition ?? null,
+      confidence: d.confidence ?? null,
+      reason: d.reason ?? null,
+    }));
+    const saved = await rest<unknown[]>("app_decisions?on_conflict=id&select=id", {
+      method: "POST",
+      body: rows,
+      prefer: "resolution=ignore-duplicates,return=representation",
+    });
+    return saved.length;
+  },
+  async list(f) {
+    const parts = [`company_id=eq.${q(f.companyId)}`];
+    if (f.userId) parts.push(`user_id=eq.${q(f.userId)}`);
+    if (f.status) parts.push(`status=eq.${q(f.status)}`);
+    if (f.senders) parts.push(`submitted_role=in.(${f.senders.join(",")})`);
+    const rows = await rest<Record<string, unknown>[]>(`app_decisions?${parts.join("&")}&select=*,${NAMES}&order=created_at.desc,seq.desc&limit=${f.limit}`);
+    return rows.map(toDecision);
+  },
+  async memory(companyId, limit) {
+    return rest<Memory[]>(
+      `app_decisions?company_id=eq.${q(companyId)}&status=in.(accepted,resolved)&select=description,chosen_code&order=created_at.desc,seq.desc&limit=${limit}`,
+    );
+  },
+  async head(id, companyId) {
+    const [r] = await rest<{ status: string; submitted_role: unknown }[]>(`app_decisions?id=eq.${q(id)}&company_id=eq.${q(companyId)}&select=status,submitted_role`);
+    return r ?? null;
+  },
+  async resolve(actor, id, chosen, note) {
+    const [r] = await rest<Record<string, unknown>[]>(`app_decisions?id=eq.${q(id)}&company_id=eq.${q(actor.companyId)}&status=eq.review&select=*,${NAMES}`, {
+      method: "PATCH",
+      body: { status: "resolved", chosen_code: chosen, note, resolved_at: new Date().toISOString(), resolved_by: actor.id },
+      prefer: "return=representation",
+    });
+    return r ? toDecision(r) : null;
+  },
+};
+
+function repo(): Repo {
+  assertStorage();
+  return remote() ? supabase : sqlite;
+}
+
+/** Saves all rows or none. A row whose id is already stored is skipped, so sending twice is safe. */
+export async function saveRows(actor: Actor, rows: unknown): Promise<number> {
+  if (!Array.isArray(rows) || rows.length === 0 || rows.length > MAX_ROWS) {
+    throw new DecisionError("Буруу мэдээлэл: мөрүүд", 422);
+  }
+  return repo().insert(actor, rows.map((r) => clean(r, actor.role)));
 }
 
 /**
  * The company's rows, newest first. A client sees only their own. For the review queue a declarant
  * gets only what clients and sales sent, since a declarant's own rows go up to a senior.
  */
-export function listRows(actor: Actor, status?: DecisionStatus, limit = 200): Decision[] {
-  const where = ["d.company_id = ?"];
-  const args: (string | number)[] = [actor.companyId];
-  if (actor.role === "client") {
-    where.push("d.user_id = ?");
-    args.push(actor.id);
-  }
-  if (status) {
-    where.push("d.status = ?");
-    args.push(status);
-    if (status === "review" && actor.role === "broker") where.push("d.submitted_role IN ('client','sales')");
-  }
-  args.push(Math.max(1, Math.min(limit, 1000)));
-  return getDb()
-    .prepare(`${SELECT} WHERE ${where.join(" AND ")} ORDER BY d.created_at DESC, d.rowid DESC LIMIT ?`)
-    .all(...args)
-    .map(toDecision);
+export function listRows(actor: Actor, status?: DecisionStatus, limit = 200): Promise<Decision[]> {
+  return repo().list({
+    companyId: actor.companyId,
+    userId: actor.role === "client" ? actor.id : undefined,
+    status,
+    senders: status === "review" && actor.role === "broker" ? ["client", "sales"] : undefined,
+    limit: Math.max(1, Math.min(limit, 1000)),
+  });
 }
 
 /** Latest approved code per description, for the company's memory. */
-export function memoryRows(actor: Actor, limit = 5000): { description: string; chosen_code: string }[] {
-  return getDb()
-    .prepare(
-      `SELECT description, chosen_code FROM decisions WHERE company_id = ? AND status IN ('accepted','resolved')
-       ORDER BY created_at DESC, rowid DESC LIMIT ?`,
-    )
-    .all(actor.companyId, Math.max(1, Math.min(limit, 20_000)))
-    .map((r) => ({ description: String(r.description), chosen_code: String(r.chosen_code) }));
+export function memoryRows(actor: Actor, limit = 5000): Promise<Memory[]> {
+  return repo().memory(actor.companyId, Math.max(1, Math.min(limit, 20_000)));
 }
 
 /** Settles a row sent for checking. Only once, and only by someone allowed to check that sender's rows. */
-export function resolveRow(actor: Actor, id: string, chosen: string, note: string | null): Decision {
+export async function resolveRow(actor: Actor, id: string, chosen: string, note: string | null): Promise<Decision> {
   if (!HS6.test(chosen)) throw new DecisionError("Буруу мэдээлэл: код", 422);
   if (note !== null && note.length > 1000) throw new DecisionError("Буруу мэдээлэл: тэмдэглэл", 422);
-  const row = getDb().prepare("SELECT status, submitted_role FROM decisions WHERE id = ? AND company_id = ?").get(id, actor.companyId);
+  if (!ID.test(id)) throw new DecisionError("Бараа олдсонгүй.", 404);
+  const row = await repo().head(id, actor.companyId);
   if (!row) throw new DecisionError("Бараа олдсонгүй.", 404);
   const sender = isRole(row.submitted_role) ? row.submitted_role : "broker";
   if (!canResolve(actor.role, sender)) throw new DecisionError("Энэ барааг ахлах мэргэжилтэн шийднэ.", 403);
-  const r = getDb()
-    .prepare(
-      "UPDATE decisions SET status = 'resolved', chosen_code = ?, note = ?, resolved_at = ?, resolved_by = ? WHERE id = ? AND company_id = ? AND status = 'review'",
-    )
-    .run(chosen, note, new Date().toISOString(), actor.id, id, actor.companyId);
-  if (Number(r.changes) === 0) throw new DecisionError("Энэ барааг аль хэдийн хянасан байна. Жагсаалтаа шинэчилнэ үү.", 409);
-  return toDecision(getDb().prepare(`${SELECT} WHERE d.id = ?`).get(id)!);
+  const done = await repo().resolve(actor, id, chosen, note);
+  if (!done) throw new DecisionError("Энэ барааг аль хэдийн хянасан байна. Жагсаалтаа шинэчилнэ үү.", 409);
+  return done;
 }

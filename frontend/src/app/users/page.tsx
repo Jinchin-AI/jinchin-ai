@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Хэрэглэгчид" };
 
 async function Users() {
   const me = await requireUser("users");
-  const users = listUsers(me.companyId).map((u) => ({
+  const users = (await listUsers(me.companyId)).map((u) => ({
     id: u.id,
     name: u.name,
     email: u.email,

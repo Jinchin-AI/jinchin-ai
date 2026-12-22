@@ -12,7 +12,7 @@ export async function PATCH(req: NextRequest, ctx: RouteContext<"/api/decisions/
   if (typeof body?.chosen_code !== "string") return invalid("Код дутуу байна.");
   const note = typeof body.note === "string" && body.note.trim() ? body.note.trim() : null;
   try {
-    return Response.json(resolveRow(u, id, body.chosen_code, note));
+    return Response.json(await resolveRow(u, id, body.chosen_code, note));
   } catch (e) {
     if (e instanceof DecisionError) return Response.json({ detail: e.message }, { status: e.status });
     throw e;

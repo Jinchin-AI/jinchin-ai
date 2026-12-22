@@ -17,6 +17,8 @@ function key(): Buffer {
   if (secret) return secret;
   const env = process.env.JINCHIN_SESSION_SECRET;
   if (env && env.length >= 32) return (secret = Buffer.from(env));
+  // Vercel cannot keep a file, and a secret made per server would sign everyone out at random.
+  if (process.env.VERCEL) throw new Error("JINCHIN_SESSION_SECRET (32+ characters) is not set.");
   const file = join(process.cwd(), ".data", "session-secret");
   if (!existsSync(file)) {
     mkdirSync(dirname(file), { recursive: true });

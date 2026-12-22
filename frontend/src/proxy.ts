@@ -7,11 +7,11 @@ import { getUser } from "@/lib/server/users";
 
 const PUBLIC = new Set(["/login", "/signup"]);
 
-export function proxy(req: NextRequest) {
+export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   const claims = readToken(req.cookies.get(COOKIE)?.value);
-  // A small local lookup, so a disabled account or changed role takes effect at once.
-  const u = claims ? getUser(claims.u) : null;
+  // A lookup, so a disabled account or changed role takes effect (on the live site within ~10 s, see users.ts).
+  const u = claims ? await getUser(claims.u) : null;
   const ok = !!u && u.active && u.sessionVersion === claims!.v;
 
   if (PUBLIC.has(pathname)) {

@@ -11,7 +11,7 @@ export async function GET(req: NextRequest) {
   const status = req.nextUrl.searchParams.get("status");
   if (status && status !== "accepted" && status !== "review" && status !== "resolved") return invalid("Буруу төлөв.");
   const limit = Number(req.nextUrl.searchParams.get("limit") ?? 200) || 200;
-  return Response.json(listRows(u, (status as DecisionStatus | null) ?? undefined, limit));
+  return Response.json(await listRows(u, (status as DecisionStatus | null) ?? undefined, limit));
 }
 
 export async function POST(req: NextRequest) {
@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
   if (!u) return signedOut();
   const body = await jsonBody(req);
   try {
-    return Response.json({ saved: saveRows(u, (body as { rows?: unknown } | null)?.rows) });
+    return Response.json({ saved: await saveRows(u, (body as { rows?: unknown } | null)?.rows) });
   } catch (e) {
     if (e instanceof DecisionError) return Response.json({ detail: e.message }, { status: e.status });
     throw e;
