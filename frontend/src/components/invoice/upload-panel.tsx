@@ -52,7 +52,8 @@ export function UploadPanel({ upload, changeUpload, uploadError, failedFile, rea
             ? `flex flex-col items-center justify-center gap-5 rounded-3xl border-2 border-dashed px-5 py-8 text-center transition-colors ${
                 dragging ? "border-brand bg-brand/[0.06]" : "border-ink/20 bg-paper"
               }`
-            : "relative mx-auto w-[min(720px,100%)]"
+            // The whole ring fits under the heading on a laptop screen; below 400px the card would cover its dots.
+            : "@container relative mx-auto w-[min(720px,100%,max(400px,calc(77svh_-_133px)))]"
         }
       >
         <input
@@ -71,18 +72,18 @@ export function UploadPanel({ upload, changeUpload, uploadError, failedFile, rea
         ) : (
           <>
             {/* The whole tariff, one dot per code; the invoice goes into its centre. */}
-            <div className="relative aspect-square w-full">
+            <div className="relative mx-auto aspect-square w-full max-sm:w-[82%]">
               <IdleRing />
             </div>
-            <div className="absolute top-1/2 left-1/2 w-[min(340px,56%)] -translate-x-1/2 -translate-y-1/2 max-sm:relative max-sm:top-auto max-sm:left-auto max-sm:mx-auto max-sm:-mt-12 max-sm:w-full max-sm:translate-x-0 max-sm:translate-y-0">
+            <div className="absolute top-1/2 left-1/2 w-[min(340px,56%)] -translate-x-1/2 -translate-y-1/2 max-sm:relative max-sm:top-auto max-sm:left-auto max-sm:mx-auto max-sm:-mt-24 max-sm:w-full max-sm:translate-x-0 max-sm:translate-y-0">
               <div
-                className={`anim-rise flex flex-col items-center gap-3 rounded-[28px] bg-paper px-6 py-7 text-center shadow-[var(--shadow-lift)] transition-shadow ${dragging ? "ring-2 ring-brand" : ""}`}
+                className={`anim-rise flex flex-col items-center gap-3 rounded-[28px] bg-paper px-6 py-7 text-center @max-[560px]:gap-2 @max-[560px]:py-5 shadow-[var(--shadow-lift)] transition-shadow ${dragging ? "ring-2 ring-brand" : ""}`}
                 style={{ animationDelay: "160ms" }}
               >
-                <span className="flex size-13 items-center justify-center rounded-full bg-brand/10 text-brand">
+                <span className="flex size-13 items-center justify-center rounded-full bg-brand/10 text-brand @max-[560px]:size-10">
                   <UploadIcon className="size-6" />
                 </span>
-                <p className="text-[17px] font-semibold tracking-[-0.015em]">Нэхэмжлэхээ энд оруулна уу</p>
+                <p className="text-[17px] font-semibold tracking-[-0.015em] text-balance @max-[560px]:text-base">Нэхэмжлэхээ энд оруулна уу</p>
                 <div className="order-last mt-1 flex flex-wrap items-center justify-center gap-2">
                   <label htmlFor="invoice-file" className={`${start} peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand`}>
                     Файл сонгох
@@ -107,7 +108,7 @@ export function UploadPanel({ upload, changeUpload, uploadError, failedFile, rea
                     Зураг авах
                   </label>
                 </div>
-                <p role="status" className="text-sm text-ink/65">
+                <p role="status" className="text-sm text-balance text-ink/65">
                   {reading ?? "Excel, CSV, PDF эсвэл зураг"}
                 </p>
               </div>

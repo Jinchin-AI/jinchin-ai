@@ -29,7 +29,7 @@ function UserMenu({ user }: { user: NonNullable<BarUser> }) {
         <span className="flex size-7 items-center justify-center rounded-full bg-paper text-[13px] font-bold shadow-[inset_0_0_0_1px_var(--line)]" aria-hidden>
           {initial}
         </span>
-        <span className="hidden max-w-[9rem] truncate font-medium lg:inline">{user.name}</span>
+        <span className="hidden max-w-[9rem] truncate font-medium 2xl:inline">{user.name}</span>
       </summary>
       <div className="anim-rise absolute right-0 z-30 mt-2 w-64 rounded-[20px] bg-paper p-4 shadow-[var(--shadow-lift)] ring-1 ring-line">
         <p className="truncate font-semibold">{user.name}</p>
@@ -51,7 +51,7 @@ export function TopBar({ user }: { user: BarUser }) {
 
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-[var(--bar)] backdrop-blur-xl backdrop-saturate-150">
-      <div className="mx-auto flex w-full max-w-[1120px] flex-wrap items-center gap-2 px-4 py-2.5 sm:px-6">
+      <div className="mx-auto flex w-full max-w-[1280px] flex-wrap items-center gap-2 px-4 py-2.5 sm:px-6">
       <Link href="/" className="flex flex-1 items-center gap-2.5">
         <span className="flex size-6 items-center justify-center rounded-[7px] bg-ink text-[13px] font-bold text-page" aria-hidden>
           Ж
@@ -62,7 +62,7 @@ export function TopBar({ user }: { user: BarUser }) {
       {nav.length > 0 && (
         <nav
           aria-label="Үндсэн цэс"
-          className="relative order-last -mx-2 flex w-[calc(100%+1rem)] items-center justify-between overflow-x-auto whitespace-nowrap sm:justify-start sm:gap-2 md:order-none md:mx-0 md:w-auto"
+          className="relative order-last -mx-2 flex w-[calc(100%+1rem)] items-center justify-between overflow-x-auto whitespace-nowrap sm:justify-start sm:gap-2 lg:order-none lg:mx-0 lg:w-auto"
         >
           {nav.map(({ href, label, short }) => {
             const active = pathname === href;
@@ -75,10 +75,10 @@ export function TopBar({ user }: { user: BarUser }) {
                   active ? "bg-ink/[0.07] font-semibold text-ink" : "text-ink/65 hover:text-ink"
                 }`}
               >
-                <span aria-hidden className="sm:hidden">
+                <span aria-hidden className="sm:hidden lg:inline xl:hidden">
                   {short}
                 </span>
-                <span className="sr-only sm:not-sr-only">{label}</span>
+                <span className="sr-only sm:not-sr-only lg:sr-only xl:not-sr-only">{label}</span>
               </Link>
             );
           })}

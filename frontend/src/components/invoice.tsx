@@ -369,15 +369,16 @@ export function Invoice() {
 
   return (
     <div className={`flex w-full flex-col gap-5 ${state.status === "loading" || state.status === "done" ? "max-w-[1040px]" : "max-w-[900px]"}`}>
+      {/* Sized from the screen height, with the ring in upload-panel.tsx, so both fit the first screen. */}
       {state.status !== "loading" && state.status !== "done" && (
-        <div className="relative isolate flex flex-col items-center gap-4 pt-4 text-center md:pt-10">
+        <div className="relative isolate flex flex-col items-center gap-4 pt-4 text-center sm:pt-[clamp(4px,calc(2.5svh_-_8px),24px)]">
           <div aria-hidden className="pointer-events-none absolute top-[-240px] left-1/2 -z-10 h-[1000px] w-[min(1400px,100vw)] -translate-x-1/2 bg-[radial-gradient(closest-side,var(--glow),transparent)]" />
-          <h1 className="anim-rise text-[36px] leading-[1.06] font-bold tracking-[-0.04em] text-balance sm:text-[50px] md:text-[64px]">
+          <h1 className="anim-rise text-[clamp(34px,min(8.4vw,6.2svh),64px)] leading-[1.06] font-bold tracking-[-0.04em] text-balance">
             Нэхэмжлэхээ оруулаарай.
             <br />
             <span className="bg-gradient-to-r from-[var(--g1)] to-[var(--g2)] bg-clip-text text-transparent">Кодыг нь Жинчин AI олно.</span>
           </h1>
-          <p className="anim-rise mx-auto max-w-[600px] text-[17px] text-balance text-ink/65 sm:text-[19px]" style={{ animationDelay: "70ms" }}>
+          <p className="anim-rise mx-auto max-w-[600px] text-[17px] text-balance text-ink/65 sm:text-[clamp(16px,2.4svh,19px)]" style={{ animationDelay: "70ms" }}>
             Бараа бүрийн 8 оронтой код, татвар, гаалийн шаардлага нэг дор. Мэдүүлгийн Excel-ээ шууд татаарай.
           </p>
         </div>
