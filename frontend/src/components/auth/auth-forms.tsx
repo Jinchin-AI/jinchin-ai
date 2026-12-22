@@ -45,7 +45,8 @@ function ErrorLine({ state }: { state: FormState }) {
 }
 
 export function LoginForm() {
-  const next = useSearchParams().get("next") ?? "/";
+  // Empty unless a link asked for a page: then the server sends each role to its own start page.
+  const next = useSearchParams().get("next") ?? "";
   const [state, action, pending] = useActionState(login, undefined);
   return (
     <Shell

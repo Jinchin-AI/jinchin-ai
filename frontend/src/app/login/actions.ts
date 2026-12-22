@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { endSession, startSession } from "@/lib/server/auth";
 import { checkLogin, createCompany, normalEmail, UserError } from "@/lib/server/users";
+import { HOME } from "@/lib/roles";
 
 export type FormState = { error?: string; email?: string } | undefined;
 
@@ -50,7 +51,9 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
   }
   keys.forEach((k) => fails.delete(k));
   await startSession(user);
-  redirect(safeNext(field(form, "next")));
+  // A deep link wins; otherwise the role's own start page.
+  const next = field(form, "next");
+  redirect(next ? safeNext(next) : HOME[user.role]);
 }
 
 export async function signup(_: FormState, form: FormData): Promise<FormState> {

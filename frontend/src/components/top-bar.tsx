@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { logout } from "@/app/login/actions";
-import { canOpen, ROLE_INFO, type Role } from "@/lib/roles";
+import { canOpen, HOME, queueLabel, ROLE_INFO, type Role } from "@/lib/roles";
 import { ServerStatus } from "./server-status";
 import { ThemeToggle } from "./theme-toggle";
 
@@ -47,12 +47,15 @@ function UserMenu({ user }: { user: NonNullable<BarUser> }) {
 
 export function TopBar({ user }: { user: BarUser }) {
   const pathname = usePathname();
-  const nav = user ? NAV.filter((n) => canOpen(user.role, n.href)) : [];
+  // The role's own start page comes first; the review page is named for what it holds for this role.
+  const open = user ? NAV.filter((n) => canOpen(user.role, n.href)).map((n) => (n.href === "/queue" ? { ...n, ...queueLabel(user.role) } : n)) : [];
+  const home = user ? HOME[user.role] : "/";
+  const nav = [...open.filter((n) => n.href === home), ...open.filter((n) => n.href !== home)];
 
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-[var(--bar)] backdrop-blur-xl backdrop-saturate-150">
       <div className="mx-auto flex w-full max-w-[1280px] flex-wrap items-center gap-2 px-4 py-2.5 sm:px-6">
-      <Link href="/" className="flex flex-1 items-center gap-2.5">
+      <Link href={home} className="flex flex-1 items-center gap-2.5">
         <span className="flex size-6 items-center justify-center rounded-[7px] bg-ink text-[13px] font-bold text-page" aria-hidden>
           Ж
         </span>

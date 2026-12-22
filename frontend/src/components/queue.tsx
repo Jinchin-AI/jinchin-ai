@@ -7,7 +7,7 @@ import { resolveDecision, type Decision } from "@/lib/decisions";
 import { formatCode, leafText } from "@/lib/hs";
 import { checkerOf, ROLE_INFO } from "@/lib/roles";
 import { CodeInput, TypeOption } from "./code-input";
-import { AlertIcon, CheckIcon } from "./icons";
+import { AlertIcon } from "./icons";
 import { formatDate, useDecisions } from "./use-decisions";
 import { useMe } from "./use-me";
 
@@ -17,7 +17,25 @@ const pill =
 export function Queue() {
   const { state, reload, setRows } = useDecisions("review");
   const me = useMe();
+  /** A declarant's inbox: what clients and sales sent. Otherwise a senior's review. */
+  const inbox = me?.role === "broker";
   const [resolved, setResolved] = useState(0);
+  const all = state.status === "done" ? state.rows : [];
+  // A senior's own work is what declarants escalated. What clients sent waits for a declarant first,
+  // so it stands apart, still open to the senior.
+  const early = inbox ? [] : all.filter((d) => d.submitted_role === "client" || d.submitted_role === "sales");
+  const mine = inbox ? all : all.filter((d) => !early.includes(d));
+  const item = (d: Decision) => (
+    <ReviewItem
+      key={d.id}
+      decision={d}
+      mnByCode={mnByCode}
+      onResolved={() => {
+        setRows((rows) => rows.filter((r) => r.id !== d.id));
+        setResolved((n) => n + 1);
+      }}
+    />
+  );
   const [mnByCode, setMnByCode] = useState<Record<string, string>>({});
 
   // Backfill official Mongolian names for older saved rows whose candidates lacked text_mn.
@@ -51,13 +69,11 @@ export function Queue() {
   }, [state]);
 
   return (
-    <div className="flex w-full max-w-[880px] flex-col gap-5">
-      <div className="flex flex-col gap-1 text-center">
-        <h1 className="text-[32px] font-bold">Хянах бараа</h1>
-        <p className="text-[15px] text-ink/70">
-          {me?.role === "broker"
-            ? "Харилцагч болон борлуулалтын ажилтны илгээсэн бараа. Кодыг шалгаж батална."
-            : "Хянуулахаар илгээсэн бараа. Кодыг хянаж батална."}
+    <div className="flex w-full max-w-[880px] flex-col gap-5 md:pt-4">
+      <div className="flex flex-col gap-2">
+        <h1 className="anim-rise text-[clamp(32px,4vw,46px)] leading-[1.08] font-bold tracking-[-0.04em]">{inbox ? "Ирсэн бараа" : "Хянах бараа"}</h1>
+        <p className="anim-rise text-[17px] text-ink/65" style={{ animationDelay: "60ms" }}>
+          {inbox ? "Харилцагч, борлуулалтын ажилтны илгээсэн бараа. Кодыг шалгаад батална." : "Мэдүүлэгчийн хянуулсан бараа. Кодыг хянаж батална."}
         </p>
       </div>
 
@@ -65,8 +81,8 @@ export function Queue() {
         <span className="text-ink/70">
           {state.status === "done" && (
             <>
-              <span className="tabular font-semibold text-ink">{state.rows.length}</span> бараа хянуулахаар хүлээж байна
-              {resolved > 0 && <> · {resolved} бараа хянасан</>}
+              <span className="tabular font-semibold text-ink">{mine.length}</span> бараа {inbox ? "шалгуулахаар" : "хянуулахаар"} хүлээж байна
+              {resolved > 0 && <> · {resolved} бараа {inbox ? "шалгасан" : "хянасан"}</>}
             </>
           )}
         </span>
@@ -92,28 +108,27 @@ export function Queue() {
           </div>
         )}
 
-        {state.status === "done" && state.rows.length === 0 && (
-          <div className="flex flex-col items-center gap-3 rounded-3xl bg-ink/[0.03] px-8 py-12 text-center">
-            <CheckIcon className="size-6 text-brand" />
-            <p className="text-[15px] text-ink/75">Хянах бараа алга.</p>
-            <Link href="/" className="text-sm font-semibold text-brand underline-offset-4 hover:underline">
-              Нэхэмжлэх рүү буцах
+        {state.status === "done" && mine.length === 0 && (
+          <div className="anim-rise flex flex-col items-start gap-2 rounded-[24px] bg-paper px-7 py-8 shadow-[var(--shadow)] ring-1 ring-line">
+            <p className="text-lg font-bold tracking-[-0.015em]">{inbox ? "Одоогоор ирсэн бараа алга." : "Хянах бараа алга."}</p>
+            <p className="text-[15px] text-ink/65">{inbox ? "Харилцагчийн илгээсэн бараа энд ирнэ." : "Мэдүүлэгч хянуулсан бараа энд ирнэ."}</p>
+            <Link href="/" className="mt-2 rounded-full bg-brand/10 px-5 py-2.5 text-[15px] font-semibold text-brand hover:bg-brand/15">
+              Нэхэмжлэх оруулах
             </Link>
           </div>
         )}
 
-        {state.status === "done" &&
-          state.rows.map((d) => (
-            <ReviewItem
-              key={d.id}
-              decision={d}
-              mnByCode={mnByCode}
-              onResolved={() => {
-                setRows((rows) => rows.filter((r) => r.id !== d.id));
-                setResolved((n) => n + 1);
-              }}
-            />
-          ))}
+        {mine.map(item)}
+
+        {early.length > 0 && (
+          <details className="group flex flex-col gap-4">
+            <summary className="cursor-pointer list-none rounded-full px-1 py-2 text-[15px] text-ink/70 hover:text-ink [&::-webkit-details-marker]:hidden">
+              <span className="font-semibold text-ink">Мэдүүлэгч шалгаж амжаагүй</span> <span className="tabular">{early.length}</span>
+              <span className="ml-2 text-sm">· харилцагчийн илгээсэн бараа</span>
+            </summary>
+            <div className="mt-4 flex flex-col gap-5">{early.map(item)}</div>
+          </details>
+        )}
       </div>
     </div>
   );
@@ -156,31 +171,33 @@ function ReviewItem({
   }
 
   return (
-    <article className="flex flex-col gap-4 rounded-3xl bg-ink/[0.03] p-5 md:p-6">
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <p className="text-[17px] font-semibold">{d.description}</p>
-          <p className="text-xs text-ink/60">
-            {formatDate(d.created_at)}
-            {d.created_by_name && (
-              <>
-                {" "}· илгээсэн <span className="font-semibold text-ink/80">{d.created_by_name}</span>
-                {d.submitted_role && ` (${ROLE_INFO[d.submitted_role].label})`}
-              </>
-            )}{" "}
-            · AI-ийн санал <span className="tabular font-semibold">{formatCode(d.suggested_code)}</span>
-            {d.changed && (
-              <>
-                {" "}· сонгосон код <span className="tabular font-semibold">{formatCode(d.chosen_code)}</span>
-              </>
-            )}
-          </p>
-        </div>
+    <article className="anim-rise flex flex-col gap-4 rounded-[26px] bg-paper p-6 shadow-[var(--shadow)] ring-1 ring-line md:px-8 md:py-7">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p className="min-w-0 flex-1 text-[13px] text-ink/65">
+          {formatDate(d.created_at)}
+          {d.created_by_name && (
+            <>
+              {" "}· илгээсэн <span className="font-semibold text-ink/80">{d.created_by_name}</span>
+              {d.submitted_role && ` (${ROLE_INFO[d.submitted_role].label})`}
+            </>
+          )}
+        </p>
         <span className="rounded-full bg-warn/10 px-2.5 py-1 text-xs font-semibold text-warn">
           {d.submitted_role ? checkerOf(d.submitted_role) : "Ахлах хянана"}
         </span>
-        {d.reason && <p className="w-full text-sm text-ink/75">{d.reason}</p>}
       </div>
+      <p className="text-[19px] leading-snug font-semibold tracking-[-0.015em] break-words">{d.description}</p>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="tabular text-[clamp(30px,4vw,40px)] leading-none font-bold tracking-[-0.03em]">{formatCode(code)}</span>
+        <span className="text-sm text-ink/65">
+          {code === d.suggested_code ? "AI-ийн санал" : <>AI-ийн санал <span className="tabular font-semibold">{formatCode(d.suggested_code)}</span></>}
+          {d.changed && code === d.chosen_code && code !== d.suggested_code && " · илгээгч сонгосон"}
+          {d.confidence != null && ` · Тохирох магадлал ${Math.round(d.confidence * 100)}%`}
+        </span>
+      </div>
+      {text && <p className="line-clamp-2 text-sm text-ink/65">{text.replaceAll(" > ", " › ")}</p>}
+      {d.reason && <p className="text-[15px] leading-relaxed text-ink/85">{d.reason}</p>}
+      <Compared list={d.candidates} code={code} labelOf={labelOf} disabled={busy} onPick={setCode} />
 
       <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="flex flex-col gap-1.5">
@@ -217,7 +234,6 @@ function ReviewItem({
               }}
             />
           )}
-          {text && <p className="line-clamp-3 text-xs text-ink/60">{text.replaceAll(" > ", " › ")}</p>}
         </div>
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`note-${d.id}`} className="text-xs font-medium text-ink/70">
@@ -247,5 +263,52 @@ function ReviewItem({
         </button>
       </div>
     </article>
+  );
+}
+
+/** A subheading's own words; a bare «Бусад» (other) says nothing without its heading. */
+function nameOf(path: string): string {
+  const parts = path.split(" > ");
+  const leaf = leafText(path);
+  const heading = (parts[1] ?? "").replace(/\.$/, "");
+  return parts.length > 2 && heading && leaf.length < 40 ? `${leaf} · ${heading}` : leaf;
+}
+
+/** «AI юуг харьцуулсан бэ»: the closest codes the search found, by similarity; one click makes one the final code. */
+function Compared({ list, code, labelOf, disabled, onPick }: {
+  list: Candidate[];
+  code: string;
+  labelOf: (c: Candidate) => string;
+  disabled: boolean;
+  onPick: (hs6: string) => void;
+}) {
+  const top = [...list].filter((c) => c.similarity > 0).sort((a, b) => b.similarity - a.similarity).slice(0, 3);
+  if (top.length < 2) return null;
+  return (
+    <div className="flex flex-col gap-1 rounded-[18px] bg-ink/[0.04] p-3">
+      <p className="px-2 pt-1 pb-1.5 text-sm font-semibold">AI юуг харьцуулсан бэ</p>
+      {top.map((c) => {
+        const on = c.hs6 === code;
+        return (
+          <button
+            key={c.hs6}
+            type="button"
+            disabled={disabled}
+            aria-pressed={on}
+            onClick={() => onPick(c.hs6)}
+            className={`flex flex-col gap-1.5 rounded-xl px-2 py-2 text-left outline-offset-1 transition-colors focus-visible:outline-2 focus-visible:outline-brand ${on ? "bg-paper shadow-[var(--shadow)] ring-1 ring-line" : "hover:bg-paper/60"}`}
+          >
+            <span className="flex items-center gap-3">
+              <span className="tabular w-[72px] shrink-0 text-sm font-bold">{formatCode(c.hs6)}</span>
+              <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-ink/10">
+                <span className={`block h-full rounded-full ${on ? "bg-brand" : "bg-ink/30"}`} style={{ width: `${Math.max(4, c.similarity * 100)}%` }} />
+              </span>
+              <span className="tabular w-9 shrink-0 text-right text-[13px] text-ink/65">{c.similarity.toFixed(2)}</span>
+            </span>
+            <span className="truncate pl-[84px] text-[13px] text-ink/65 max-sm:pl-0">{nameOf(labelOf(c))}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }

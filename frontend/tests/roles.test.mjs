@@ -6,7 +6,7 @@ import { test } from "node:test";
 registerHooks({
   resolve: (spec, ctx, next) => next(ctx.parentURL?.includes("/src/") && !ctx.parentURL.includes("/node_modules/") && /^\.\.?\//.test(spec) && !/\.\w+$/.test(spec) ? `${spec}.ts` : spec, ctx),
 });
-const { escalation, canResolve } = await import("../src/lib/roles.ts");
+const { escalation, canResolve, canOpen, HOME, queueLabel, ROLES } = await import("../src/lib/roles.ts");
 
 test("a client or sales hands a product to a declarant, never straight to a senior", () => {
   for (const role of ["client", "sales"]) assert.equal(escalation(role).label, "Мэдүүлэгчээр шалгуулах");
@@ -26,4 +26,11 @@ test("a senior and the admin settle it themselves, so they get no button", () =>
 test("the button agrees with who may settle it", () => {
   assert.ok(canResolve("broker", "client") && canResolve("broker", "sales"));
   assert.ok(!canResolve("broker", "broker") && canResolve("senior", "broker"));
+});
+
+test("each role starts on its own work, on a page it may open", () => {
+  assert.deepEqual(HOME, { admin: "/", senior: "/queue", broker: "/queue", sales: "/quote", client: "/" });
+  for (const role of ROLES) assert.ok(canOpen(role, HOME[role]), role);
+  assert.equal(queueLabel("broker").label, "Ирсэн");
+  assert.equal(queueLabel("senior").label, "Хянах бараа");
 });

@@ -5,7 +5,7 @@ import { ApiError, canRetry, classifyChunked, codeInfo, errorText, MAX_LINES, su
 import { codeLabel, reclassify, reclassifyMany } from "@/lib/clarify";
 import { loadMemory } from "@/lib/decisions";
 import { appendRows, batchOf } from "@/lib/batch";
-import { dropShipment, listShipments, loadShipment, newId, saveShipment, type Draft, type Saved, type Shipment } from "@/lib/draft";
+import { dropShipment, keep, listShipments, loadShipment, newId, saveShipment, summary, type Draft, type Saved, type Shipment } from "@/lib/draft";
 import type { CostSettings } from "@/lib/cost";
 import { findMemory, type MemoryEntry } from "@/lib/memory";
 import { packRows, withoutPacks, withPacks, type PackLine, type Packing } from "@/lib/packing";
@@ -363,7 +363,11 @@ export function Invoice() {
     setShipId(null);
     setState({ status: "idle" });
     if (fileRef.current) fileRef.current.value = "";
-    if (d) await saveShipment(d);
+    if (d) {
+      // On the list at once, newest first, while the browser is still storing it.
+      setShipments((prev) => keep([summary({ ...d, at: Date.now() }), ...prev.filter((x) => x.id !== d.id)]));
+      await saveShipment(d);
+    }
     setShipments(await listShipments());
   }
 

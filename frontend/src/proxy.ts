@@ -1,7 +1,7 @@
 // Sends signed-out visitors to /login and keeps each role out of pages it cannot use.
 // /api/* checks the session itself and answers 401, so it is not redirected here.
 import { NextResponse, type NextRequest } from "next/server";
-import { canOpen } from "@/lib/roles";
+import { canOpen, HOME } from "@/lib/roles";
 import { COOKIE, readToken } from "@/lib/server/token";
 import { getUser } from "@/lib/server/users";
 
@@ -15,7 +15,7 @@ export function proxy(req: NextRequest) {
   const ok = !!u && u.active && u.sessionVersion === claims!.v;
 
   if (PUBLIC.has(pathname)) {
-    return ok ? NextResponse.redirect(new URL("/", req.url)) : NextResponse.next();
+    return ok ? NextResponse.redirect(new URL(HOME[u!.role], req.url)) : NextResponse.next();
   }
   if (!ok) {
     const to = new URL("/login", req.url);
@@ -24,7 +24,7 @@ export function proxy(req: NextRequest) {
     if (claims) res.cookies.delete(COOKIE);
     return res;
   }
-  if (!canOpen(u.role, pathname)) return NextResponse.redirect(new URL("/", req.url));
+  if (!canOpen(u.role, pathname)) return NextResponse.redirect(new URL(HOME[u.role], req.url));
   return NextResponse.next();
 }
 
