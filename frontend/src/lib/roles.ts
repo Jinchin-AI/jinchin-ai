@@ -54,11 +54,12 @@ export const can = (role: Role, p: Permission): boolean => ROLE_INFO[role].can.i
  * Where a product goes when this role cannot settle it, as its button reads. Clients and sales hand it to a
  * declarant, a declarant to a senior; a senior or the admin settles it, so they get no such button.
  */
-export function escalation(role: Role): { label: string; undo: string } | null {
+export function escalation(role: Role): { label: string; undo: string; /** On the question screen. */ ask: string; hint?: string } | null {
   if (role === "admin" || role === "senior") return null;
   return role === "broker"
-    ? { label: "Ахлахаар хянуулах", undo: "Хянуулахаа болих" }
-    : { label: "Мэдүүлэгчээр шалгуулах", undo: "Шалгуулахаа болих" };
+    ? { label: "Ахлахаар хянуулах", undo: "Хянуулахаа болих", ask: "Ахлахаар хянуулах" }
+    : // A client or sales may not know the detail: the declarant decides.
+      { label: "Мэдүүлэгчээр шалгуулах", undo: "Шалгуулахаа болих", ask: "Мэдэхгүй байна", hint: "Мэдүүлэгч шийднэ" };
 }
 
 /** Pages that need more than being signed in. Everything else is open to every role. */

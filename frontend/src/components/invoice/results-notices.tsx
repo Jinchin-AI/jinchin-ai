@@ -34,7 +34,8 @@ export function ExportStatus({
   /** Said once the rows are saved, e.g. that a declarant will check them. */
   savedNote?: string;
 }) {
-  const shown = excel || history.state === "error";
+  // A client's codes sent to a declarant also say where the answer will come.
+  const shown = excel || history.state === "error" || (history.state === "saved" && !!savedNote);
   return (
     <div aria-live="polite" className={shown ? "flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-brand/[0.07] px-5 py-3.5 text-sm" : "sr-only"}>
       <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">

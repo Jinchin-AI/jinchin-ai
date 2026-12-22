@@ -19,7 +19,8 @@ import { useFx } from "../cost-fields";
 import { CostPanel } from "./cost-panel";
 import { Dashboard } from "./dashboard";
 import { GOODS_GRID, GoodsItem } from "./goods-item";
-import { Overview } from "./overview";
+import { Overview, took } from "./overview";
+import { ReadinessRings } from "./readiness-rings";
 import { Report } from "./report";
 import { ExportStatus, IncompleteNotice, type ExcelMessage, type HistoryState } from "./results-notices";
 import { outline, pill } from "./styles";
@@ -106,6 +107,8 @@ export function Results({
   const me = useMe();
   // Rows from someone who may not approve are stored as sent for checking (see decisions-store.ts).
   const savedNote = me && !can(me.role, "approve") ? "Кодуудыг мэдүүлэгчид шалгуулахаар илгээлээ. Хариуг «Түүх» хэсгээс харна." : undefined;
+  /** Who settles what this person hands on (see escalation in roles.ts). */
+  const checker = me && (me.role === "client" || me.role === "sales") ? "мэдүүлэгч шалгана" : "ахлах хянана";
   /** Rows of the last download that are not in the history yet, with their record ids. */
   const [unsaved, setUnsaved] = useState<Unsaved[]>([]);
   /** True while a download or save runs: a ref, because a second click can come before the buttons update. */
@@ -141,6 +144,8 @@ export function Results({
   const border = readiness(rows, costs, packing);
 
   const { ready, mine, supplier, senior } = tally(rows);
+  /** Codes the AI settled by itself. */
+  const auto = rows.filter((r) => r.auto).length;
   /** The supplier already has every open question. */
   const allSent = !!sent && questions.every((q) => sent.list.some((s) => s.line === q.line && s.question === q.question));
 
@@ -255,6 +260,16 @@ export function Results({
     }
   }
 
+  /** A client or sales cannot approve, so their codes go to a declarant instead of a declaration. */
+  const sends = !!me && !can(me.role, "approve");
+  const toSend = sends ? toSave(rows, saved, unsaved) : [];
+  async function sendCodes() {
+    if (lock.current) return;
+    lock.current = true;
+    await saveHistory(toSave(rows, saved, unsaved));
+    lock.current = false;
+  }
+
   async function copyCodes() {
     try {
       await navigator.clipboard.writeText(rows.map((r) => r.nat ?? "").join("\n"));
@@ -312,7 +327,7 @@ export function Results({
           onCode={(hs6) => settle(current, (r) => pickCode(r, hs6))}
           onTyped={({ cand, nat }) => settle(current, (r) => pickTyped(r, cand, nat))}
           onSupplier={factOf(rows[current]) ? () => settle(current, (r) => ({ ...r, asked: true }), `${current + 1}-р барааг нийлүүлэгчээс асууна.`) : null}
-          onSenior={() => settle(current, (r) => ({ ...r, state: "senior" }), `${current + 1}-р барааг ахлах хянана.`)}
+          onSenior={() => settle(current, (r) => ({ ...r, state: "senior" }), `${current + 1}-р барааг ${checker}.`)}
           onUndo={undo}
           onAll={() => setView("list")}
         />
@@ -324,9 +339,11 @@ export function Results({
   const working = exporting || history.state === "saving";
   const write = { label: "Нийлүүлэгчээс асуух", run: () => setAsking(true) };
   const read = { label: "Нийлүүлэгчийн хариу оруулах", run: () => setReading(true) };
-  const excelOut = { label: working ? "Бэлдэж байна…" : "Excel татах", run: exportExcel };
+  const excelOut = { label: working ? "Бэлдэж байна…" : sends ? "Excel татах" : "Мэдүүлгийн Excel татах", run: exportExcel };
+  const sendOut = { label: history.state === "saving" ? "Илгээж байна…" : "Мэдүүлэгчид илгээх", run: sendCodes };
   /** The one next step. */
-  const next = mine > 0 ? { label: "Хариулах", run: () => ask(null) } : supplier === 0 ? excelOut : allSent ? read : write;
+  const next = mine > 0 ? { label: "Хариулах", run: () => ask(null) } : supplier === 0 ? (toSend.length > 0 ? sendOut : excelOut) : allSent ? read : write;
+  const nextBusy = (next === excelOut && working) || (next === sendOut && history.state === "saving");
   const title = !batch.complete
     ? `${batch.done} / ${batch.total} бараа`
     : mine > 0
@@ -335,8 +352,10 @@ export function Results({
         ? allSent
           ? "Нийлүүлэгчийн хариуг хүлээж байна"
           : `${supplier} асуултыг нийлүүлэгчээс асууна`
-        : senior > 0
-          ? `${ready} код бэлэн, ${senior} барааг ахлах хянана`
+        : sends && history.state === "saved" && toSend.length === 0
+          ? "Мэдүүлэгчид илгээлээ"
+          : senior > 0
+          ? `${ready} код бэлэн, ${senior} барааг ${checker}`
           : "Бүх код бэлэн";
 
   const filters = [
@@ -346,44 +365,43 @@ export function Results({
   ] as const;
 
   return (
-    <section aria-label="Үр дүн" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-4 px-1 md:pt-2">
-        <div className="min-w-0 flex-1 basis-64">
-          <h1 className="text-[26px] leading-tight font-bold">{title}</h1>
-          <p className="flex gap-x-2 text-sm text-ink/65">
+    <section aria-label="Үр дүн" className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-6 px-1 md:pt-4">
+        <div className="flex min-w-0 flex-[1_1_360px] flex-col gap-3">
+          <p className="anim-rise flex min-w-0 flex-wrap gap-x-1.5 text-sm text-ink/65">
             <span className="truncate">{source}</span>
-            <button type="button" onClick={onNew} className="shrink-0 font-semibold text-brand underline-offset-4 hover:underline">
+            {batch.complete && auto > 0 && (
+              <span>
+                · AI {took(seconds)} {auto} кодыг шууд бэлэн болгосон
+              </span>
+            )}
+          </p>
+          <h1 className="anim-rise text-[clamp(30px,4vw,44px)] leading-[1.08] font-bold tracking-[-0.04em] text-balance" style={{ animationDelay: "60ms" }}>
+            {title}
+          </h1>
+          <div className="anim-rise mt-1.5 flex flex-wrap items-center gap-2" style={{ animationDelay: "120ms" }}>
+            {batch.complete && (
+              <button type="button" onClick={next.run} disabled={nextBusy} className={`${pill} px-6 py-3 text-[15px] bg-brand text-on-brand hover:bg-brand-strong`}>
+                {next.label}
+              </button>
+            )}
+            {batch.complete && next !== excelOut && (
+              <button type="button" onClick={excelOut.run} disabled={working} className={`${pill} px-6 py-3 text-[15px] bg-brand/10 text-brand hover:bg-brand/15`}>
+                {excelOut.label}
+              </button>
+            )}
+            <button type="button" onClick={onNew} className="rounded-full px-3 py-3 text-[15px] text-ink/65 outline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand">
               Шинэ нэхэмжлэх
             </button>
-          </p>
+          </div>
         </div>
-        <div className="flex items-center gap-1.5">
-          {batch.complete && next !== excelOut && (
-            <button type="button" onClick={excelOut.run} disabled={working} className={`${pill} border border-ink/20 hover:bg-ink/5`}>
-              {excelOut.label}
-            </button>
-          )}
-          {batch.complete && (
-            <button type="button" onClick={next.run} disabled={next === excelOut && working} className={`${pill} bg-brand text-on-brand hover:bg-brand-strong`}>
-              {next.label}
-            </button>
-          )}
-        </div>
+        {batch.complete && <ReadinessRings border={border} onOpen={() => setBoard(true)} />}
       </div>
 
       {dialogs}
       {!batch.complete && <IncompleteNotice batch={batch} warning={warning} onRetry={onRetry} />}
       <ExportStatus excel={excel} history={history} onRetry={retrySave} onNew={onNew} savedNote={savedNote} />
-      <Overview
-        rows={rows}
-        ready={ready}
-        seconds={batch.complete ? seconds : null}
-        total={total}
-        costOpen={costOpen}
-        onCost={() => setCostOpen((v) => !v)}
-        border={border}
-        onBoard={() => setBoard(true)}
-      />
+      <Overview rows={rows} total={total} costOpen={costOpen} onCost={() => setCostOpen((v) => !v)} />
       {costOpen && (
         <div className="overflow-hidden rounded-2xl border border-ink/15">
           <CostPanel s={settings} set={(patch) => setSettings((prev) => ({ ...prev, ...patch }))} fx={fx} list={costs} onClose={() => setCostOpen(false)} />

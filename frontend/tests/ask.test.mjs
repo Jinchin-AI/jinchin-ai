@@ -5,7 +5,7 @@ import { test } from "node:test";
 registerHooks({
   resolve: (spec, ctx, next) => next(ctx.parentURL?.includes("/src/") && !ctx.parentURL.includes("/node_modules/") && /^\.\.?\//.test(spec) && !/\.\w+$/.test(spec) ? `${spec}.ts` : spec, ctx),
 });
-const { askOf, askQueue, nextAsk, tally } = await import("../src/lib/ask.ts");
+const { askOf, askQueue, forkRoot, nextAsk, tally } = await import("../src/lib/ask.ts");
 const { newRow, pickNat } = await import("../src/lib/rows.ts");
 const { maskReply } = await import("../src/lib/reply.ts");
 const { openQuestions } = await import("../src/lib/supplier-letter.ts");
@@ -82,4 +82,20 @@ test("a pasted reply loses names, contacts and prices, and keeps the answers", (
   for (const secret of ["Li Wei", "factory.cn", "Bold", "4.20", "Shandong", "1234"]) assert.ok(!text.includes(secret), secret);
   for (const fact of ["1. The pipe is welded", "excavators", "Hello the pump is steel", "lithium-ion"]) assert.ok(text.includes(fact), fact);
   assert.ok(hidden >= 6);
+});
+
+test("the fork's root is the tariff level all choices share", () => {
+  const path = (hs6, heading, sub) => ({ rank: 2, hs6, text: `Iron or steel articles > ${heading} > ${sub}`, nat_codes: [nat(`${hs6}00`)], similarity: 0.8 });
+  // Two subheadings of one heading: the heading is the root.
+  const pipes = newRow(result({ confidence: 0.5, search_top: "730690", candidates: [path("730630", "Other tubes", "Welded"), path("730690", "Other tubes", "Other")] }));
+  const a = askOf(pipes);
+  assert.equal(a.kind, "code");
+  assert.deepEqual(forkRoot(pipes, a), { level: "Зүйл", code: "73.06", name: "Other tubes" });
+  // Seamless and welded pipes sit in different headings of one chapter.
+  const mixed = newRow(result({ confidence: 0.5, search_top: "730439", candidates: [path("730630", "Other tubes", "Welded"), path("730439", "Seamless tubes", "Other")] }));
+  assert.deepEqual(forkRoot(mixed, askOf(mixed)), { level: "Бүлэг", code: "73", name: "Iron or steel articles" });
+  // The AI's own question: the root is the code it stands on now.
+  const asked = newRow(result({ clarifying_question: "Гагнаастай юу?", quick_replies: ["Тийм", "Үгүй"] }));
+  const f = forkRoot(asked, askOf(asked));
+  assert.deepEqual([f.level, f.code], ["AI-ийн санал", "7306.30.00"]);
 });

@@ -82,7 +82,17 @@ export function oddCodes(rows: Row[]): Set<number> {
   return odd;
 }
 
-export type Readiness = { ready: number; total: number; issues: Issue[] };
+export type Readiness = {
+  ready: number;
+  total: number;
+  /** Products whose code is settled, its 8-digit code included. */
+  codes: number;
+  /** Products with everything else the declaration needs: quantity, value, weights, a packing list that agrees. */
+  papers: number;
+  issues: Issue[];
+};
+
+const CODE_KINDS: readonly IssueKind[] = ["code", "nat"];
 
 export function readiness(rows: Row[], costs: RowCost[], packing?: Packing | null): Readiness {
   const by = new Map<IssueKind, Issue>();
@@ -95,6 +105,8 @@ export function readiness(rows: Row[], costs: RowCost[], packing?: Packing | nul
   };
   const odd = oddCodes(rows);
   let ready = 0;
+  let codes = 0;
+  let papers = 0;
   rows.forEach((r, i) => {
     const name = r.source;
     const c = costs[i];
@@ -110,6 +122,8 @@ export function readiness(rows: Row[], costs: RowCost[], packing?: Packing | nul
     if (netAboveGross(w)) blockers.push("netgross");
     for (const k of blockers) add(k, i, name);
     if (blockers.length === 0) ready++;
+    if (!blockers.some((k) => CODE_KINDS.includes(k))) codes++;
+    if (blockers.every((k) => CODE_KINDS.includes(k))) papers++;
     for (const f of codeFlags(r.result, r.code, r.nat)) add(f, i, name);
     if (r.supplierHs && r.supplierHs.slice(0, 6) !== r.code) add("supplier", i, name);
     if (odd.has(i)) add("consistency", i, name);
@@ -120,5 +134,5 @@ export function readiness(rows: Row[], costs: RowCost[], packing?: Packing | nul
     "code", "nat", "qty", "value", "weight", "unlisted", "packqty", "netgross", "extra",
     "licence", "lab", "barcode", "excise", "fuel", "supplier", "consistency", "certificate",
   ];
-  return { ready, total: rows.length, issues: order.flatMap((k) => (by.has(k) ? [by.get(k)!] : [])) };
+  return { ready, total: rows.length, codes, papers, issues: order.flatMap((k) => (by.has(k) ? [by.get(k)!] : [])) };
 }

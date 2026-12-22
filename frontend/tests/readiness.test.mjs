@@ -50,6 +50,17 @@ test("blockers: unconfirmed code, missing price", () => {
   assert.ok(r.issues.filter((i) => i.blocking).length >= 2);
 });
 
+test("three counts: codes settled, papers complete, ready to declare", () => {
+  const rows = [
+    newRow(classified(["85171300"]), { source: "Ready", line: line({}) }),
+    newRow(classified(["85171300"], {}, 0.5), { source: "Unsure", line: line({}) }),
+    newRow(classified(["85171300"]), { source: "No price", line: line({ amount: null }) }),
+    newRow(classified(["85171300"], {}, 0.5), { source: "Neither", line: line({ net: null, gross: null }) }),
+  ];
+  const r = check(rows);
+  assert.deepEqual([r.codes, r.papers, r.ready, r.total], [2, 2, 1, 4]);
+});
+
 test("papers to prepare do not block: lab test, supplier's different code", () => {
   const rows = [newRow(classified(["61091000"], { lab_required: true }), { source: "T-shirt", line: line({}), supplierHs: "610990" })];
   const r = check(rows);

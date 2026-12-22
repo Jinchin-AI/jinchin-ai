@@ -10,10 +10,12 @@ const { escalation, canResolve } = await import("../src/lib/roles.ts");
 
 test("a client or sales hands a product to a declarant, never straight to a senior", () => {
   for (const role of ["client", "sales"]) assert.equal(escalation(role).label, "Мэдүүлэгчээр шалгуулах");
+  // On a question they may simply not know; the declarant decides.
+  for (const role of ["client", "sales"]) assert.deepEqual([escalation(role).ask, escalation(role).hint], ["Мэдэхгүй байна", "Мэдүүлэгч шийднэ"]);
 });
 
 test("a declarant hands it to a senior", () => {
-  assert.deepEqual(escalation("broker"), { label: "Ахлахаар хянуулах", undo: "Хянуулахаа болих" });
+  assert.deepEqual(escalation("broker"), { label: "Ахлахаар хянуулах", undo: "Хянуулахаа болих", ask: "Ахлахаар хянуулах" });
 });
 
 test("a senior and the admin settle it themselves, so they get no button", () => {

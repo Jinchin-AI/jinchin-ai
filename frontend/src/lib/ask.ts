@@ -2,7 +2,8 @@
 import type { NatCode } from "./api";
 import { narrowNats } from "./details";
 import { FLAG_LABEL } from "./border";
-import { borderRival, checkReason, choices, natsFor, needsNat, type Choice, type Row } from "./rows";
+import { codePath, formatCode, formatNatCode } from "./hs";
+import { borderRival, checkReason, choices, codeName, natsFor, needsNat, type Choice, type Row } from "./rows";
 
 export type Ask = { title: string; /** Why it is asked, when the title does not say it. */ why?: string } & (
   | { kind: "fact"; options: string[] }
@@ -54,4 +55,25 @@ export function tally(rows: Row[]) {
     supplier: n((r) => r.state === "check" && !!r.asked),
     senior: n((r) => r.state === "senior"),
   };
+}
+
+/** The tariff level every choice of a question shares, drawn above them as the root of a fork. */
+export type ForkRoot = { level: string; code: string; name: string };
+
+export function forkRoot(row: Row, ask: Ask): ForkRoot | null {
+  const path = (hs6: string) => {
+    const c = row.result.candidates.find((x) => x.hs6 === hs6);
+    return c ? codePath(hs6, c.text_mn || c.text) : null;
+  };
+  if (ask.kind === "nat") return { level: "Дэд зүйл", code: formatCode(row.code), name: path(row.code)?.[2].text ?? "" };
+  if (ask.kind === "code" && ask.options.length > 1) {
+    const [first, ...rest] = ask.options.map((o) => o.code);
+    const shared = (n: number) => rest.every((c) => c.slice(0, n) === first.slice(0, n));
+    if (shared(4)) return { level: "Зүйл", code: `${first.slice(0, 2)}.${first.slice(2, 4)}`, name: path(first)?.[1].text ?? "" };
+    if (shared(2)) return { level: "Бүлэг", code: first.slice(0, 2), name: path(first)?.[0].text ?? "" };
+    return null;
+  }
+  // The answer may move the code, so the root is where the AI stands now.
+  if (ask.kind === "fact") return { level: "AI-ийн санал", code: row.nat ? formatNatCode(row.nat) : formatCode(row.code), name: codeName(row) };
+  return null;
 }
