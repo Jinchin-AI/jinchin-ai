@@ -63,7 +63,7 @@ export function DemoRequestForm({ tryNow }: { tryNow: boolean }) {
       <AuthShell title={t.sent} lead={t.sentText} foot={foot}>
         <div role="status" className="flex flex-col gap-3">
           <p className="text-[15px]">{tryNow ? "Хүлээх зуураа туршилтын компанийг нээж үзээрэй. Нууц үг хэрэггүй." : "Баярлалаа."}</p>
-          <Link href={tryNow ? "/login" : "/"} className={BUTTON}>
+          <Link href={tryNow ? "/demo" : "/"} className={BUTTON}>
             {tryNow ? "Туршиж үзэх" : "Нүүр хуудас"}
           </Link>
         </div>

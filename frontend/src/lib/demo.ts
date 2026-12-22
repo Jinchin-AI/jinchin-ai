@@ -1,5 +1,5 @@
 // The demo company: one person per role. `npm run seed:demo` creates it; with JINCHIN_DEMO_LOGIN=1 the
-// login page opens it in one click.
+// /demo page opens it in one click.
 import type { Role } from "./roles";
 
 export const DEMO_COMPANY = "Туршилтын ложистик ХХК";
@@ -17,7 +17,7 @@ export const DEMO_PEOPLE: readonly { role: Role; name: string; email: string; cl
   { role: "client", name: "Харилцагч Б Туршилт", email: "client.b@demo.test", client: "Импортлогч Б ХХК" },
 ];
 
-/** Roles the login page offers in one click, in the order work flows. Never the admin: anyone can press
+/** Roles the /demo page offers in one click, in the order work flows. Never the admin: anyone can press
  *  these, and an admin could lock the others out. */
 export const DEMO_ROLES: readonly Role[] = ["client", "broker", "senior", "sales"];
 

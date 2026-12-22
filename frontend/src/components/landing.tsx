@@ -148,7 +148,7 @@ function Research({ t }: { t: Copy["research"] }) {
 export function Landing({ lang }: { lang: Lang }) {
   const t = COPY[lang];
   // With the one-click demo login on, trying it is one step away; without it, a person has to be asked.
-  const tryHref = process.env.JINCHIN_DEMO_LOGIN === "1" ? "/login" : "/contact";
+  const tryHref = process.env.JINCHIN_DEMO_LOGIN === "1" ? "/demo" : "/contact";
   return (
     // Edge to edge, and up under the top bar: takes back the padding that the layout gives every page.
     <div data-landing lang={lang} className="-mx-4 mt-[calc(-2rem-var(--top))] -mb-8 flex w-[calc(100%+2rem)] flex-col items-center sm:-mx-6 sm:w-[calc(100%+3rem)]">

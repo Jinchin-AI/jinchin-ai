@@ -6,7 +6,8 @@ import { checkLogin, createCompany, findActiveUser, normalEmail, UserError } fro
 import { demoEmail } from "@/lib/demo";
 import { HOME, isRole } from "@/lib/roles";
 
-export type FormState = { error?: string; email?: string } | undefined;
+/** With an error, what was typed comes back, never the password. */
+export type FormState = { error?: string; email?: string; company?: string; name?: string } | undefined;
 
 const field = (f: FormData, k: string) => String(f.get(k) ?? "");
 
@@ -37,7 +38,7 @@ function safeNext(v: string): string {
 export async function login(_: FormState, form: FormData): Promise<FormState> {
   const email = normalEmail(field(form, "email"));
   const password = field(form, "password");
-  if (!email || !password) return { error: "И-мэйл, нууц үгээ бичнэ үү.", email };
+  if (!email || !password) return { error: "Имэйл, нууц үгээ бичнэ үү.", email };
 
   const h = await headers();
   const ip = h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
@@ -48,7 +49,7 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
   const user = await checkLogin(email, password);
   if (!user) {
     failed(keys, now);
-    return { error: "И-мэйл эсвэл нууц үг буруу байна.", email };
+    return { error: "Имэйл эсвэл нууц үг буруу байна.", email };
   }
   keys.forEach((k) => fails.delete(k));
   await startSession(user);
@@ -69,17 +70,15 @@ export async function demoLogin(_: FormState, form: FormData): Promise<FormState
 }
 
 export async function signup(_: FormState, form: FormData): Promise<FormState> {
-  const email = field(form, "email");
+  const typed = { company: field(form, "company"), name: field(form, "name"), email: field(form, "email") };
   try {
     const user = await createCompany({
-      company: field(form, "company"),
-      name: field(form, "name"),
-      email,
+      ...typed,
       password: field(form, "password"),
     });
     await startSession(user);
   } catch (e) {
-    if (e instanceof UserError) return { error: e.message, email };
+    if (e instanceof UserError) return { error: e.message, ...typed };
     throw e;
   }
   redirect("/users");

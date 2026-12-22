@@ -6,7 +6,7 @@ import { canOpen, HOME } from "@/lib/roles";
 import { COOKIE, readToken } from "@/lib/server/token";
 import { getUser } from "@/lib/server/users";
 
-const PUBLIC = new Set(["/", "/en", "/contact", "/login", "/signup"]);
+const PUBLIC = new Set(["/", "/en", "/demo", "/contact", "/login", "/signup"]);
 
 export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
