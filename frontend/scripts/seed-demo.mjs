@@ -14,15 +14,9 @@ const { dbPath } = await import("../src/lib/server/db.ts");
 const { remote } = await import("../src/lib/server/rest.ts");
 const { newPassword } = await import("../src/lib/server/password.ts");
 const { ROLE_INFO } = await import("../src/lib/roles.ts");
+const { DEMO_COMPANY: COMPANY, DEMO_PEOPLE } = await import("../src/lib/demo.ts");
 
-const COMPANY = "Туршилтын ложистик ХХК";
-const PEOPLE = [
-  ["admin", "Админ Туршилт", "admin@demo.test"],
-  ["senior", "Ахлах Туршилт", "senior@demo.test"],
-  ["broker", "Мэдүүлэгч Туршилт", "broker@demo.test"],
-  ["sales", "Борлуулалт Туршилт", "sales@demo.test"],
-  ["client", "Харилцагч Туршилт", "client@demo.test"],
-];
+const PEOPLE = DEMO_PEOPLE.map((p) => [p.role, p.name, p.email]);
 
 if (remote() && !process.env.JINCHIN_REST_URL && !process.argv.includes("--live")) {
   console.error("SUPABASE_SECRET_KEY is set: this would write to the live Supabase. Add --live if that is meant.");

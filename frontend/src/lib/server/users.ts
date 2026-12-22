@@ -200,6 +200,12 @@ export function getUser(id: string): Promise<User | null> {
   return repo().byId(id);
 }
 
+/** An active account by email, for the one-click demo login (no password: see app/login/actions.ts). */
+export async function findActiveUser(email: string): Promise<User | null> {
+  const found = await repo().byEmail(normalEmail(email));
+  return found?.user.active ? found.user : null;
+}
+
 export function listUsers(companyId: string): Promise<User[]> {
   return repo().list(companyId);
 }

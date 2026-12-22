@@ -34,3 +34,10 @@ test("each role starts on its own work, on a page it may open", () => {
   assert.equal(queueLabel("broker").label, "Ирсэн");
   assert.equal(queueLabel("senior").label, "Хянах бараа");
 });
+
+test("the one-click demo login never opens the admin, and each button has an account", async () => {
+  const { DEMO_PEOPLE, DEMO_ROLES, demoEmail } = await import("../src/lib/demo.ts");
+  assert.equal(demoEmail("admin"), null);
+  assert.ok(!DEMO_ROLES.includes("admin"));
+  for (const role of DEMO_ROLES) assert.equal(demoEmail(role), DEMO_PEOPLE.find((p) => p.role === role).email);
+});

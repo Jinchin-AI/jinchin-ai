@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useActionState, type ReactNode } from "react";
-import { login, signup, type FormState } from "@/app/login/actions";
+import { demoLogin, login, signup, type FormState } from "@/app/login/actions";
+import { DEMO_ROLES, DEMO_TASK } from "@/lib/demo";
+import { ROLE_INFO } from "@/lib/roles";
 
 const INPUT =
   "w-full rounded-xl border border-ink/20 bg-paper px-4 py-3 text-[15px] placeholder:text-ink/40 focus:border-brand focus:outline-2 focus:outline-brand/25";
@@ -20,7 +22,7 @@ function Field({ label, children, hint }: { label: string; children: ReactNode; 
   );
 }
 
-function Shell({ title, lead, children, foot }: { title: string; lead: string; children: ReactNode; foot: ReactNode }) {
+function Shell({ title, lead, children, after, foot }: { title: string; lead: string; children: ReactNode; after?: ReactNode; foot: ReactNode }) {
   return (
     <div className="flex w-full max-w-[400px] flex-col gap-6 pt-6 sm:pt-12">
       <div className="flex flex-col items-center gap-3 text-center">
@@ -31,6 +33,7 @@ function Shell({ title, lead, children, foot }: { title: string; lead: string; c
         <p className="text-[15px] text-ink/65">{lead}</p>
       </div>
       <div className="rounded-3xl border border-ink/10 bg-paper p-6 shadow-[0_1px_0_rgb(0_0_0/0.03)] sm:p-7">{children}</div>
+      {after}
       <p className="text-center text-sm text-ink/65">{foot}</p>
     </div>
   );
@@ -44,7 +47,38 @@ function ErrorLine({ state }: { state: FormState }) {
   );
 }
 
-export function LoginForm() {
+/** The demo company in one click, one button per role. A quiet second way in, under the real one. */
+function DemoLogin() {
+  const [state, action, pending] = useActionState(demoLogin, undefined);
+  return (
+    <form action={action} aria-labelledby="demo-title" className="flex flex-col gap-3 rounded-3xl bg-ink/[0.03] p-5">
+      <div>
+        <p id="demo-title" className="text-sm font-semibold">
+          Туршилтын эрхээр нэвтрэх
+        </p>
+        <p className="text-[13px] text-ink/60">Нууц үг хэрэггүй. Туршилтын компанийн өгөгдөл харагдана.</p>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        {DEMO_ROLES.map((role) => (
+          <button
+            key={role}
+            type="submit"
+            name="role"
+            value={role}
+            disabled={pending}
+            className="flex flex-col items-start gap-0.5 rounded-2xl bg-paper px-3.5 py-2.5 text-left text-sm font-semibold ring-1 ring-line outline-offset-2 transition-shadow hover:ring-brand focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-wait disabled:opacity-60"
+          >
+            {ROLE_INFO[role].label}
+            <span className="text-xs font-normal text-ink/60">{DEMO_TASK[role]}</span>
+          </button>
+        ))}
+      </div>
+      <ErrorLine state={state} />
+    </form>
+  );
+}
+
+export function LoginForm({ demo = false }: { demo?: boolean }) {
   // Empty unless a link asked for a page: then the server sends each role to its own start page.
   const next = useSearchParams().get("next") ?? "";
   const [state, action, pending] = useActionState(login, undefined);
@@ -52,6 +86,7 @@ export function LoginForm() {
     <Shell
       title="Жинчин AI-д нэвтрэх"
       lead="Компанийнхаа бүртгэлээр нэвтэрнэ үү."
+      after={demo ? <DemoLogin /> : null}
       foot={
         <>
           Компани тань бүртгэлгүй юу?{" "}

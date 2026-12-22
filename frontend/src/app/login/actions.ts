@@ -2,8 +2,9 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { endSession, startSession } from "@/lib/server/auth";
-import { checkLogin, createCompany, normalEmail, UserError } from "@/lib/server/users";
-import { HOME } from "@/lib/roles";
+import { checkLogin, createCompany, findActiveUser, normalEmail, UserError } from "@/lib/server/users";
+import { demoEmail } from "@/lib/demo";
+import { HOME, isRole } from "@/lib/roles";
 
 export type FormState = { error?: string; email?: string } | undefined;
 
@@ -54,6 +55,17 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
   // A deep link wins; otherwise the role's own start page.
   const next = field(form, "next");
   redirect(next ? safeNext(next) : HOME[user.role]);
+}
+
+/** One click into the demo company as one of its roles. Only with JINCHIN_DEMO_LOGIN=1, only those accounts, never the admin. */
+export async function demoLogin(_: FormState, form: FormData): Promise<FormState> {
+  if (process.env.JINCHIN_DEMO_LOGIN !== "1") return { error: "Туршилтын эрхээр нэвтрэх боломжгүй байна." };
+  const role = field(form, "role");
+  const email = isRole(role) ? demoEmail(role) : null;
+  const user = email ? await findActiveUser(email) : null;
+  if (!user || user.role !== role) return { error: "Туршилтын эрх олдсонгүй." };
+  await startSession(user);
+  redirect(HOME[user.role]);
 }
 
 export async function signup(_: FormState, form: FormData): Promise<FormState> {

@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Нэвтрэх" };
 export default function Page() {
   return (
     <Suspense>
-      <LoginForm />
+      <LoginForm demo={process.env.JINCHIN_DEMO_LOGIN === "1"} />
     </Suspense>
   );
 }
