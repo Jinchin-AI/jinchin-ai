@@ -54,8 +54,9 @@ export function ResultCard({
   const given = answering ?? failure?.answer;
   const decision = save.state === "saved" ? save.decision : null;
   const me = useMe();
-  // Until the role is known, show the full set; the server decides what is stored anyway.
-  const approver = !me || can(me.role, "approve");
+  // Until the role is known, no decision buttons: a client must never see «Батлах», not even for a moment.
+  const known = me !== undefined;
+  const approver = me === null || (!!me && can(me.role, "approve"));
   // A senior or admin checks escalations in the queue; a declarant's own go up and show in the history.
   const seesQueue = !!me && (me.role === "senior" || me.role === "admin");
 
@@ -149,9 +150,9 @@ export function ResultCard({
         </div>
 
         <div
-          className={`grid w-full gap-2 sm:ml-auto sm:flex sm:w-auto sm:items-center sm:gap-2.5 ${approver ? "grid-cols-3" : "grid-cols-2"}`}
+          className={`grid w-full gap-2 sm:ml-auto sm:flex sm:w-auto sm:items-center sm:gap-2.5 ${!known ? "grid-cols-1" : approver ? "grid-cols-3" : "grid-cols-2"}`}
         >
-          {approver ? (
+          {!known ? null : approver ? (
             <button
               type="button"
               className={`${pill} bg-brand text-on-brand hover:bg-brand-strong`}
@@ -180,7 +181,7 @@ export function ResultCard({
           >
             {editing ? "Болих" : "Код солих"}
           </button>
-          {approver && (
+          {known && approver && (
             <button
               type="button"
               className={`${pill} border border-ink/20 hover:bg-ink/5`}

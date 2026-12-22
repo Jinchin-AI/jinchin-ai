@@ -262,6 +262,8 @@ export function Results({
 
   /** A client or sales cannot approve, so their codes go to a declarant instead of a declaration. */
   const sends = !!me && !can(me.role, "approve");
+  // The last step differs by role, so it waits until the role is known instead of showing the wrong one.
+  const roleKnown = me !== undefined;
   const toSend = sends ? toSave(rows, saved, unsaved) : [];
   async function sendCodes() {
     if (lock.current) return;
@@ -380,12 +382,12 @@ export function Results({
             {title}
           </h1>
           <div className="anim-rise mt-1.5 flex flex-wrap items-center gap-2" style={{ animationDelay: "120ms" }}>
-            {batch.complete && (
+            {batch.complete && roleKnown && (
               <button type="button" onClick={next.run} disabled={nextBusy} className={`${pill} px-6 py-3 text-[15px] bg-brand text-on-brand hover:bg-brand-strong`}>
                 {next.label}
               </button>
             )}
-            {batch.complete && next !== excelOut && (
+            {batch.complete && roleKnown && next !== excelOut && (
               <button type="button" onClick={excelOut.run} disabled={working} className={`${pill} px-6 py-3 text-[15px] bg-brand/10 text-brand hover:bg-brand/15`}>
                 {excelOut.label}
               </button>
