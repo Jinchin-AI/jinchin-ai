@@ -51,7 +51,7 @@ async function One({ params }: Pick<PageProps<"/customers/[id]">, "params">) {
       <Link href="/customers" className="self-start text-sm font-semibold text-brand underline-offset-4 hover:underline">
         ← Харилцагчид
       </Link>
-      <PageHead title={c.name} lead={[c.company !== c.name && c.company, c.contact, c.phone, c.email].filter(Boolean).join(" · ")}>
+      <PageHead title={c.name} lead={[c.contact, c.phone, c.email].filter(Boolean).join(" · ")}>
         {c.active && (
           <Link href={`/quotes/new?client=${c.id}`} className={primary}>
             Үнийн санал гаргах

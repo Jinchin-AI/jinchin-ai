@@ -8,14 +8,13 @@ import { requireUser } from "@/lib/server/auth";
 import { listCustomers } from "@/lib/server/customers-store";
 import { listQuotes } from "@/lib/server/quotes-store";
 import { listShipments } from "@/lib/server/shipments-store";
-import { listClients } from "@/lib/server/users";
 
 export const metadata: Metadata = { title: "Харилцагчид" };
 
 async function Customers({ searchParams }: Pick<PageProps<"/customers">, "searchParams">) {
   const me = await requireUser("customers");
   const adding = (await searchParams).new === "1";
-  const [customers, firms, ships, quotes] = await Promise.all([listCustomers(me), listClients(me.companyId), listShipments(me), listQuotes(me)]);
+  const [customers, ships, quotes] = await Promise.all([listCustomers(me), listShipments(me), listQuotes(me)]);
   const now = new Date().getTime();
   const rows = customers.map((c) => {
     const own = ships.filter((s) => s.clientId === c.id);
@@ -32,7 +31,7 @@ async function Customers({ searchParams }: Pick<PageProps<"/customers">, "search
   return (
     <div className="flex w-full max-w-[1160px] flex-col gap-4">
       <PageHead title="Харилцагчид" lead="Бүртгэл, холбоо барих мэдээлэл, нээлттэй ажил." />
-      <CustomerBoard key={String(adding)} rows={rows} firms={firms} now={now} adding={adding} />
+      <CustomerBoard key={String(adding)} rows={rows} now={now} adding={adding} />
     </div>
   );
 }

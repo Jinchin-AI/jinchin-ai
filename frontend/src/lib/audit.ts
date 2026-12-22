@@ -22,15 +22,13 @@ export const AUDIT_LABEL = {
   user_off: "Нэвтрэх эрх хаасан",
   user_on: "Нэвтрэх эрх нээсэн",
   user_link: "Нэвтрэх холбоос үүсгэсэн",
-  user_client: "Харилцагчийг өөр компанид шилжүүлсэн",
-  client_add: "Харилцагч компани нэмсэн",
   company: "Компанийн мэдээлэл өөрчилсөн",
 } as const;
 export type AuditAction = keyof typeof AUDIT_LABEL;
 
 /** What a reader looks for, and the actions that belong to it. */
 export const AUDIT_GROUPS = {
-  people: { label: "Хэрэглэгч, эрх", actions: ["user_add", "user_role", "user_access", "user_off", "user_on", "user_link", "user_client", "client_add"] },
+  people: { label: "Хэрэглэгч, эрх", actions: ["user_add", "user_role", "user_access", "user_off", "user_on", "user_link"] },
   codes: { label: "Барааны код", actions: ["codes", "resolve", "escalate", "return"] },
   ships: { label: "Ачаа", actions: ["shipment", "status", "assign", "client", "handover", "due", "papers"] },
   sales: { label: "Харилцагч, үнийн санал", actions: ["customer", "customer_add", "quote"] },

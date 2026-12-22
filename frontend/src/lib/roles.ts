@@ -113,6 +113,7 @@ export function escalation(role: Role): { label: string; undo: string; /** On th
 /** Pages that need more than being signed in. Everything else is open to every role. */
 export const PAGE_PERMISSION: Record<string, Permission> = {
   "/invoice": "classify",
+  "/lookup": "classify",
   "/queue": "queue",
   "/history": "history",
   "/quote": "quote",
@@ -131,9 +132,6 @@ export function canOpen(who: Role | Who, pathname: string): boolean {
 
 /** Where a role lands after login. A senior goes straight to the review queue; the dashboard shows the others their own work. */
 export const homeOf = (role: Role) => (role === "senior" ? "/queue" : "/dashboard");
-
-/** The brokerage's own work, in the workspace switch. */
-export const OWN_WORK = "Өөрийн ажил";
 
 /** The review page is a declarant's inbox (what clients sent) and a senior's review (what declarants sent). */
 export const queueLabel = (role: Role) => (role === "broker" ? "Ирсэн бараа" : "Хянах бараа");

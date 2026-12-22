@@ -6,20 +6,16 @@ import { SameUser } from "@/components/same-user";
 import { SideNav } from "@/components/side-nav";
 import { TopBar } from "@/components/top-bar";
 import { BOOT_SCRIPT } from "@/lib/boot";
-import { currentUser, openWorkspace } from "@/lib/server/auth";
-import { listClients } from "@/lib/server/users";
+import { currentUser } from "@/lib/server/auth";
 import "./globals.css";
 
 /** The top bar for whoever is signed in; streams in after the static shell. */
 async function SessionTopBar() {
   const u = await currentUser();
-  // Staff of a brokerage with client companies can switch workspace; a client user's is fixed and named.
-  const clients = u && u.role !== "client" ? await listClients(u.companyId) : [];
-  const ws = u && clients.length > 0 ? (await openWorkspace(u)).ws : null;
   return (
     <>
       <SameUser id={u?.id ?? null} />
-      <TopBar guest={!u} user={u && { name: u.name, role: u.role, admin: u.admin, companyName: u.companyName, clientName: u.clientName }} workspaces={ws && { clients, current: ws.kind === "client" ? ws.id : ws.kind }} />
+      <TopBar guest={!u} user={u && { name: u.name, role: u.role, admin: u.admin, companyName: u.companyName }} />
     </>
   );
 }

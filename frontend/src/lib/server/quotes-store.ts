@@ -6,11 +6,11 @@ import { can } from "../roles";
 import { ubDay } from "../when";
 import { getCompany, sellerOf } from "./company-store";
 import { getDb } from "./db";
-import { ALL, DecisionError, scope, type Actor, type Workspace } from "./decisions-store";
+import { DecisionError, type Actor } from "./decisions-store";
 import { natFor } from "./nat-codes";
 import { assertStorage, q, remote, rest } from "./rest";
 import { shipQuote } from "./shipments-store";
-import { clientLabel, listUsers, type User } from "./users";
+import { listUsers } from "./users";
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_LINES = 100;
@@ -169,15 +169,13 @@ const now = () => new Date().toISOString();
 
 const people = async (companyId: string) => new Map((await listUsers(companyId)).map((u) => [u.id, u]));
 
-const labelOf = (u: User | undefined) => (u ? clientLabel(u.clientName, u.name) : null);
-
 function toSummary(r: Head, names: Awaited<ReturnType<typeof people>>): QuoteSummary {
   return {
     id: r.id,
     number: r.number,
     status: r.status,
     clientId: r.client_id,
-    clientName: (r.client_id && labelOf(names.get(r.client_id))) || r.client_name,
+    clientName: (r.client_id && names.get(r.client_id)?.name) || r.client_name,
     createdBy: r.created_by,
     createdByName: names.get(r.created_by)?.name ?? "",
     total: Number(r.total),
@@ -191,12 +189,10 @@ function toSummary(r: Head, names: Awaited<ReturnType<typeof people>>): QuoteSum
   };
 }
 
-/** `ws`: only quotes for one client company, or, for the brokerage's own work, for nobody registered. */
-export async function listQuotes(actor: Actor, ws: Workspace = ALL): Promise<QuoteSummary[]> {
+export async function listQuotes(actor: Actor): Promise<QuoteSummary[]> {
   if (!can(actor.role, "quote")) throw forbidden();
   const [rows, names] = await Promise.all([repo().list(actor.companyId), people(actor.companyId)]);
-  const of = scope(ws);
-  return rows.filter((r) => of === undefined || ((r.client_id && names.get(r.client_id)?.clientId) || null) === of).map((r) => toSummary(r, names));
+  return rows.map((r) => toSummary(r, names));
 }
 
 async function find(actor: Actor, id: string): Promise<Row> {
@@ -214,16 +210,16 @@ export async function getQuote(actor: Actor, id: string): Promise<QuoteDetail> {
 }
 
 /** The registered customers a quote can be for. */
-export async function quoteClients(actor: Actor, ws: Workspace = ALL): Promise<{ id: string; name: string }[]> {
+export async function quoteClients(actor: Actor): Promise<{ id: string; name: string }[]> {
   if (!can(actor.role, "quote")) throw forbidden();
-  return [...(await people(actor.companyId)).values()].filter((u) => u.role === "client" && u.active && (ws.kind !== "client" || u.clientId === ws.id)).map((u) => ({ id: u.id, name: labelOf(u)! }));
+  return [...(await people(actor.companyId)).values()].filter((u) => u.role === "client" && u.active).map(({ id, name }) => ({ id, name }));
 }
 
 async function clientOf(actor: Actor, id: unknown): Promise<{ id: string; name: string } | null> {
   if (id == null || id === "") return null;
   const u = (await people(actor.companyId)).get(String(id));
   if (!u?.active || u.role !== "client") throw bad("харилцагч");
-  return { id: u.id, name: labelOf(u)! };
+  return { id: u.id, name: u.name };
 }
 
 /** Saves a draft; `version` is the `updatedAt` it was opened with, null for a new one. Returns the new version. */

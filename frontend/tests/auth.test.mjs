@@ -33,18 +33,7 @@ test("a company starts with an admin; login checks password and access", async (
   assert.equal(await users.checkLogin("nobody@demo.test", "password1"), null);
 
   const b = await users.addUser(admin.companyId, { name: "Сараа", email: "s@demo.test", role: "broker", password: "password2" });
-  await assert.rejects(users.addUser(admin.companyId, { name: "X", email: "S@demo.test", role: "sales", password: "password3" }), /аль хэдийн/);
-  // A client user needs their client company, which must be this brokerage's.
-  await assert.rejects(users.addUser(admin.companyId, { name: "X", email: "c@demo.test", role: "client", password: "password3" }), /компанийг сонгоно/);
-  const firm = await users.addClient(admin.companyId, "Импортлогч Z");
-  await assert.rejects(users.addClient(admin.companyId, " импортлогч z "), /аль хэдийн/);
-  const c = await users.addUser(admin.companyId, { name: "C", email: "c@demo.test", role: "client", password: "password3", clientId: firm.id });
-  assert.equal(c.clientName, "Импортлогч Z");
-  const next = await users.addClient(admin.companyId, "Импортлогч W");
-  await users.setClient(admin.companyId, c.id, next.id);
-  const moved = await users.getUser(c.id);
-  assert.deepEqual([moved.clientName, moved.sessionVersion], ["Импортлогч W", c.sessionVersion + 1]);
-  await assert.rejects(users.setClient(admin.companyId, b.id, firm.id), /Зөвхөн харилцагч/);
+  await assert.rejects(users.addUser(admin.companyId, { name: "X", email: "S@demo.test", role: "client", password: "password3" }), /аль хэдийн/);
   await assert.rejects(users.addUser(admin.companyId, { name: "X", email: "x@demo.test", role: "client", password: "short" }), /8 тэмдэгт/);
 
   await users.setActive(admin.companyId, b.id, false);
@@ -86,7 +75,7 @@ test("session tokens: signed, expiring, tamper-proof", () => {
 });
 
 test("roles open only their pages", () => {
-  assert.ok(canOpen("client", "/invoice"));
+  assert.ok(canOpen("client", "/invoice") && canOpen("client", "/lookup"));
   assert.ok(canOpen("client", "/history") && !canOpen("client", "/queue") && !canOpen("client", "/users"));
   assert.ok(canOpen("broker", "/queue") && !canOpen("broker", "/users"));
   assert.ok(canOpen("sales", "/history") && !canOpen("sales", "/queue"));

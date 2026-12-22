@@ -6,6 +6,7 @@ const PAGES = {
   "/invoice": { label: "Нэхэмжлэх оруулах" },
   "/shipments": { label: "Ачаа" },
   "/queue": { label: "Хянах бараа" },
+  "/lookup": { label: "Нэг бараа" },
   "/quotes": { label: "Үнийн санал" },
   "/customers": { label: "Харилцагчид" },
   "/history": { label: "Түүх" },
@@ -19,10 +20,10 @@ type Href = keyof typeof PAGES;
 
 const ORDER: Record<Role, readonly Href[]> = {
   admin: ["/dashboard", "/users", "/shipments", "/queue", "/history", "/audit", "/company", "/account"],
-  senior: ["/queue", "/dashboard", "/history", "/shipments", "/invoice", "/quotes", "/account"],
-  broker: ["/dashboard", "/invoice", "/queue", "/shipments", "/history", "/quotes", "/account"],
-  sales: ["/dashboard", "/shipments", "/customers", "/quotes", "/invoice", "/history", "/account"],
-  client: ["/dashboard", "/invoice", "/shipments", "/history", "/account"],
+  senior: ["/queue", "/dashboard", "/history", "/shipments", "/lookup", "/invoice", "/quotes", "/account"],
+  broker: ["/dashboard", "/invoice", "/queue", "/shipments", "/lookup", "/history", "/quotes", "/account"],
+  sales: ["/dashboard", "/shipments", "/customers", "/quotes", "/invoice", "/lookup", "/history", "/account"],
+  client: ["/dashboard", "/invoice", "/shipments", "/lookup", "/history", "/account"],
 };
 
 export type NavItem = { href: Href; label: string };

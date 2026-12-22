@@ -8,28 +8,8 @@ import { CHANGE_REASON, ESCALATE_REASON, isChangeReason, isCorrection, isEscalat
 import { natFor, natsOf } from "./nat-codes";
 import { getDb } from "./db";
 import { assertStorage, q, remote, rest } from "./rest";
-import { listClients } from "./users";
 
-export type Actor = { id: string; companyId: string; role: Role; /** Also runs the company; see roles.ts. */ admin?: boolean; /** A client user's company. */ clientId?: string | null };
-
-/**
- * Whose work a list shows or a save belongs to. Staff choose it (the workspace switcher, cookie
- * jinchin_ws): every client, the brokerage's own work, or one client company. A client user always works in
- * their company's workspace.
- */
-export type Workspace = { kind: "all" } | { kind: "own" } | { kind: "client"; id: string };
-export const ALL: Workspace = { kind: "all" };
-
-/** The workspace a request asks for, checked: a client company must be one of this brokerage's. */
-export async function workspaceOf(actor: Actor, asked: string | null | undefined): Promise<Workspace> {
-  if (actor.role === "client") return actor.clientId ? { kind: "client", id: actor.clientId } : { kind: "own" };
-  if (asked === "own") return { kind: "own" };
-  if (asked && ID.test(asked) && (await listClients(actor.companyId)).some((c) => c.id === asked)) return { kind: "client", id: asked };
-  return ALL;
-}
-
-/** What a workspace holds: a client company's, the brokerage's own (null), or everything (undefined). */
-export const scope = (ws: Workspace): string | null | undefined => (ws.kind === "client" ? ws.id : ws.kind === "own" ? null : undefined);
+export type Actor = { id: string; companyId: string; role: Role; /** Also runs the company; see roles.ts. */ admin?: boolean };
 
 export class DecisionError extends Error {
   status: 403 | 404 | 409 | 422;
@@ -90,10 +70,7 @@ function clean(r: unknown, role: Role): Clean {
   };
 }
 
-/** A client user's: their company's, and what they sent themselves before they had one. */
-export type Mine = { userId: string; clientId: string | null };
-/** clientId: undefined for every workspace, null for the brokerage's own work, an id for one client company. */
-type Filter = { companyId: string; mine?: Mine; clientId?: string | null; status?: DecisionStatus; senders?: Role[]; limit: number };
+type Filter = { companyId: string; userId?: string; status?: DecisionStatus; senders?: Role[]; limit: number };
 /** A hand-over: `escalate` goes to a senior; `return` and `resolve` are the senior's answers. */
 export type DecisionEvent = { id: string; company_id: string; decision_id: string; user_id: string; kind: EventKind; text: string; created_at: string; seen_at: string | null; /** escalate: why. */ reason: EscalateReason | null; /** escalate, return: what is not known about the product. */ missing: MissingFact[] };
 type Memory = { description: string; chosen_code: string };
@@ -105,11 +82,11 @@ type Correction = { from: string; why: ChangeReason };
 /** Where the rows are kept. */
 type Repo = {
   /** Inserts the rows that are not stored yet, all or none; returns how many were new. */
-  insert(actor: Actor, clientId: string | null, rows: Clean[]): Promise<number>;
+  insert(actor: Actor, rows: Clean[]): Promise<number>;
   list(f: Filter): Promise<Decision[]>;
-  memory(f: Filter): Promise<Memory[]>;
+  memory(companyId: string, limit: number, userId?: string): Promise<Memory[]>;
   /** Rows since a moment, newest first, without the bulky candidates. */
-  facts(f: Filter, since: string): Promise<Fact[]>;
+  facts(companyId: string, since: string, limit: number): Promise<Fact[]>;
   head(id: string, companyId: string): Promise<Head | null>;
   /** Newest first: the company's recent ones, or one code's. */
   events(companyId: string, decision?: string): Promise<DecisionEvent[]>;
@@ -124,7 +101,6 @@ function toDecision(r: Record<string, unknown>): Decision {
   const name = (v: unknown) => (v && typeof v === "object" ? (v as { name?: string }).name : v);
   const by = name(r.created_by_name ?? r.creator);
   const resolver = name(r.resolved_by_name ?? r.resolver);
-  const client = name(r.client_name ?? r.client);
   return {
     id: String(r.id),
     created_at: String(r.created_at),
@@ -147,8 +123,6 @@ function toDecision(r: Record<string, unknown>): Decision {
     created_by_name: String(by ?? ""),
     resolved_by_name: resolver == null ? null : String(resolver),
     submitted_role: role,
-    client_id: r.client_id == null ? null : String(r.client_id),
-    client_name: client == null ? null : String(client),
     changed_from: r.changed_from == null ? null : String(r.changed_from),
     change_reason: isChangeReason(r.change_reason) ? r.change_reason : null,
   };
@@ -170,43 +144,16 @@ function toEvent(r: Record<string, unknown>): DecisionEvent {
 
 const FACT = "id,created_at,description,suggested_code,chosen_code,status,confidence,submitted_role,user_id,resolved_by,resolved_at,changed_from,change_reason";
 
-const SQL = `SELECT d.*, u.name AS created_by_name, r.name AS resolved_by_name, cl.name AS client_name
-  FROM decisions d JOIN users u ON u.id = d.user_id LEFT JOIN users r ON r.id = d.resolved_by LEFT JOIN clients cl ON cl.id = d.client_id`;
-
-/** SQL conditions for a filter, shared by the list, the memory and the figures. */
-function sqlWhere(f: Filter): { where: string; args: (string | number)[] } {
-  const where = ["d.company_id = ?"];
-  const args: (string | number)[] = [f.companyId];
-  if (f.mine?.clientId) {
-    where.push("(d.client_id = ? OR (d.client_id IS NULL AND d.user_id = ?))");
-    args.push(f.mine.clientId, f.mine.userId);
-  } else if (f.mine) {
-    where.push("d.user_id = ?");
-    args.push(f.mine.userId);
-  }
-  if (f.clientId === null) where.push("d.client_id IS NULL");
-  else if (f.clientId) {
-    where.push("d.client_id = ?");
-    args.push(f.clientId);
-  }
-  if (f.status) {
-    where.push("d.status = ?");
-    args.push(f.status);
-  }
-  if (f.senders) {
-    where.push(`d.submitted_role IN (${f.senders.map(() => "?").join(",")})`);
-    args.push(...f.senders);
-  }
-  return { where: where.join(" AND "), args };
-}
+const SQL = `SELECT d.*, u.name AS created_by_name, r.name AS resolved_by_name
+  FROM decisions d JOIN users u ON u.id = d.user_id LEFT JOIN users r ON r.id = d.resolved_by`;
 
 const sqlite: Repo = {
-  async insert(actor, clientId, list) {
+  async insert(actor, list) {
     const db = getDb();
     const insert = db.prepare(
       `INSERT OR IGNORE INTO decisions (id, company_id, user_id, submitted_role, created_at, description, suggested_code,
-         chosen_code, status, candidates, note, nat_code, model, prompt_version, tariff_edition, confidence, reason, client_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         chosen_code, status, candidates, note, nat_code, model, prompt_version, tariff_edition, confidence, reason)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     const now = new Date().toISOString();
     let saved = 0;
@@ -215,7 +162,7 @@ const sqlite: Repo = {
       for (const d of list) {
         const r = insert.run(d.id, actor.companyId, actor.id, actor.role, now, d.description, d.suggested_code, d.chosen_code,
           d.status, JSON.stringify(d.candidates), d.note ?? null, d.nat_code ?? null, d.model ?? null, d.prompt_version ?? null,
-          d.tariff_edition ?? null, d.confidence ?? null, d.reason ?? null, clientId);
+          d.tariff_edition ?? null, d.confidence ?? null, d.reason ?? null);
         saved += Number(r.changes);
       }
       db.exec("COMMIT");
@@ -226,27 +173,39 @@ const sqlite: Repo = {
     return saved;
   },
   async list(f) {
-    const { where, args } = sqlWhere(f);
+    const where = ["d.company_id = ?"];
+    const args: (string | number)[] = [f.companyId];
+    if (f.userId) {
+      where.push("d.user_id = ?");
+      args.push(f.userId);
+    }
+    if (f.status) {
+      where.push("d.status = ?");
+      args.push(f.status);
+    }
+    if (f.senders) {
+      where.push(`d.submitted_role IN (${f.senders.map(() => "?").join(",")})`);
+      args.push(...f.senders);
+    }
+    args.push(f.limit);
     return getDb()
-      .prepare(`${SQL} WHERE ${where} ORDER BY d.created_at DESC, d.rowid DESC LIMIT ?`)
-      .all(...args, f.limit)
+      .prepare(`${SQL} WHERE ${where.join(" AND ")} ORDER BY d.created_at DESC, d.rowid DESC LIMIT ?`)
+      .all(...args)
       .map(toDecision);
   },
-  async memory(f) {
-    const { where, args } = sqlWhere(f);
+  async memory(companyId, limit, userId) {
     return getDb()
       .prepare(
-        `SELECT d.description, d.chosen_code FROM decisions d WHERE ${where} AND d.status IN ('accepted','resolved')
-         ORDER BY d.created_at DESC, d.rowid DESC LIMIT ?`,
+        `SELECT description, chosen_code FROM decisions WHERE company_id = ? AND status IN ('accepted','resolved')
+         ${userId ? "AND user_id = ?" : ""} ORDER BY created_at DESC, rowid DESC LIMIT ?`,
       )
-      .all(...args, f.limit)
+      .all(...(userId ? [companyId, userId, limit] : [companyId, limit]))
       .map((r) => ({ description: String(r.description), chosen_code: String(r.chosen_code) }));
   },
-  async facts(f, since) {
-    const { where, args } = sqlWhere(f);
+  async facts(companyId, since, limit) {
     return getDb()
-      .prepare(`SELECT ${FACT} FROM decisions d WHERE ${where} AND d.created_at >= ? ORDER BY d.created_at DESC, d.rowid DESC LIMIT ?`)
-      .all(...args, since, f.limit) as unknown as Fact[];
+      .prepare(`SELECT ${FACT} FROM decisions WHERE company_id = ? AND created_at >= ? ORDER BY created_at DESC, rowid DESC LIMIT ?`)
+      .all(companyId, since, limit) as unknown as Fact[];
   },
   async head(id, companyId) {
     const r = getDb().prepare("SELECT submitted_role, chosen_code, nat_code, user_id, status, description FROM decisions WHERE id = ? AND company_id = ?").get(id, companyId);
@@ -276,22 +235,10 @@ const sqlite: Repo = {
   },
 };
 
-const NAMES = "creator:app_users!app_decisions_user_fk(name),resolver:app_users!app_decisions_resolver_fk(name),client:app_clients(name)";
-
-/** PostgREST filters for a filter, shared by the list, the memory and the figures. */
-function restWhere(f: Filter): string {
-  const parts = [`company_id=eq.${q(f.companyId)}`];
-  if (f.mine?.clientId) parts.push(`or=(client_id.eq.${q(f.mine.clientId)},and(client_id.is.null,user_id.eq.${q(f.mine.userId)}))`);
-  else if (f.mine) parts.push(`user_id=eq.${q(f.mine.userId)}`);
-  if (f.clientId === null) parts.push("client_id=is.null");
-  else if (f.clientId) parts.push(`client_id=eq.${q(f.clientId)}`);
-  if (f.status) parts.push(`status=eq.${q(f.status)}`);
-  if (f.senders) parts.push(`submitted_role=in.(${f.senders.join(",")})`);
-  return parts.join("&");
-}
+const NAMES = "creator:app_users!app_decisions_user_fk(name),resolver:app_users!app_decisions_resolver_fk(name)";
 
 const supabase: Repo = {
-  async insert(actor, clientId, list) {
+  async insert(actor, list) {
     // One statement: a bad row fails them all; ids already stored are skipped and not returned.
     const rows = list.map((d) => ({
       id: d.id,
@@ -310,7 +257,6 @@ const supabase: Repo = {
       tariff_edition: d.tariff_edition ?? null,
       confidence: d.confidence ?? null,
       reason: d.reason ?? null,
-      client_id: clientId,
     }));
     const saved = await rest<unknown[]>("app_decisions?on_conflict=id&select=id", {
       method: "POST",
@@ -320,20 +266,24 @@ const supabase: Repo = {
     return saved.length;
   },
   async list(f) {
-    const rows = await rest<Record<string, unknown>[]>(`app_decisions?${restWhere(f)}&select=*,${NAMES}&order=created_at.desc,seq.desc&limit=${f.limit}`);
+    const parts = [`company_id=eq.${q(f.companyId)}`];
+    if (f.userId) parts.push(`user_id=eq.${q(f.userId)}`);
+    if (f.status) parts.push(`status=eq.${q(f.status)}`);
+    if (f.senders) parts.push(`submitted_role=in.(${f.senders.join(",")})`);
+    const rows = await rest<Record<string, unknown>[]>(`app_decisions?${parts.join("&")}&select=*,${NAMES}&order=created_at.desc,seq.desc&limit=${f.limit}`);
     return rows.map(toDecision);
   },
-  async memory(f) {
+  async memory(companyId, limit, userId) {
     return rest<Memory[]>(
-      `app_decisions?${restWhere(f)}&status=in.(accepted,resolved)&select=description,chosen_code&order=created_at.desc,seq.desc&limit=${f.limit}`,
+      `app_decisions?company_id=eq.${q(companyId)}&status=in.(accepted,resolved)${userId ? `&user_id=eq.${q(userId)}` : ""}&select=description,chosen_code&order=created_at.desc,seq.desc&limit=${limit}`,
     );
   },
-  async facts(f, since) {
+  async facts(companyId, since, limit) {
     // PostgREST answers at most 1,000 rows at a time.
     const out: Fact[] = [];
-    while (out.length < f.limit) {
+    while (out.length < limit) {
       const page = await rest<Fact[]>(
-        `app_decisions?${restWhere(f)}&created_at=gte.${q(since)}&select=${FACT}&order=created_at.desc,seq.desc&limit=1000&offset=${out.length}`,
+        `app_decisions?company_id=eq.${q(companyId)}&created_at=gte.${q(since)}&select=${FACT}&order=created_at.desc,seq.desc&limit=1000&offset=${out.length}`,
       );
       out.push(...page);
       if (page.length < 1000) break;
@@ -368,15 +318,12 @@ function repo(): Repo {
   return remote() ? supabase : sqlite;
 }
 
-/**
- * Saves all rows or none. A row whose id is already stored is skipped, so sending twice is safe.
- * Rows belong to the workspace they were made in; with every workspace open, to the brokerage's own work.
- */
-export async function saveRows(actor: Actor, rows: unknown, ws: Workspace = ALL): Promise<number> {
+/** Saves all rows or none. A row whose id is already stored is skipped, so sending twice is safe. */
+export async function saveRows(actor: Actor, rows: unknown): Promise<number> {
   if (!Array.isArray(rows) || rows.length === 0 || rows.length > MAX_ROWS) {
     throw new DecisionError("Буруу мэдээлэл: мөрүүд", 422);
   }
-  const added = await repo().insert(actor, actor.role === "client" ? (actor.clientId ?? null) : ws.kind === "client" ? ws.id : null, rows.map((r) => clean(r, actor.role)));
+  const added = await repo().insert(actor, rows.map((r) => clean(r, actor.role)));
   // A declarant's own open codes go straight to a senior, with the reason if one was given.
   const sent = actor.role === "broker" ? (rows as { id: string; status: string; why?: unknown }[]).filter((r) => r.status === "review" && isEscalateReason(r.why)) : [];
   if (sent.length > 0) {
@@ -401,17 +348,14 @@ const forClient = (d: Decision): Decision => ({
   change_reason: null,
 });
 
-/** A client user sees their company's workspace; one without a company (older accounts) sees their own rows. */
-export const mineOf = (actor: Actor): Mine => ({ userId: actor.id, clientId: actor.clientId ?? null });
-
 /**
- * The company's rows, newest first. A client sees only their own workspace. For the review queue a declarant
+ * The company's rows, newest first. A client sees only their own. For the review queue a declarant
  * gets only what clients and sales sent, since a declarant's own rows go up to a senior.
  */
-export async function listRows(actor: Actor, status?: DecisionStatus, limit = 200, ws: Workspace = ALL): Promise<Decision[]> {
+export async function listRows(actor: Actor, status?: DecisionStatus, limit = 200): Promise<Decision[]> {
   const rows = await repo().list({
     companyId: actor.companyId,
-    ...(actor.role === "client" ? { mine: mineOf(actor) } : { clientId: scope(ws) }),
+    userId: actor.role === "client" ? actor.id : undefined,
     status,
     senders: status === "review" && actor.role === "broker" ? ["client", "sales"] : undefined,
     limit: Math.max(1, Math.min(limit, 1000)),
@@ -419,17 +363,17 @@ export async function listRows(actor: Actor, status?: DecisionStatus, limit = 20
   return actor.role === "client" ? rows.map(forClient) : rows;
 }
 
-/** Latest approved codes, for the memory. Staff learn from every client; a client only from their own workspace. */
+/** Latest approved code per description, for the company's memory. A client gets only their own goods, not other clients'. */
 export function memoryRows(actor: Actor, limit = 5000): Promise<Memory[]> {
-  return repo().memory({ companyId: actor.companyId, ...(actor.role === "client" ? { mine: mineOf(actor) } : {}), limit: Math.max(1, Math.min(limit, 20_000)) });
+  return repo().memory(actor.companyId, Math.max(1, Math.min(limit, 20_000)), actor.role === "client" ? actor.id : undefined);
 }
 
 export const STATS_DAYS = 30;
 
 /** The company's last 30 days, for the dashboards of those who see all of it. */
-export async function recentFacts(actor: Actor, now = Date.now(), ws: Workspace = ALL): Promise<Fact[]> {
+export async function recentFacts(actor: Actor, now = Date.now()): Promise<Fact[]> {
   if (actor.role === "client") throw new DecisionError("Энэ үйлдлийг хийх эрхгүй байна.", 403);
-  return repo().facts({ companyId: actor.companyId, clientId: scope(ws), limit: 5000 }, new Date(now - STATS_DAYS * 86_400_000).toISOString());
+  return repo().facts(actor.companyId, new Date(now - STATS_DAYS * 86_400_000).toISOString(), 5000);
 }
 
 /**

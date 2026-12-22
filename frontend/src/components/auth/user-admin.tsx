@@ -3,7 +3,7 @@
 
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useState, useTransition } from "react";
-import { accessAction, addClientAction, closeAction, inviteAction, linkAction, moveClientAction, openAction, type UserState } from "@/app/users/actions";
+import { accessAction, closeAction, inviteAction, linkAction, openAction, type UserState } from "@/app/users/actions";
 import { can, isWorkRole, rightsDiff, ROLE_INFO, roleLabel, WORK_ROLES, type Role } from "@/lib/roles";
 import type { Access, Member } from "@/lib/server/staff";
 import { when } from "@/lib/when";
@@ -84,106 +84,9 @@ function AdminBox({ checked, onChange, disabled, note }: { checked: boolean; onC
   );
 }
 
-export type Firm = { id: string; name: string; people: number };
-
-/** Which client company a client user belongs to, or a new one. Its people share one workspace. */
-function FirmPicker({ firms, typed, disabled }: { firms: Firm[]; typed?: { client: string; newClient: string }; disabled: boolean }) {
-  // React resets the form after each try: a select goes back to the option it was made with, so it is made again with the last pick.
-  const first = typed?.client || (firms.length === 0 ? "new" : "");
-  const [pick, setPick] = useState(first);
-  return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <label className={LABEL}>
-        Харилцагч компани
-        <select key={first} name="client" required defaultValue={first} disabled={disabled} onChange={(e) => setPick(e.target.value)} className={INPUT}>
-          <option value="">Сонгоно уу</option>
-          {firms.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.name}
-            </option>
-          ))}
-          <option value="new">＋ Шинэ компани…</option>
-        </select>
-      </label>
-      {pick === "new" && (
-        <label className={LABEL}>
-          Шинэ компанийн нэр
-          <input name="newClient" required maxLength={200} defaultValue={typed?.newClient} className={INPUT} />
-        </label>
-      )}
-      <p className="text-[13px] text-ink/65 sm:col-span-2">Нэг компанийн хүмүүс ачаа, түүхээ хамт харна. Бусад компанийнхыг харахгүй.</p>
-    </div>
-  );
-}
-
-/** The client companies the brokerage serves: one workspace each. */
-function Firms({ firms }: { firms: Firm[] }) {
-  const [out, action, pending] = useActionState(addClientAction, undefined);
-  return (
-    <section aria-labelledby="firms" className="flex flex-col gap-4 rounded-3xl border border-ink/10 bg-paper p-5">
-      <div>
-        <h2 id="firms" className="text-lg font-bold">
-          Харилцагч компаниуд
-        </h2>
-        <p className="text-sm text-ink/65">Компани бүр тусдаа ажлын орчинтой. Дээд мөрний сонголтоор нээнэ.</p>
-      </div>
-      {firms.length > 0 && (
-        <ul className="flex flex-wrap gap-2">
-          {firms.map((f) => (
-            <li key={f.id} className="rounded-full border border-ink/10 px-3.5 py-1.5 text-sm break-words">
-              <span className="font-semibold">{f.name}</span> <span className="tabular text-ink/65">· {f.people} хүн</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <form action={action} className="flex flex-wrap items-center gap-2">
-        <input name="name" required maxLength={200} aria-label="Шинэ харилцагч компанийн нэр" placeholder="Компанийн нэр" className={`${FIELD} w-full placeholder:text-ink/65 sm:w-72`} />
-        <button type="submit" disabled={pending} className={quiet}>
-          Компани нэмэх
-        </button>
-      </form>
-      <Said out={out} />
-    </section>
-  );
-}
-
-/** Moves a client user to another client company. */
-function MoveFirm({ u, firms, pending, onMove }: { u: Member; firms: Firm[]; pending: boolean; onMove: (id: string) => void }) {
-  const [to, setTo] = useState(u.clientId ?? "");
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        onMove(to);
-      }}
-      className="flex flex-col gap-3"
-    >
-      <label className={LABEL}>
-        Харилцагч компани
-        <select required value={to} disabled={pending} onChange={(e) => setTo(e.target.value)} className={INPUT}>
-          <option value="">Сонгоогүй</option>
-          {firms.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {to !== "" && to !== u.clientId && (
-        <>
-          <p className="text-[13px] text-ink/70">Шинэ компанийн ачаа, түүхийг харна, өмнөх компанийнхыг харахаа болино. Дахин нэвтэрнэ.</p>
-          <button type="submit" disabled={pending} className={`${primary} self-start`}>
-            Компанийг солих
-          </button>
-        </>
-      )}
-    </form>
-  );
-}
-
-function InviteDialog({ firms, client, onClose }: { firms: Firm[]; /** Opened from the list of clients. */ client: boolean; onClose: () => void }) {
+function InviteDialog({ onClose }: { onClose: () => void }) {
   const [state, action, pending] = useActionState(inviteAction, undefined);
-  const [role, setRole] = useState<Role>(client ? "client" : "broker");
+  const [role, setRole] = useState<Role>("broker");
   const [admin, setAdmin] = useState(false);
   const pure = role === "admin";
   return (
@@ -210,7 +113,6 @@ function InviteDialog({ firms, client, onClose }: { firms: Firm[]; /** Opened fr
             </label>
           </div>
           <RolePicker value={role} onChange={setRole} choices={["broker", "senior", "sales", "client", "admin"]} disabled={pending} />
-          {role === "client" && <FirmPicker firms={firms} typed={state?.typed} disabled={pending} />}
           {role !== "client" && <AdminBox checked={pure || admin} onChange={setAdmin} disabled={pure || pending} />}
           <Said out={state} />
           <button type="submit" disabled={pending} className={`${primary} self-start`}>
@@ -254,7 +156,7 @@ const Changes = ({ title, list }: { title: string; list: string[] }) =>
     </div>
   );
 
-function MemberDialog({ u, self, people, firms, onClose }: { u: Member; self: boolean; people: Member[]; firms: Firm[]; onClose: () => void }) {
+function MemberDialog({ u, self, people, onClose }: { u: Member; self: boolean; people: Member[]; onClose: () => void }) {
   const [pending, start] = useTransition();
   const [out, setOut] = useState<UserState>();
   const [access, setAccess] = useState<Access>({ role: u.role, admin: u.admin });
@@ -281,7 +183,6 @@ function MemberDialog({ u, self, people, firms, onClose }: { u: Member; self: bo
         <div className="flex flex-col gap-3 empty:hidden">
           <Said out={out} />
         </div>
-        {client && u.active && <MoveFirm key={u.clientId} u={u} firms={firms} pending={pending} onMove={(id) => act(() => moveClientAction(u.id, id, u.version))} />}
         {!client && u.active && (
           <form
             onSubmit={(e) => {
@@ -381,7 +282,7 @@ function MemberDialog({ u, self, people, firms, onClose }: { u: Member; self: bo
   );
 }
 
-export function UserBoard({ list, firms, selfId, now, inviting, state }: { list: Member[]; firms: Firm[]; selfId: string; now: number; /** Opened by a link that asks to invite someone. */ inviting: boolean; state: string }) {
+export function UserBoard({ list, selfId, now, inviting, state }: { list: Member[]; selfId: string; now: number; /** Opened by a link that asks to invite someone. */ inviting: boolean; state: string }) {
   const router = useRouter();
   const [adding, setAdding] = useState(inviting);
   // A page left open behind another one keeps its state, so a second visit by the same link has to ask again.
@@ -400,10 +301,10 @@ export function UserBoard({ list, firms, selfId, now, inviting, state }: { list:
   const groups = { staff: list.filter((u) => u.role !== "client"), client: list.filter((u) => u.role === "client") };
   const words = q.trim().toLowerCase();
   const shown = groups[kind].filter(
-    (u) => (!words || u.name.toLowerCase().includes(words) || u.clientName?.toLowerCase().includes(words) || u.email.includes(words)) && (!only || stateOf(u) === only) && (kind === "client" || !role || (role === "admin" ? u.admin : u.role === role)),
+    (u) => (!words || u.name.toLowerCase().includes(words) || u.email.includes(words)) && (!only || stateOf(u) === only) && (kind === "client" || !role || (role === "admin" ? u.admin : u.role === role)),
   );
   const current = list.find((u) => u.id === openId);
-  const head = kind === "staff" ? ["Нэр", "Мэргэжлийн эрх", "Төлөв", "Нээлттэй ачаа", "Сүүлд нэвтэрсэн"] : ["Нэр", "Компани", "Төлөв", "Сүүлд нэвтэрсэн"];
+  const head = kind === "staff" ? ["Нэр", "Мэргэжлийн эрх", "Төлөв", "Нээлттэй ачаа", "Сүүлд нэвтэрсэн"] : ["Нэр", "Төлөв", "Сүүлд нэвтэрсэн"];
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
@@ -469,7 +370,6 @@ export function UserBoard({ list, firms, selfId, now, inviting, state }: { list:
                       </span>
                       <span className="block text-[13px] break-all text-ink/65">{u.email}</span>
                     </th>
-                    {kind === "client" && <td className={`px-3 py-3 break-words max-md:p-0 ${u.clientName ? "" : "text-warn"}`}>{u.clientName ?? "Компани оноогоогүй"}</td>}
                     {kind === "staff" && (
                       <td className="px-3 py-3 max-md:p-0">
                         <span className={isWorkRole(u.role) ? "" : "text-ink/65"}>{isWorkRole(u.role) ? ROLE_INFO[u.role].label : "–"}</span>
@@ -499,9 +399,8 @@ export function UserBoard({ list, firms, selfId, now, inviting, state }: { list:
           </table>
         )}
       </div>
-      {kind === "client" && <Firms firms={firms} />}
-      {adding && <InviteDialog firms={firms} client={kind === "client"} onClose={closeInvite} />}
-      {current && <MemberDialog key={current.id} u={current} self={current.id === selfId} people={list} firms={firms} onClose={() => setOpenId(null)} />}
+      {adding && <InviteDialog onClose={closeInvite} />}
+      {current && <MemberDialog key={current.id} u={current} self={current.id === selfId} people={list} onClose={() => setOpenId(null)} />}
     </>
   );
 }

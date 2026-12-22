@@ -11,12 +11,11 @@ export const primary =
 export const quiet =
   "rounded-full border border-ink/20 bg-paper px-4 py-2 text-sm font-semibold outline-offset-2 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50";
 
-export function PageHead({ title, lead, of, children }: { title: string; lead?: string; /** The open workspace: the page shows only its work. */ of?: string | null; children?: ReactNode }) {
+export function PageHead({ title, lead, children }: { title: string; lead?: string; children?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
         <h1 className="text-[30px] leading-tight font-bold tracking-[-0.02em] break-words">{title}</h1>
-        {of && <p className="mt-1 text-[15px] font-semibold text-brand">Ажлын орчин: {of}</p>}
         {lead && <p className="mt-1 text-[15px] text-ink/65">{lead}</p>}
       </div>
       {children && <div className="flex flex-wrap gap-2">{children}</div>}
