@@ -76,7 +76,7 @@ export function canOpen(role: Role, pathname: string): boolean {
 }
 
 /** Where each role starts: the work that is theirs first. Each is a page the role may open. */
-export const HOME: Record<Role, string> = { admin: "/", senior: "/queue", broker: "/queue", sales: "/quote", client: "/" };
+export const HOME: Record<Role, string> = { admin: "/invoice", senior: "/queue", broker: "/queue", sales: "/quote", client: "/invoice" };
 
 /** The review page is a declarant's inbox (what clients sent) and a senior's review (what declarants sent). */
 export const queueLabel = (role: Role) => (role === "broker" ? { label: "Ирсэн", short: "Ирсэн" } : { label: "Хянах бараа", short: "Хянах" });

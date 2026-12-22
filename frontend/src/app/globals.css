@@ -1,9 +1,33 @@
 @import "tailwindcss";
 
+/* The sidebar is folded to icons (side-nav.tsx). */
+@custom-variant mini (&:is([data-nav="mini"] *));
+
 /* Light: a soft grey page with white cards. Dark: black, with cards lifted by lighter greys, not shadows.
    Amber is only for "Шалгах" (needs review), always with an icon and a word. */
+/* --top: height of the top bar. */
 :root {
+  --top: 64px;
   --page: #f5f5f7;
+  /* The start page has three surfaces: the ground, a band that sets a section apart, and cards on either. */
+  --ground: #ffffff;
+  --band: #f0f2f1;
+  --card: #ffffff;
+  /* Its smaller text: at least 7:1 on all three. */
+  --muted: #4f5557;
+  /* The light behind things: green by day, a quiet grey by night. */
+  --halo: #1a7f45;
+  --teal: #0e8a96;
+  /* The stage that shows the product (showcase.tsx). */
+  --stage: #f7faf8;
+  --stage-glow: #cff5df;
+  --stage-ink: #101828;
+  --stage-track: #e9f0ec;
+  --stage-tab: #ffffff;
+  --stage-on: #007a3d;
+  --stage-accent: #008f49;
+  --stage-line: #e2e8e4;
+  --stage-shade: rgb(0 90 48 / 0.28);
   --paper: #ffffff;
   --ink: #1d1d1f;
   --brand: #1a7f45;
@@ -26,6 +50,21 @@
 /* Dark: follows Windows/macOS unless the user picked a theme with the top-bar toggle. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
+    --ground: #070a08;
+    --band: #0d120f;
+    --card: #161c18;
+    --muted: #b3bdb7;
+    --halo: #39403c;
+    --teal: #40c8d8;
+    --stage: var(--band);
+    --stage-glow: #1a201d;
+    --stage-ink: #f5f5f7;
+    --stage-track: #18211c;
+    --stage-tab: #2b3a32;
+    --stage-on: #63e08a;
+    --stage-accent: #30d158;
+    --stage-line: rgb(255 255 255 / 0.12);
+    --stage-shade: rgb(0 0 0 / 0.7);
     --page: #000000;
     --paper: #1c1c1e;
     --ink: #f5f5f7;
@@ -43,6 +82,23 @@
     --shadow-lift: 0 0 0 1px rgb(255 255 255 / 0.08), 0 30px 60px -22px rgb(0 0 0 / 0.7);
     color-scheme: dark;
   }
+}
+:root[data-theme="dark"] {
+  --ground: #070a08;
+  --band: #0d120f;
+  --card: #161c18;
+  --muted: #b3bdb7;
+  --halo: #39403c;
+  --teal: #40c8d8;
+  --stage: var(--band);
+  --stage-glow: #1a201d;
+  --stage-ink: #f5f5f7;
+  --stage-track: #18211c;
+  --stage-tab: #2b3a32;
+  --stage-on: #63e08a;
+  --stage-accent: #30d158;
+  --stage-line: rgb(255 255 255 / 0.12);
+  --stage-shade: rgb(0 0 0 / 0.7);
 }
 :root[data-theme="dark"] {
   --page: #000000;
@@ -73,24 +129,227 @@
   --color-warn: var(--warn);
   --font-sans: var(--font-inter), -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --color-line: var(--line);
+  --color-ground: var(--ground);
+  --color-band: var(--band);
+  --color-muted: var(--muted);
+}
+
+/* `:not([style*="display"])` here and below: Next.js keeps the page one came from, hidden with an inline style.
+   Its look must not stay behind. */
+/* On the start page the app's own page and card colours are the start page's, its top bar included. */
+:root:has([data-landing]:not([style*="display"])) {
+  --page: var(--ground);
+  --paper: var(--card);
+  --glow: color-mix(in srgb, var(--halo) 11%, transparent);
+}
+
+/* The way in (auth-shell.tsx): login, company sign-up, invitation, demo, contact. */
+:root:has([data-auth]:not([style*="display"])) {
+  --page: #ffffff;
+  --paper: #f8faf9;
+  --line: #e2e8e4;
+  --ink: #111827;
+  /* White words on it: 4.7:1. */
+  --brand: #008544;
+  --brand-strong: #006d38;
+  --scene: #e5f7ed;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):has([data-auth]:not([style*="display"])) {
+    --page: #090d0b;
+    --paper: #131a16;
+    --line: #26352c;
+    --ink: #f4f7f5;
+    --brand: #22c55e;
+    --brand-strong: #4ade80;
+    --scene: #071e15;
+  }
+}
+:root[data-theme="dark"]:has([data-auth]:not([style*="display"])) {
+  --page: #090d0b;
+  --paper: #131a16;
+  --line: #26352c;
+  --ink: #f4f7f5;
+  --brand: #22c55e;
+  --brand-strong: #4ade80;
+  --scene: #071e15;
+}
+/* These pages have their own way back and theme switch; an invitation may be opened while signed in, too. */
+:root:has([data-auth]:not([style*="display"])) :is(.site-bar, div:has(> main) > nav) {
+  display: none;
 }
 
 body {
   background: var(--page);
   color: var(--ink);
-  transition: background-color 550ms var(--ease-out), color 550ms var(--ease-out);
 }
 
-/* Motion: things arrive by rising out of a soft blur. */
+/* Motion: things arrive by rising. No blur: it is slow to paint on cheap phones. */
 @keyframes rise {
   from {
     opacity: 0;
     transform: translateY(18px);
-    filter: blur(10px);
   }
 }
 .anim-rise {
   animation: rise 850ms var(--ease-out) both;
+}
+
+/* Links inside the start page glide to their section, and stop under the top bar. */
+@media (prefers-reduced-motion: no-preference) {
+  html:has([data-landing]:not([style*="display"])) {
+    scroll-behavior: smooth;
+  }
+}
+
+/* The product's stage: mint that gathers behind the window. The words above it stay on the pale part. */
+.stage {
+  background: radial-gradient(75% 60% at 50% 78%, var(--stage-glow), transparent) var(--stage);
+}
+/* Two pictures of one screen, one for each theme. */
+.only-dark {
+  display: none;
+}
+:root[data-theme="dark"] {
+  .only-dark {
+    display: block;
+  }
+  .only-light {
+    display: none;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    .only-dark {
+      display: block;
+    }
+    .only-light {
+      display: none;
+    }
+  }
+}
+@keyframes breathe {
+  from {
+    opacity: 0.55;
+    transform: scale(0.94);
+  }
+}
+.anim-breathe {
+  animation: breathe 5s ease-in-out infinite alternate;
+}
+/* A shipment runs along its route to Ulaanbaatar, then the route rests (closing.tsx). The gap hides it at both ends. */
+@keyframes route {
+  from {
+    stroke-dashoffset: 0.17;
+  }
+  45%,
+  to {
+    stroke-dashoffset: -1.01;
+  }
+}
+.anim-route {
+  animation: route 5.4s ease-in-out infinite both;
+}
+/* The words under the tabs when another role is picked. */
+@keyframes swap {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.anim-swap {
+  animation: swap 400ms var(--ease-out) both;
+}
+
+/* Its top bar floats: clear at the top of the page, a pill of glass once the page moves (floating-bar.tsx).
+   Its height and margin together are --top. */
+:root:has([data-landing]:not([style*="display"])) .site-bar {
+  top: 8px;
+  height: calc(var(--top) - 8px);
+  width: calc(100% - 24px);
+  max-width: 1240px;
+  margin: 8px auto 0;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  backdrop-filter: none;
+  transition: background-color 0.4s, border-color 0.4s, box-shadow 0.4s;
+}
+:root[data-scrolled]:has([data-landing]:not([style*="display"])) .site-bar {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--paper) 86%, transparent);
+  backdrop-filter: blur(20px) saturate(1.5);
+  box-shadow: 0 16px 40px -20px rgb(0 0 0 / 0.35);
+}
+
+/* A row that opens (fold.tsx). Browsers without these features open it at once. */
+.fold {
+  interpolate-size: allow-keywords;
+}
+.fold::details-content {
+  block-size: 0;
+  overflow: clip;
+  transition: block-size 0.45s var(--ease-spring), content-visibility 0.45s allow-discrete;
+}
+.fold[open]::details-content {
+  block-size: auto;
+}
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+.anim-grow {
+  animation: grow-x 0.6s var(--ease-out) both;
+}
+/* The clock under the open step of "how it works": its end opens the next step (invoice-story.tsx). */
+.anim-clock {
+  animation: grow-x 5s linear both;
+}
+.fold[open] .anim-bar {
+  animation: grow-x 0.9s var(--ease-out) both;
+}
+
+@keyframes scan {
+  0%,
+  15% {
+    top: 0;
+    opacity: 0;
+  }
+  25%,
+  75% {
+    opacity: 1;
+  }
+  85%,
+  100% {
+    top: 100%;
+    opacity: 0;
+  }
+}
+/* The same line, down once: it lasts as long as its scene (previews.tsx). */
+@keyframes scan-once {
+  from {
+    top: 0;
+  }
+  to {
+    top: 100%;
+  }
+}
+.anim-scan-once {
+  animation: scan-once 1.5s linear both;
+}
+.anim-scan {
+  animation: scan 4.5s ease-in-out infinite;
+}
+
+/* A line of the start page's title comes up from behind its own edge. */
+@keyframes line-up {
+  from {
+    transform: translateY(115%);
+  }
+}
+.anim-line {
+  animation: line-up 1.1s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 /* The next question slides in from the right, as a card on a track. */
@@ -98,7 +357,6 @@ body {
   from {
     opacity: 0;
     transform: translateX(56px);
-    filter: blur(6px);
   }
 }
 .anim-slide-in {
@@ -114,6 +372,16 @@ body {
 .anim-ring {
   animation: ring-draw 1.2s var(--ease-spring) both;
   transition: stroke-dashoffset 900ms var(--ease-spring);
+}
+
+/* The menu drawer comes in from the left edge. */
+@keyframes drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+.anim-drawer[open] {
+  animation: drawer-in 280ms var(--ease-spring);
 }
 
 /* HS codes and scores line up in lists */
@@ -273,11 +541,12 @@ body {
 }
 
 /* Printing an invoice: its report alone, black on white in both themes. */
-.print-report {
-  --ink: #000;
-  color: var(--ink);
-}
 @media print {
+  .print-report {
+    --ink: #000;
+    --paper: #fff;
+    color: var(--ink);
+  }
   @page {
     size: A4;
     margin: 16mm 14mm;
@@ -298,5 +567,21 @@ body {
     margin: 0;
     padding: 0;
     background: none;
+  }
+}
+
+/* Switching between light and dark: the page fades over (theme-toggle.tsx). Clicks still reach it meanwhile. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.4s;
+  animation-timing-function: ease-in-out;
+}
+/* Browsers without that fade: at least the page colour changes softly. */
+@supports not (view-transition-name: root) {
+  body {
+    transition: background-color 0.4s ease-in-out, color 0.4s ease-in-out;
   }
 }

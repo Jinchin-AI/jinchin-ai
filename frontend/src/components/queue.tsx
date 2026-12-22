@@ -113,7 +113,7 @@ export function Queue() {
           <div className="anim-rise flex flex-col items-start gap-2 rounded-[24px] bg-paper px-7 py-8 shadow-[var(--shadow)] ring-1 ring-line">
             <p className="text-lg font-bold tracking-[-0.015em]">{inbox ? "Одоогоор ирсэн бараа алга." : "Хянах бараа алга."}</p>
             <p className="text-[15px] text-ink/65">{inbox ? "Харилцагчийн илгээсэн бараа энд ирнэ." : "Мэдүүлэгч хянуулсан бараа энд ирнэ."}</p>
-            <Link href="/" className="mt-2 rounded-full bg-brand/10 px-5 py-2.5 text-[15px] font-semibold text-brand hover:bg-brand/15">
+            <Link href="/invoice" className="mt-2 rounded-full bg-brand/10 px-5 py-2.5 text-[15px] font-semibold text-brand hover:bg-brand/15">
               Нэхэмжлэх оруулах
             </Link>
           </div>

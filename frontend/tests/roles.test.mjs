@@ -29,7 +29,7 @@ test("the button agrees with who may settle it", () => {
 });
 
 test("each role starts on its own work, on a page it may open", () => {
-  assert.deepEqual(HOME, { admin: "/", senior: "/queue", broker: "/queue", sales: "/quote", client: "/" });
+  assert.deepEqual(HOME, { admin: "/invoice", senior: "/queue", broker: "/queue", sales: "/quote", client: "/invoice" });
   for (const role of ROLES) assert.ok(canOpen(role, HOME[role]), role);
   assert.equal(queueLabel("broker").label, "Ирсэн");
   assert.equal(queueLabel("senior").label, "Хянах бараа");

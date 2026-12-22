@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { logout } from "@/app/login/actions";
+import { COPY } from "@/lib/landing-copy";
 import { canOpen, HOME, queueLabel, ROLE_INFO, type Role } from "@/lib/roles";
 import { ServerStatus } from "./server-status";
 import { ThemeToggle } from "./theme-toggle";
 import { WorkspaceSwitch, type Workspaces } from "./workspace-switch";
 
 const NAV = [
-  { href: "/", label: "Нэхэмжлэх", short: "Нэхэмжлэх" },
+  { href: "/invoice", label: "Нэхэмжлэх", short: "Нэхэмжлэх" },
   { href: "/quote", label: "Үнийн санал", short: "Санал" },
   { href: "/queue", label: "Хянах бараа", short: "Хянах" },
   { href: "/history", label: "Түүх", short: "Түүх" },
@@ -42,6 +43,47 @@ function UserMenu({ user }: { user: NonNullable<BarUser> }) {
         </form>
       </div>
     </details>
+  );
+}
+
+/** The bar of a visitor: the start page's sections and the way in. `guest` is known to be signed out; without it, the bar while the session is read. */
+export function VisitorBar({ guest = false }: { guest?: boolean }) {
+  return (
+    <header className="site-bar sticky top-0 z-40 flex h-[var(--top)] items-center gap-2 border-b border-line bg-[var(--bar)] px-3.5 backdrop-blur-xl backdrop-saturate-150">
+      <Link href="/" className="rounded-lg px-1.5 text-base font-semibold tracking-[-0.01em] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-brand">
+        Жинчин AI
+      </Link>
+      {guest && <SectionLinks />}
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        <ThemeToggle />
+        {guest && <VisitorLinks />}
+      </div>
+    </header>
+  );
+}
+
+function SectionLinks() {
+  const path = usePathname();
+  if (path !== "/" && path !== "/en") return null;
+  const t = COPY[path === "/en" ? "en" : "mn"].nav;
+  return (
+    <nav aria-label={path === "/en" ? "Sections" : "Хэсгүүд"} className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-1 lg:flex">
+      {(["how", "features", "product", "research"] as const).map((id) => (
+        <a key={id} href={`#${id}`} className="rounded-full px-3.5 py-2 text-sm font-medium text-ink/75 transition-colors hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-2 focus-visible:outline-brand max-xl:last:hidden">
+          {t[id]}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+function VisitorLinks() {
+  const path = usePathname();
+  if (path === "/login") return null;
+  return (
+    <Link href="/login" className="flex h-[34px] items-center rounded-full bg-ink/[0.06] px-4 text-sm font-medium transition-colors hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand">
+      {COPY[path === "/en" ? "en" : "mn"].nav.login}
+    </Link>
   );
 }
 

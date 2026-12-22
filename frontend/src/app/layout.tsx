@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import Script from "next/script";
-import { THEME_SCRIPT } from "@/components/theme-toggle";
 import { Suspense } from "react";
-import { TopBar } from "@/components/top-bar";
+import { TopBar, VisitorBar } from "@/components/top-bar";
+import { BOOT_SCRIPT } from "@/lib/boot";
 import { cookies } from "next/headers";
 import { currentUser, WS_COOKIE } from "@/lib/server/auth";
 import { listClients } from "@/lib/server/users";
@@ -12,6 +12,7 @@ import "./globals.css";
 /** The top bar for whoever is signed in; streams in after the static shell. */
 async function SessionTopBar() {
   const u = await currentUser();
+  if (!u) return <VisitorBar guest />;
   // Staff of a brokerage with client companies can switch workspace; a client user's is fixed and named.
   const clients = u && u.role !== "client" ? await listClients(u.companyId) : [];
   const asked = (await cookies()).get(WS_COOKIE)?.value ?? "all";
@@ -40,13 +41,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="mn" className={`${inter.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="flex min-h-full flex-col font-sans">
-        <Script id="theme" strategy="beforeInteractive">
-          {THEME_SCRIPT}
+        <Script id="boot" strategy="beforeInteractive">
+          {BOOT_SCRIPT}
         </Script>
-        <Suspense fallback={<TopBar user={null} />}>
+        <Suspense fallback={<VisitorBar />}>
           <SessionTopBar />
         </Suspense>
-        <main className="flex flex-1 flex-col items-center px-4 py-8 sm:px-6">{children}</main>
+        <main className="flex min-w-0 flex-1 flex-col items-center overflow-x-clip px-4 py-8 sm:px-6">{children}</main>
       </body>
     </html>
   );

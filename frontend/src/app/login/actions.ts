@@ -31,7 +31,7 @@ function failed(keys: string[], now: number) {
 
 /** Only paths inside this site, so a link cannot send the user elsewhere after login. */
 function safeNext(v: string): string {
-  return v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/\\") ? v : "/";
+  return v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/\\") ? v : "/invoice";
 }
 
 export async function login(_: FormState, form: FormData): Promise<FormState> {

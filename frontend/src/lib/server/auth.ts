@@ -36,7 +36,7 @@ export async function currentUser(): Promise<SessionUser | null> {
 export async function requireUser(permission?: Permission): Promise<SessionUser> {
   const u = await currentUser();
   if (!u) redirect("/login");
-  if (permission && !can(u.role, permission)) redirect("/");
+  if (permission && !can(u.role, permission)) redirect("/invoice");
   return u;
 }
 

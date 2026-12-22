@@ -1,11 +1,12 @@
-// Sends signed-out visitors to /login and keeps each role out of pages it cannot use.
+// Signed out: the public pages, or /login. Signed in: a public page leads to the role's own start page.
+// Also keeps each role out of pages it cannot use.
 // /api/* checks the session itself and answers 401, so it is not redirected here.
 import { NextResponse, type NextRequest } from "next/server";
 import { canOpen, HOME } from "@/lib/roles";
 import { COOKIE, readToken } from "@/lib/server/token";
 import { getUser } from "@/lib/server/users";
 
-const PUBLIC = new Set(["/login", "/signup"]);
+const PUBLIC = new Set(["/", "/en", "/contact", "/login", "/signup"]);
 
 export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
@@ -19,7 +20,7 @@ export async function proxy(req: NextRequest) {
   }
   if (!ok) {
     const to = new URL("/login", req.url);
-    if (pathname !== "/") to.searchParams.set("next", pathname + search);
+    to.searchParams.set("next", pathname + search);
     const res = NextResponse.redirect(to);
     if (claims) res.cookies.delete(COOKIE);
     return res;
