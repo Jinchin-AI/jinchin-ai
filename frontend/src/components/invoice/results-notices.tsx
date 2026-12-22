@@ -3,7 +3,7 @@ import { AlertIcon, CheckIcon } from "../icons";
 import { outline, pill } from "./styles";
 
 export type ExcelMessage = { ok: boolean; text: string; /** An Excel file went out: the invoice is finished. */ file?: boolean };
-export type HistoryState = { state: "idle" | "saving" } | { state: "saved"; /** Without a shipment. */ loose?: boolean } | { state: "error"; loose?: boolean; message: string; /** The codes are saved; only the shipment is not registered. */ shipment?: boolean };
+export type HistoryState = { state: "idle" | "saving" | "saved" } | { state: "error"; message: string; /** The codes are saved; only the shipment is not registered. */ shipment?: boolean };
 
 /** Shown when classification stopped before every product had a code. */
 export function IncompleteNotice({ batch, warning, onRetry }: { batch: Batch; warning?: string; onRetry: () => void }) {
@@ -31,8 +31,7 @@ export function ExportStatus({
   onRetry: () => void;
   onNew: () => void;
 }) {
-  const loose = history.state === "saved" && history.loose;
-  const shown = excel || loose || history.state === "error";
+  const shown = excel || history.state === "error";
   return (
     <div aria-live="polite" className={shown ? "flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-brand/[0.07] px-5 py-3.5 text-sm" : "sr-only"}>
       <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
@@ -40,11 +39,6 @@ export function ExportStatus({
           <p className={`flex items-start gap-2 font-semibold ${excel.ok ? "text-brand" : "text-warn"}`}>
             {excel.ok ? <CheckIcon className="mt-0.5 size-4 shrink-0" /> : <AlertIcon className="mt-0.5 size-4 shrink-0" />}
             {excel.text}
-          </p>
-        )}
-        {loose && (
-          <p className="flex items-start gap-2 font-semibold text-brand">
-            <CheckIcon className="mt-0.5 size-4 shrink-0" /> Түүхэнд хадгаллаа. Ачаа үүсээгүй.
           </p>
         )}
         {history.state === "error" && (

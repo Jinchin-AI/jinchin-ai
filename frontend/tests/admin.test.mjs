@@ -41,7 +41,7 @@ const shipOf = async (id) => (await ships.listShipments(A.admin)).find((s) => s.
 before(async () => {
   A.admin = await users.createCompany({ company: "A", name: "Админ", email: "admin@a.test", password: "password1" });
   for (const [key, role] of [["senior", "senior"], ["broker", "broker"], ["broker2", "broker"], ["sales", "sales"], ["client", "client"]]) {
-    A[key] = await users.addUser(A.admin.companyId, { name: key, email: `${key}@a.test`, role, password: "password1", ...(role === "client" && { newClient: key }) });
+    A[key] = await users.addUser(A.admin.companyId, { name: key, email: `${key}@a.test`, role, password: "password1" });
   }
   B = await users.createCompany({ company: "B", name: "B", email: "admin@b.test", password: "password1" });
 });

@@ -56,7 +56,7 @@ test("a dashboard lists only panels and buttons its role has permission for", ()
 
 test("running the company and working on its goods are two rights", () => {
   for (const p of ["classify", "approve", "review", "track", "assign", "quote", "customers"]) assert.ok(!can("admin", p), p);
-  for (const page of ["/invoice", "/quotes", "/customers"]) assert.ok(!canOpen("admin", page), page);
+  for (const page of ["/invoice", "/lookup", "/quotes", "/customers"]) assert.ok(!canOpen("admin", page), page);
   for (const page of ["/users", "/audit", "/company", "/queue", "/shipments", "/history"]) assert.ok(canOpen("admin", page), page);
   assert.ok(!canResolve("admin", "client"));
   for (const role of WORK_ROLES) {

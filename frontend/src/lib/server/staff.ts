@@ -5,7 +5,7 @@ import type { Actor } from "./decisions-store";
 import { newPassword } from "./password";
 import { handOver, listShipments } from "./shipments-store";
 import { signInvite } from "./token";
-import { addClient, addUser, getUser, joined, listClients, listUsers, setClient, setAccess, setActive, setPassword, UserError, type User } from "./users";
+import { addUser, getUser, joined, listUsers, setAccess, setActive, setPassword, UserError, type User } from "./users";
 
 export type Access = { role: Role; admin: boolean };
 export type Member = {
@@ -17,9 +17,6 @@ export type Member = {
   active: boolean;
   joined: boolean;
   lastLoginAt: string | null;
-  /** A client user's company. */
-  clientId: string | null;
-  clientName: string | null;
   createdAt: string;
   /** Open shipments in their name. */
   open: number;
@@ -36,7 +33,7 @@ const openOf = async (actor: Actor) => Map.groupBy((await listShipments(actor)).
 export async function listMembers(actor: Actor): Promise<Member[]> {
   mayManage(actor);
   const [users, open] = await Promise.all([listUsers(actor.companyId), openOf(actor)]);
-  return users.map((u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, admin: u.admin, active: u.active, joined: joined(u), lastLoginAt: u.lastLoginAt, clientId: u.clientId, clientName: u.clientName, createdAt: u.createdAt, open: open.get(u.id)?.length ?? 0, version: u.sessionVersion }));
+  return users.map((u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, admin: u.admin, active: u.active, joined: joined(u), lastLoginAt: u.lastLoginAt, createdAt: u.createdAt, open: open.get(u.id)?.length ?? 0, version: u.sessionVersion }));
 }
 
 async function member(actor: Actor, id: string): Promise<User> {
@@ -47,7 +44,7 @@ async function member(actor: Actor, id: string): Promise<User> {
 }
 
 /** Nobody sees the password this makes; the link lets the person choose their own. */
-export async function invite(actor: Actor, input: { name: string; email: string; role: Role; admin: boolean; /** A client user's company: one there is, or a new one. */ clientId?: string; newClient?: string }): Promise<{ user: User; token: string }> {
+export async function invite(actor: Actor, input: { name: string; email: string; role: Role; admin: boolean }): Promise<{ user: User; token: string }> {
   mayManage(actor);
   if (input.role === "client" ? input.admin : input.role === "admin" && !input.admin) throw new UserError("Эрхээ сонгоно уу.");
   const user = await addUser(actor.companyId, { ...input, password: newPassword() });
@@ -80,26 +77,6 @@ export async function changeAccess(actor: Actor, id: string, access: Access, ver
   const next = can(access, "approve") ? null : await successor(actor, u, to);
   await setAccess(actor.companyId, id, access, version);
   return { name: u.name, from: roleLabel(u), to: roleLabel(access), moved: next && (await pass(actor, u, next)) };
-}
-
-/** A client user goes to another client company's workspace, and is signed out. */
-export async function moveClient(actor: Actor, id: string, clientId: string, version: number): Promise<{ name: string; from: string | null; to: string } | null> {
-  const u = await member(actor, id);
-  if (u.clientId === clientId) return null;
-  await setClient(actor.companyId, id, clientId, version);
-  return { name: u.name, from: u.clientName, to: (await getUser(id))!.clientName ?? "" };
-}
-
-/** The client companies, with how many people of each can sign in. */
-export async function clientCompanies(actor: Actor): Promise<{ id: string; name: string; people: number }[]> {
-  mayManage(actor);
-  const [clients, users] = await Promise.all([listClients(actor.companyId), listUsers(actor.companyId)]);
-  return clients.map((c) => ({ ...c, people: users.filter((u) => u.clientId === c.id && u.active).length }));
-}
-
-export async function openClient(actor: Actor, name: string): Promise<string> {
-  mayManage(actor);
-  return (await addClient(actor.companyId, name)).name;
 }
 
 export async function closeAccess(actor: Actor, id: string, version: number, to?: string): Promise<{ name: string; moved: Moved }> {

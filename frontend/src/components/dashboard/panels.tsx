@@ -131,7 +131,7 @@ const PANEL: Record<PanelId, (p: { d: DashboardData }) => ReactNode> = {
   tools: () => (
     <Card title="Хэрэгсэл">
       <List>
-        <Item href="/invoice" title="Нэг барааны код олох" detail="Барааны нэрийг бичээд код, татварыг харна" />
+        <Item href="/lookup" title="Нэг барааны код олох" detail="Барааны нэрээр код, татварыг харна" />
         <Item href="/history" title="Код экспортлох" detail="Баталсан кодоо CSV-ээр татна" />
       </List>
     </Card>

@@ -12,10 +12,7 @@ import { INPUT } from "./shipment-forms";
 
 const LABEL = "flex min-w-0 flex-col gap-1.5 text-sm font-medium";
 
-type Firm = { id: string; name: string };
-
-function Fields({ of, firms }: { of: Record<string, string | null | undefined>; /** When registering: the client companies there are. */ firms?: Firm[] }) {
-  const [firm, setFirm] = useState(of.client ?? "");
+function Fields({ of, isNew }: { of: Record<string, string | null | undefined>; isNew?: boolean }) {
   const field = (name: string, label: string, more: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <label className={LABEL}>
       {label}
@@ -24,23 +21,8 @@ function Fields({ of, firms }: { of: Record<string, string | null | undefined>; 
   );
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      {firms && firms.length > 0 && (
-        <label className={`${LABEL} sm:col-span-2`}>
-          Харилцагч компани
-          {/* Made again with the last pick: React resets the form after each try. */}
-          <select key={of.client ?? ""} name="client" defaultValue={of.client ?? ""} onChange={(e) => setFirm(e.target.value)} className={INPUT}>
-            <option value="">Шинэ компани</option>
-            {firms.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name}
-              </option>
-            ))}
-          </select>
-          <span className="text-xs font-normal text-ink/65">Нэг компанийн хүмүүс ачаа, түүхээ хамт харна.</span>
-        </label>
-      )}
-      {field("name", firm ? "Хүний нэр" : "Компани, эсвэл хүний нэр", { required: true })}
-      {firms && field("email", "Имэйл (нэвтрэх хаяг)", { required: true, type: "email" })}
+      {field("name", "Компани, эсвэл хүний нэр", { required: true })}
+      {isNew && field("email", "Имэйл (нэвтрэх хаяг)", { required: true, type: "email" })}
       {field("contact", "Холбоо барих хүн")}
       {field("phone", "Утас", { type: "tel", maxLength: 40 })}
       {field("regNo", "Регистрийн дугаар", { maxLength: 20 })}
@@ -69,7 +51,7 @@ const Said = ({ state }: { state: CustomerState }) => (
   </>
 );
 
-function AddForm({ firms, onClose }: { firms: Firm[]; onClose: () => void }) {
+function AddForm({ onClose }: { onClose: () => void }) {
   const [state, action, pending] = useActionState(addCustomerAction, undefined);
   if (state?.invite) {
     return (
@@ -92,7 +74,7 @@ function AddForm({ firms, onClose }: { firms: Firm[]; onClose: () => void }) {
   }
   return (
     <form action={action} className="flex flex-col gap-4">
-      <Fields of={state?.typed ?? {}} firms={firms} />
+      <Fields of={state?.typed ?? {}} isNew />
       <Said state={state} />
       <div className="flex gap-2">
         <button type="submit" disabled={pending} className={primary}>
@@ -138,14 +120,14 @@ export function InviteButton({ id }: { id: string }) {
 
 export type CustomerRow = Customer & { open: number; late: number; todo: number; quotes: number; last: string | null };
 
-export function CustomerBoard({ rows, firms, now, adding }: { rows: CustomerRow[]; firms: Firm[]; now: number; adding: boolean }) {
+export function CustomerBoard({ rows, now, adding }: { rows: CustomerRow[]; now: number; adding: boolean }) {
   const [add, setAdd] = useState(adding);
   const [q, setQ] = useState("");
   const [only, setOnly] = useState<"todo" | "open" | null>(null);
   // Spaces and dashes in a phone number do not matter.
   const plain = (t: string) => t.toLowerCase().replace(/[\s()\-]/g, "");
   const words = plain(q);
-  const found = rows.filter((c) => !words || [c.name, c.company, c.email, c.contact, c.phone, c.regNo].some((t) => t && plain(t).includes(words)));
+  const found = rows.filter((c) => !words || [c.name, c.email, c.contact, c.phone, c.regNo].some((t) => t && plain(t).includes(words)));
   const is = { todo: (c: CustomerRow) => c.todo > 0, open: (c: CustomerRow) => c.open > 0 };
   const shown = only ? found.filter(is[only]) : found;
   return (
@@ -155,7 +137,7 @@ export function CustomerBoard({ rows, firms, now, adding }: { rows: CustomerRow[
           <h2 id="new" className="mb-4 text-lg font-bold">
             Харилцагч бүртгэх
           </h2>
-          <AddForm firms={firms} onClose={() => setAdd(false)} />
+          <AddForm onClose={() => setAdd(false)} />
         </section>
       ) : (
         <button type="button" onClick={() => setAdd(true)} className={`${primary} self-start`}>
@@ -196,7 +178,7 @@ export function CustomerBoard({ rows, firms, now, adding }: { rows: CustomerRow[
                     <Link href={`/customers/${c.id}`} className="text-[15px] font-semibold break-words underline-offset-4 hover:text-brand hover:underline focus-visible:outline-2 focus-visible:outline-brand">
                       {c.name}
                     </Link>
-                    <span className="block text-[13px] text-ink/65">{[c.company !== c.name && c.company, c.regNo && `Рег. ${c.regNo}`, !c.active ? "эрх хаалттай" : !c.joined && "нэвтэрч үзээгүй"].filter(Boolean).join(" · ")}</span>
+                    <span className="block text-[13px] text-ink/65">{[c.regNo && `Рег. ${c.regNo}`, !c.active ? "эрх хаалттай" : !c.joined && "нэвтэрч үзээгүй"].filter(Boolean).join(" · ")}</span>
                   </th>
                   <td className="px-3 py-3 break-words max-md:p-0">
                     {c.contact && <span className="block">{c.contact}</span>}

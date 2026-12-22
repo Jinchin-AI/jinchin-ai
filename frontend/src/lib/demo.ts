@@ -4,17 +4,12 @@ import type { Role } from "./roles";
 
 export const DEMO_COMPANY = "Туршилтын ложистик ХХК";
 
-/** The client companies the demo brokerage serves: one workspace each. Made-up names. */
-export const DEMO_CLIENTS = ["Импортлогч А ХХК", "Импортлогч Б ХХК"] as const;
-
-/** `client`: the client company a client user belongs to. */
-export const DEMO_PEOPLE: readonly { role: Role; name: string; email: string; client?: (typeof DEMO_CLIENTS)[number] }[] = [
+export const DEMO_PEOPLE: readonly { role: Role; name: string; email: string }[] = [
   { role: "admin", name: "Админ Туршилт", email: "admin@demo.test" },
   { role: "senior", name: "Ахлах Туршилт", email: "senior@demo.test" },
   { role: "broker", name: "Мэдүүлэгч Туршилт", email: "broker@demo.test" },
   { role: "sales", name: "Зохицуулагч Туршилт", email: "sales@demo.test" },
-  { role: "client", name: "Харилцагч Туршилт", email: "client@demo.test", client: "Импортлогч А ХХК" },
-  { role: "client", name: "Харилцагч Б Туршилт", email: "client.b@demo.test", client: "Импортлогч Б ХХК" },
+  { role: "client", name: "Харилцагч Туршилт", email: "client@demo.test" },
 ];
 
 /** Roles the /demo page offers in one click, in the order work flows. Never the admin: anyone can press
@@ -32,7 +27,6 @@ export const DEMO_TASK: Record<Role, string> = {
   admin: "Байгууллага, хэрэглэгчийг удирдах",
 };
 
-/** The account behind a role's button: the first person with that role. */
 export function demoEmail(role: Role, admin = false): string | null {
   return demoRoles(admin).includes(role) ? (DEMO_PEOPLE.find((p) => p.role === role)?.email ?? null) : null;
 }

@@ -3,11 +3,11 @@ import { refresh } from "next/cache";
 import { isRole, roleLabel } from "@/lib/roles";
 import { audit } from "@/lib/server/audit";
 import { requireUser, type SessionUser } from "@/lib/server/auth";
-import { changeAccess, closeAccess, invite, moveClient, openAccess, openClient, renewLink, type Access } from "@/lib/server/staff";
+import { changeAccess, closeAccess, invite, openAccess, renewLink, type Access } from "@/lib/server/staff";
 import { UserError } from "@/lib/server/users";
 
 /** invite: the token of a link with which the person chooses their own password. The administrator passes the link on. */
-export type UserState = { error?: string; done?: string; invite?: string; typed?: { name: string; email: string; client: string; newClient: string } } | undefined;
+export type UserState = { error?: string; done?: string; invite?: string; typed?: { name: string; email: string } } | undefined;
 
 // Who may do what, and what must stay true of the company, is decided in staff.ts and users.ts.
 async function run(work: (me: SessionUser) => Promise<UserState>): Promise<UserState> {
@@ -25,34 +25,15 @@ async function run(work: (me: SessionUser) => Promise<UserState>): Promise<UserS
 const field = (f: FormData, k: string) => String(f.get(k) ?? "");
 
 export async function inviteAction(_: UserState, form: FormData): Promise<UserState> {
-  const typed = { name: field(form, "name"), email: field(form, "email"), client: field(form, "client"), newClient: field(form, "newClient") };
+  const typed = { name: field(form, "name"), email: field(form, "email") };
   const out = await run(async (me) => {
     const role = field(form, "role");
     if (!isRole(role)) return { error: "Эрхээ сонгоно уу." };
-    const { user, token } = await invite(me, { name: typed.name, email: typed.email, ...(role !== "client" ? {} : typed.client === "new" ? { newClient: typed.newClient } : { clientId: typed.client }), role, admin: role === "admin" || (role !== "client" && form.get("admin") === "on") });
+    const { user, token } = await invite(me, { ...typed, role, admin: role === "admin" || (role !== "client" && form.get("admin") === "on") });
     await audit(me, "user_add", user.name, { to: roleLabel(user) });
     return { done: `${user.name} нэмэгдлээ.`, invite: token };
   });
   return out?.error ? { ...out, typed } : out;
-}
-
-/** A new client company, before anyone from it is invited. */
-export async function addClientAction(_: UserState, form: FormData): Promise<UserState> {
-  return run(async (me) => {
-    const name = await openClient(me, field(form, "name"));
-    await audit(me, "client_add", name);
-    return { done: `${name} нэмэгдлээ.` };
-  });
-}
-
-/** Puts a client user in another client company. */
-export async function moveClientAction(id: string, clientId: string, version: number): Promise<UserState> {
-  return run(async (me) => {
-    const did = await moveClient(me, id, String(clientId), Number(version));
-    if (!did) return { done: "Өөрчлөлт алга." };
-    await audit(me, "user_client", did.name, { from: did.from ?? undefined, to: did.to });
-    return { done: `${did.to} компанид шилжлээ.` };
-  });
 }
 
 type Moved = Awaited<ReturnType<typeof closeAccess>>["moved"];

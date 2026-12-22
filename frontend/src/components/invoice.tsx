@@ -411,7 +411,6 @@ export function Invoice() {
       <div className={upload ? "contents" : "flex flex-col gap-5 lg:h-[calc(100svh-var(--top)-51px)] lg:min-h-[560px]"}>
         <div className="relative isolate flex shrink-0 flex-col items-center gap-4 pt-4 text-center sm:pt-[clamp(4px,calc(2.5svh_-_8px),24px)]">
           <div aria-hidden className="pointer-events-none absolute top-[-240px] left-1/2 -z-10 h-[1000px] w-[min(1400px,100vw)] -translate-x-1/2 bg-[radial-gradient(closest-side,var(--glow),transparent)]" />
-          {me?.workspace?.name && <p className="anim-rise -mb-1 rounded-full bg-brand/10 px-3.5 py-1 text-sm font-medium text-brand-strong">Ажлын орчин: {me.workspace.name}</p>}
           <h1 className="anim-rise text-[clamp(34px,min(8.4vw,5.8svh),64px)] leading-[1.06] font-bold tracking-[-0.04em] text-balance">
             Нэхэмжлэхээ оруулаарай.
             <br />

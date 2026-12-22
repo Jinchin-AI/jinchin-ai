@@ -20,9 +20,9 @@ import { getDb } from "./db";
 import { natFor } from "./nat-codes";
 import { isDay } from "../due";
 import { checklist, isPaperKey, paperKey, paperLabel, type PaperMarks } from "../papers";
-import { ALL, DecisionError, listEvents, mineOf, saveRows, scope, workspaceOf, type Actor, type DecisionEvent, type Mine, type Workspace } from "./decisions-store";
+import { DecisionError, listEvents, saveRows, type Actor, type DecisionEvent } from "./decisions-store";
 import { assertStorage, q, remote, rest } from "./rest";
-import { clientLabel, listClients, listUsers, type User } from "./users";
+import { listUsers, type User } from "./users";
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_LINES = 500;
@@ -33,10 +33,7 @@ type Ship = {
   id: string;
   company_id: string;
   created_by: string;
-  /** The person at the client company whom staff deal with. */
   client_id: string | null;
-  /** The client company it belongs to: all its people see it, also after the person above has moved elsewhere. */
-  workspace_id: string | null;
   assigned_to: string | null;
   name: string;
   status: ShipmentStatus;
@@ -61,13 +58,12 @@ type Msg = {
   created_at: string;
   done_at: string | null;
 };
-type Patch = Partial<Pick<Ship, "name" | "lines" | "status" | "assigned_to" | "client_id" | "workspace_id" | "due" | "papers">>;
+type Patch = Partial<Pick<Ship, "name" | "lines" | "status" | "assigned_to" | "client_id" | "due" | "papers">>;
 type Code = { id: string; chosen_code: string; nat_code: string | null; status: string };
 type Saved = Code & { description: string; created_at: string };
 
 type Repo = {
-  /** `of`: a client user's, or one workspace (null: the brokerage's own work); all without it. */
-  list(companyId: string, of?: Mine | { workspace: string | null | undefined }): Promise<Ship[]>;
+  list(companyId: string, clientId: string | null): Promise<Ship[]>;
   get(id: string): Promise<Ship | null>;
   insert(s: Ship): Promise<void>;
   patch(id: string, p: Patch & { updated_at: string }): Promise<void>;
@@ -86,12 +82,10 @@ type Repo = {
   readAnswers(shipmentId: string, replyTo: string, doneAt: string): Promise<void>;
   /** The company's codes still in review, with the role that sent each. */
   inReview(companyId: string): Promise<Map<string, Role>>;
-  /** Codes saved by `userId`, or in the workspace, among `ids`. */
-  codes(companyId: string, userId: string, workspace: string | null, ids: string[]): Promise<Code[]>;
-  /** Everything of a client user's workspace, newest first; for staff, what they saved themselves. */
-  saved(companyId: string, of: Mine): Promise<Saved[]>;
-  /** Puts codes saved by `userId` in a workspace. */
-  stamp(companyId: string, userId: string, workspace: string | null, ids: string[]): Promise<void>;
+  /** Codes saved by `userId`, among `ids`. */
+  codes(companyId: string, userId: string, ids: string[]): Promise<Code[]>;
+  /** Everything `userId` saved, newest first. */
+  savedBy(companyId: string, userId: string): Promise<Saved[]>;
 };
 
 const senders = (rows: Record<string, unknown>[]) => new Map(rows.map((r) => [String(r.id), isRole(r.submitted_role) ? r.submitted_role : "broker"] as const));
@@ -104,19 +98,10 @@ const cells = (p: Patch) => {
 };
 
 const sqlite: Repo = {
-  async list(companyId, of) {
-    const [own, args]: [string, string[]] = !of
-      ? ["", []]
-      : "userId" in of
-        ? ["AND (workspace_id = ? OR (workspace_id IS NULL AND (client_id = ? OR (client_id IS NULL AND created_by = ?))))", [of.clientId ?? "", of.userId, of.userId]]
-        : of.workspace === undefined
-          ? ["", []]
-          : of.workspace === null
-            ? ["AND workspace_id IS NULL", []]
-            : ["AND workspace_id = ?", [of.workspace]];
+  async list(companyId, clientId) {
     return getDb()
-      .prepare(`SELECT * FROM shipments WHERE company_id = ? ${own} ORDER BY updated_at DESC LIMIT ${MAX_LIST}`)
-      .all(companyId, ...args)
+      .prepare(`SELECT * FROM shipments WHERE company_id = ? ${clientId ? "AND (client_id = ? OR (client_id IS NULL AND created_by = ?))" : ""} ORDER BY updated_at DESC LIMIT ${MAX_LIST}`)
+      .all(...(clientId ? [companyId, clientId, clientId] : [companyId]))
       .map(toShip);
   },
   async get(id) {
@@ -125,8 +110,8 @@ const sqlite: Repo = {
   },
   async insert(s) {
     getDb()
-      .prepare("INSERT INTO shipments (id, company_id, created_by, client_id, workspace_id, assigned_to, name, status, lines, due, papers, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(s.id, s.company_id, s.created_by, s.client_id, s.workspace_id, s.assigned_to, s.name, s.status, JSON.stringify(s.lines), s.due, JSON.stringify(s.papers), s.created_at, s.updated_at);
+      .prepare("INSERT INTO shipments (id, company_id, created_by, client_id, assigned_to, name, status, lines, due, papers, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(s.id, s.company_id, s.created_by, s.client_id, s.assigned_to, s.name, s.status, JSON.stringify(s.lines), s.due, JSON.stringify(s.papers), s.created_at, s.updated_at);
   },
   async patch(id, p) {
     const set = cells(p);
@@ -164,20 +149,16 @@ const sqlite: Repo = {
   async inReview(companyId) {
     return senders(getDb().prepare("SELECT id, submitted_role FROM decisions WHERE company_id = ? AND status = 'review'").all(companyId));
   },
-  async codes(companyId, userId, workspace, ids) {
+  async codes(companyId, userId, ids) {
     if (ids.length === 0) return [];
     return getDb()
-      .prepare(`SELECT id, chosen_code, nat_code, status FROM decisions WHERE company_id = ? AND (user_id = ? OR client_id = ?) AND id IN (${ids.map(() => "?").join(",")})`)
-      .all(companyId, userId, workspace, ...ids) as unknown as Code[];
+      .prepare(`SELECT id, chosen_code, nat_code, status FROM decisions WHERE company_id = ? AND user_id = ? AND id IN (${ids.map(() => "?").join(",")})`)
+      .all(companyId, userId, ...ids) as unknown as Code[];
   },
-  async saved(companyId, of) {
+  async savedBy(companyId, userId) {
     return getDb()
-      .prepare(`SELECT id, description, chosen_code, nat_code, status, created_at FROM decisions WHERE company_id = ? AND ${of.clientId ? "(client_id = ? OR (client_id IS NULL AND user_id = ?))" : "user_id = ?"} ORDER BY created_at DESC, rowid DESC LIMIT 1000`)
-      .all(companyId, ...(of.clientId ? [of.clientId] : []), of.userId) as unknown as Saved[];
-  },
-  async stamp(companyId, userId, workspace, ids) {
-    if (ids.length === 0) return;
-    getDb().prepare(`UPDATE decisions SET client_id = ? WHERE company_id = ? AND user_id = ? AND id IN (${ids.map(() => "?").join(",")})`).run(workspace, companyId, userId, ...ids);
+      .prepare("SELECT id, description, chosen_code, nat_code, status, created_at FROM decisions WHERE company_id = ? AND user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1000")
+      .all(companyId, userId) as unknown as Saved[];
   },
 };
 
@@ -185,12 +166,8 @@ const sqlite: Repo = {
 const inParts = (ids: string[]) => Array.from({ length: Math.ceil(ids.length / 80) }, (_, i) => ids.slice(i * 80, (i + 1) * 80));
 
 const supabase: Repo = {
-  async list(companyId, of) {
-    let own = "";
-    if (of && "userId" in of) {
-      const person = `and(workspace_id.is.null,client_id.eq.${q(of.userId)}),and(workspace_id.is.null,client_id.is.null,created_by.eq.${q(of.userId)})`;
-      own = `&or=(${of.clientId ? `workspace_id.eq.${q(of.clientId)},` : ""}${person})`;
-    } else if (of && of.workspace !== undefined) own = of.workspace === null ? "&workspace_id=is.null" : `&workspace_id=eq.${q(of.workspace)}`;
+  async list(companyId, clientId) {
+    const own = clientId ? `&or=(client_id.eq.${q(clientId)},and(client_id.is.null,created_by.eq.${q(clientId)}))` : "";
     return rest<Ship[]>(`app_shipments?company_id=eq.${q(companyId)}${own}&select=*&order=updated_at.desc&limit=${MAX_LIST}`);
   },
   async get(id) {
@@ -237,19 +214,14 @@ const supabase: Repo = {
   async inReview(companyId) {
     return senders(await rest<Record<string, unknown>[]>(`app_decisions?company_id=eq.${q(companyId)}&status=eq.review&select=id,submitted_role&order=created_at.desc&limit=1000`));
   },
-  async codes(companyId, userId, workspace, ids) {
-    const who = workspace ? `or=(user_id.eq.${q(userId)},client_id.eq.${q(workspace)})` : `user_id=eq.${q(userId)}`;
+  async codes(companyId, userId, ids) {
     const found = await Promise.all(
-      inParts(ids).map((p) => rest<Code[]>(`app_decisions?company_id=eq.${q(companyId)}&${who}&id=in.(${p.join(",")})&select=id,chosen_code,nat_code,status`)),
+      inParts(ids).map((p) => rest<Code[]>(`app_decisions?company_id=eq.${q(companyId)}&user_id=eq.${q(userId)}&id=in.(${p.join(",")})&select=id,chosen_code,nat_code,status`)),
     );
     return found.flat();
   },
-  async saved(companyId, of) {
-    const who = of.clientId ? `or=(client_id.eq.${q(of.clientId)},and(client_id.is.null,user_id.eq.${q(of.userId)}))` : `user_id=eq.${q(of.userId)}`;
-    return rest<Saved[]>(`app_decisions?company_id=eq.${q(companyId)}&${who}&select=id,description,chosen_code,nat_code,status,created_at&order=created_at.desc,seq.desc&limit=1000`);
-  },
-  async stamp(companyId, userId, workspace, ids) {
-    for (const p of inParts(ids)) await rest(`app_decisions?company_id=eq.${q(companyId)}&user_id=eq.${q(userId)}&id=in.(${p.join(",")})`, { method: "PATCH", body: { client_id: workspace }, prefer: "return=minimal" });
+  async savedBy(companyId, userId) {
+    return rest<Saved[]>(`app_decisions?company_id=eq.${q(companyId)}&user_id=eq.${q(userId)}&select=id,description,chosen_code,nat_code,status,created_at&order=created_at.desc,seq.desc&limit=1000`);
   },
 };
 
@@ -271,10 +243,10 @@ function cleanLine(v: unknown): ShipmentLine {
   return { decision: (o.decision as string | null) ?? null, description, code: o.code, nat: natFor(o.code, o.nat as string | null), open: o.open === true };
 }
 
-/** The shipment, if this person may see it: anyone in the brokerage, but a client only those of their company. */
+/** The shipment, if this person may see it: anyone in the company, but a client only the ones that are theirs now. */
 async function find(actor: Actor, id: string): Promise<Ship> {
   const s = ID.test(id) ? await repo().get(id) : null;
-  const own = !!s && (s.workspace_id ? s.workspace_id === actor.clientId : (s.client_id ?? s.created_by) === actor.id);
+  const own = !!s && (s.client_id ?? s.created_by) === actor.id;
   if (!s || s.company_id !== actor.companyId || (actor.role === "client" && !own)) throw new DecisionError("Ачаа олдсонгүй.", 404);
   return s;
 }
@@ -312,12 +284,12 @@ function rowId(shipId: string, line: number, l: ShipmentLine): string {
 
 /**
  * The lines of someone who cannot approve codes. What the browser says about a line is not believed: it is settled
- * only if this person's (or their company's) saved code is, or if exactly this product was approved for them with exactly this code.
+ * only if this person's own saved code is, or if exactly this product was approved for them with exactly this code.
  * Any other line is sent to a declarant here, so a shipment never shows a code as ready that nobody checked.
  */
-async function backed(actor: Actor, shipId: string, lines: ShipmentLine[], rows: unknown, ws: Workspace): Promise<ShipmentLine[]> {
-  if (Array.isArray(rows) && rows.length > 0) await saveRows(actor, rows, ws);
-  const saved = await repo().saved(actor.companyId, mineOf(actor));
+async function backed(actor: Actor, shipId: string, lines: ShipmentLine[], rows: unknown): Promise<ShipmentLine[]> {
+  if (Array.isArray(rows) && rows.length > 0) await saveRows(actor, rows);
+  const saved = await repo().savedBy(actor.companyId, actor.id);
   const mine = new Map(saved.map((d) => [d.id, d]));
   const approved = new Map<string, Saved>();
   for (const d of saved) if (d.status !== "review" && !approved.has(memoryKey(d.description))) approved.set(memoryKey(d.description), d);
@@ -331,7 +303,7 @@ async function backed(actor: Actor, shipId: string, lines: ShipmentLine[], rows:
     extra.push({ id, description: l.description, suggested_code: l.code, chosen_code: l.code, status: "review", candidates: [], nat_code: l.nat });
     return { ...l, decision: id, open: true };
   });
-  if (extra.length > 0) await saveRows(actor, extra, ws);
+  if (extra.length > 0) await saveRows(actor, extra);
   return out;
 }
 
@@ -340,9 +312,9 @@ const goods = (lines: ShipmentLine[]) => JSON.stringify(lines.map((l) => [l.desc
 /**
  * Registers an invoice, or updates it with its latest codes. Only the person who sent it can send it again, and one who
  * cannot approve codes sends it once: a declarant works on it from then on, and changes are asked for in a message.
- * It belongs to the company of the client staff chose, otherwise to the workspace that is open. True when new.
+ * True when new.
  */
-export async function putShipment(actor: Actor, input: unknown, open: Workspace = ALL): Promise<boolean> {
+export async function putShipment(actor: Actor, input: unknown): Promise<boolean> {
   if (!can(actor.role, "classify")) throw forbidden();
   const o = (input ?? {}) as Record<string, unknown>;
   if (typeof o.id !== "string" || !ID.test(o.id)) throw bad("id");
@@ -352,8 +324,6 @@ export async function putShipment(actor: Actor, input: unknown, open: Workspace 
   const lines = o.lines.map(cleanLine);
   const note = typeof o.note === "string" ? o.note.trim().slice(0, MAX_TEXT) : "";
   const client = await clientFor(actor, o.clientId);
-  const ws: Workspace = actor.role === "client" ? await workspaceOf(actor, null) : client?.clientId ? { kind: "client", id: client.clientId } : client ? { kind: "own" } : open;
-  const workspace = scope(ws) ?? null;
   const before = await repo().get(o.id);
   if (typeof o.into === "string") {
     // It is a shipment already, or it is another one's: lines must not stand in two places.
@@ -373,36 +343,27 @@ export async function putShipment(actor: Actor, input: unknown, open: Workspace 
     if (later.length > 0 && before.lines.length - later.length !== lines.length) throw bad("мөрүүд");
     let k = 0;
     const all = before.lines.map((l) => (l.invoice ? l : lines[k++]));
-    if (!(await repo().patchIf(before, { name, lines: later.length > 0 ? all : lines, client_id: client === undefined ? undefined : (client?.id ?? null), workspace_id: client === undefined ? undefined : workspace, updated_at: now() }))) throw busy();
-    await stamp(actor.companyId, { ...before, lines: later.length > 0 ? all : lines }, client === undefined ? before.workspace_id : workspace);
+    if (!(await repo().patchIf(before, { name, lines: later.length > 0 ? all : lines, client_id: client, updated_at: now() }))) throw busy();
     return false;
   }
-  const ship: Ship = {
+  await repo().insert({
     id: o.id,
     company_id: actor.companyId,
     created_by: actor.id,
-    client_id: actor.role === "client" ? actor.id : (client?.id ?? null),
-    workspace_id: workspace,
+    client_id: actor.role === "client" ? actor.id : (client ?? null),
     // A declarant's own invoice is their own work.
     assigned_to: actor.role === "broker" ? actor.id : null,
     name,
     status: "new",
-    lines: can(actor.role, "approve") ? lines : await backed(actor, o.id, lines, o.rows, ws),
+    lines: can(actor.role, "approve") ? lines : await backed(actor, o.id, lines, o.rows),
     due: null,
     // It is being made from one.
     papers: { invoice: "in" },
     created_at: now(),
     updated_at: now(),
-  };
-  await repo().insert(ship);
-  await stamp(actor.companyId, ship, workspace);
+  });
   if (note) await write(actor, o.id, { kind: "message", text: note });
   return true;
-}
-
-/** The codes of a shipment belong where it does, so its client company's history and memory hold them. */
-async function stamp(companyId: string, s: Ship, workspace: string | null): Promise<void> {
-  for (const [who, ids] of linesBy(s)) await repo().stamp(companyId, who, workspace, ids);
 }
 
 const busy = () => new DecisionError("Энэ ачааг яг одоо өөр хүн өөрчилсөн байна. Дахин оролдоно уу.", 409);
@@ -436,13 +397,12 @@ export async function shipQuote(actor: Actor, quote: { id: string; name: string;
     status: "review",
     suggested_code: quote.products[i].ai?.suggested_code ?? l.code,
   }));
-  await saveRows(actor, rows, client.clientId ? { kind: "client", id: client.clientId } : { kind: "own" });
+  await saveRows(actor, rows);
   await repo().insert({
     id: quote.id,
     company_id: actor.companyId,
     created_by: actor.id,
-    client_id: client.id,
-    workspace_id: client.clientId,
+    client_id: client,
     assigned_to: to.declarant,
     name: quote.name,
     status: "new",
@@ -461,12 +421,12 @@ async function declarantFor(actor: Actor, id: string): Promise<void> {
 }
 
 /** The client staff chose for an invoice; undefined when nothing was said. */
-async function clientFor(actor: Actor, id: unknown): Promise<User | null | undefined> {
+async function clientFor(actor: Actor, id: unknown): Promise<string | null | undefined> {
   if (id === undefined || !can(actor.role, "track")) return undefined;
   if (id === null || id === "") return null;
   const u = (await byId(actor.companyId)).get(String(id));
   if (!u?.active || u.role !== "client") throw bad("харилцагч");
-  return u;
+  return u.id;
 }
 
 /** An invoice joins a shipment: its lines go to the end, or replace the ones it brought before. */
@@ -485,43 +445,31 @@ async function join(actor: Actor, id: string, invoice: { id: string; name: strin
   const all = mine.length > 0 ? s.lines.map((l) => (l.invoice?.id === invoice.id ? tagged[k++] : l)) : [...s.lines, ...tagged];
   if (all.length > MAX_LINES) throw new DecisionError(`Нэг ачаанд ${MAX_LINES} хүртэл бараа багтана.`, 422);
   if (!(await repo().patchIf(s, { lines: all, updated_at: now() }))) throw busy();
-  await stamp(actor.companyId, { ...s, lines: tagged }, s.workspace_id);
   await begin(actor, s);
   if (mine.length === 0) await write(actor, id, { kind: "invoice", text: invoice.name });
   return mine.length === 0;
 }
 
 /** For the invoice page: the shipments an invoice can join, and the clients it can be for. Staff only. */
-/** `into`: a shipment chosen before, offered whatever workspace is open. */
-export async function shipmentChoices(actor: Actor, ws: Workspace = ALL, into: string | null = null): Promise<{ ships: { id: string; name: string; client: string | null }[]; clients: { id: string; name: string }[] }> {
+export async function shipmentChoices(actor: Actor): Promise<{ ships: { id: string; name: string; client: string | null }[]; clients: { id: string; name: string }[] }> {
   if (!can(actor.role, "track") || !can(actor.role, "approve")) throw forbidden();
-  const [ships, people] = await Promise.all([repo().list(actor.companyId), directory(actor.companyId)]);
-  const of = scope(ws);
+  const [ships, people] = await Promise.all([repo().list(actor.companyId, null), byId(actor.companyId)]);
   return {
     ships: ships
-      .filter((s) => (of === undefined || s.workspace_id === of || s.id === into) && s.status !== "declared" && s.status !== "released" && worksOn(actor, { assignedTo: s.assigned_to }))
-      .map((s) => ({ id: s.id, name: s.name, client: whose(s, people) })),
-    clients: [...people.values()].filter((u) => u.role === "client" && u.active && (ws.kind !== "client" || u.clientId === ws.id)).map((u) => ({ id: u.id, name: clientLabel(u.clientName, u.name)! })),
+      .filter((s) => s.status !== "declared" && s.status !== "released" && worksOn(actor, { assignedTo: s.assigned_to }))
+      .map((s) => ({ id: s.id, name: s.name, client: (s.client_id && people.get(s.client_id)?.name) || null })),
+    clients: [...people.values()].filter((u) => u.role === "client" && u.active).map((u) => ({ id: u.id, name: u.name })),
   };
 }
 
-/** The saved codes of a shipment, by who sent the line. */
-function linesBy(s: Pick<Ship, "lines" | "created_by">): Map<string, string[]> {
-  const by = new Map<string, string[]>();
-  for (const l of s.lines) if (l.decision) by.set(l.by ?? s.created_by, [...(by.get(l.by ?? s.created_by) ?? []), l.decision]);
-  return by;
-}
-
-/** The saved codes of some shipments. Only codes whoever sent the line saved, or their company, so a made-up id shows nothing of anyone else's. */
+/** The saved codes of some shipments. Only codes whoever sent the line saved, so a made-up id shows nothing of anyone else's. */
 async function codesOf(companyId: string, ships: Ship[]): Promise<Map<string, Code>> {
-  const by = new Map<string, { who: string; ws: string | null; ids: Set<string> }>();
-  for (const s of ships) for (const [who, ids] of linesBy(s)) {
-    const key = `${who} ${s.workspace_id}`;
-    const g = by.get(key) ?? { who, ws: s.workspace_id, ids: new Set() };
-    for (const id of ids) g.ids.add(id);
-    by.set(key, g);
+  const by = new Map<string, Set<string>>();
+  for (const s of ships) for (const l of s.lines) if (l.decision) {
+    const who = l.by ?? s.created_by;
+    by.set(who, (by.get(who) ?? new Set()).add(l.decision));
   }
-  const found = await Promise.all([...by.values()].map((g) => repo().codes(companyId, g.who, g.ws, [...g.ids])));
+  const found = await Promise.all([...by].map(([who, ids]) => repo().codes(companyId, who, [...ids])));
   return new Map(found.flat().map((c) => [c.id, c]));
 }
 
@@ -560,7 +508,7 @@ function papersOf(s: Ship, msgs: Msg[]) {
 /** By code, its hand-overs, newest first. */
 type Events = Map<string, DecisionEvent[]>;
 
-function summarize(s: Ship, msgs: Msg[], review: Map<string, Role>, people: People, events: Events, client: boolean): ShipmentSummary {
+function summarize(s: Ship, msgs: Msg[], review: Map<string, Role>, people: Map<string, User>, events: Events, client: boolean): ShipmentSummary {
   const held = s.lines.flatMap((l) => (l.decision && review.has(l.decision) ? [holderOf(review.get(l.decision)!, events.get(l.decision)?.[0]?.kind)] : []));
   const said = (l: ShipmentLine) => {
     const last = l.decision ? events.get(l.decision)?.[0] : undefined;
@@ -586,7 +534,7 @@ function summarize(s: Ship, msgs: Msg[], review: Map<string, Role>, people: Peop
     papers: client ? [] : papersOf(s, msgs),
     due: client ? null : s.due,
     clientId: s.client_id,
-    clientName: whose(s, people),
+    clientName: (s.client_id && people.get(s.client_id)?.name) || null,
     assignedTo: s.assigned_to,
     assignedName: (s.assigned_to && people.get(s.assigned_to)?.name) || null,
     createdBy: s.created_by,
@@ -599,27 +547,15 @@ function summarize(s: Ship, msgs: Msg[], review: Map<string, Role>, people: Peop
 
 const byId = async (companyId: string) => new Map((await listUsers(companyId)).map((u) => [u.id, u]));
 
-/** Everyone in the company, with the names of its client companies. */
-type People = Map<string, User> & { firms: Map<string, string> };
-async function directory(companyId: string): Promise<People> {
-  const [people, clients] = await Promise.all([byId(companyId), listClients(companyId)]);
-  return Object.assign(people, { firms: new Map(clients.map((c) => [c.id, c.name])) });
-}
-
-/** Whose goods: the client company, and the person there when that is another name. */
-const whose = (s: Pick<Ship, "client_id" | "workspace_id">, people: People): string | null =>
-  clientLabel(s.workspace_id && people.firms.get(s.workspace_id), s.client_id && people.get(s.client_id)?.name);
-
-/** Staff read the workspace they ask for; a client always only their own. */
-export async function listShipments(actor: Actor, ws: Workspace = ALL): Promise<ShipmentSummary[]> {
+export async function listShipments(actor: Actor): Promise<ShipmentSummary[]> {
   const client = actor.role === "client";
-  const listed = repo().list(actor.companyId, client ? mineOf(actor) : { workspace: scope(ws) });
+  const listed = repo().list(actor.companyId, client ? actor.id : null);
   const [ships, msgs, review, people, events] = await Promise.all([
     listed,
     // For a client, other clients' messages are never even read.
     client ? listed.then((l) => repo().messages(actor.companyId, l.map((s) => s.id))) : repo().messages(actor.companyId),
     repo().inReview(actor.companyId),
-    directory(actor.companyId),
+    byId(actor.companyId),
     client ? [] : listEvents(actor.companyId),
   ]);
   const byCode = Map.groupBy(events, (e) => e.decision_id);
@@ -633,7 +569,7 @@ export async function getShipment(actor: Actor, id: string): Promise<ShipmentDet
   const [msgs, code, people, all, events] = await Promise.all([
     repo().messages(actor.companyId, [id]),
     codesOf(actor.companyId, [s]),
-    directory(actor.companyId),
+    byId(actor.companyId),
     repo().inReview(actor.companyId),
     client ? [] : listEvents(actor.companyId),
   ]);
@@ -698,10 +634,10 @@ function activityOf(s: Ship, msgs: Msg[], events: Events, people: Map<string, Us
 /** One product a client sent, as their history shows it. */
 export type ClientProduct = { key: string; description: string; code: string; nat: string | null; checking: boolean; at: string; ship: { id: string; name: string } | null };
 
-/** A client company's products with their final codes, newest first: those of their shipments, then single products they asked about. */
+/** A client's own products with their final codes, newest first: those of their shipments, then single products they asked about. */
 export async function clientProducts(actor: Actor): Promise<ClientProduct[]> {
-  const ships = await repo().list(actor.companyId, mineOf(actor));
-  const [saved, codes] = await Promise.all([repo().saved(actor.companyId, mineOf(actor)), codesOf(actor.companyId, ships)]);
+  const ships = await repo().list(actor.companyId, actor.id);
+  const [saved, codes] = await Promise.all([repo().savedBy(actor.companyId, actor.id), codesOf(actor.companyId, ships)]);
   const inShips = ships.flatMap((s) =>
     s.lines.map((l, i): ClientProduct => ({ key: `${s.id}-${i}`, description: l.description, ...codeNow(l, codes), at: s.created_at, ship: { id: s.id, name: s.name } })),
   );
@@ -756,7 +692,7 @@ export async function assignTo(actor: Actor, id: string, userId: string | null):
 export async function handOver(actor: Actor, from: string, to: string | null): Promise<number> {
   if (!can(actor, "users")) throw forbidden();
   if (to) await declarantFor(actor, to);
-  const open = (await repo().list(actor.companyId)).filter((s) => s.assigned_to === from && s.status !== "released");
+  const open = (await repo().list(actor.companyId, null)).filter((s) => s.assigned_to === from && s.status !== "released");
   let n = 0;
   for (const s of open) {
     // Given to someone else in the meantime: it stays with them.
@@ -774,14 +710,13 @@ export async function handOver(actor: Actor, from: string, to: string | null): P
 export async function setClient(actor: Actor, id: string, userId: string | null): Promise<Was> {
   if (!can(actor.role, "assign")) throw forbidden();
   const s = await find(actor, id);
-  const people = await directory(actor.companyId);
-  const u = userId ? people.get(userId) : null;
-  if (userId && (!u?.active || u.role !== "client")) throw bad("харилцагч");
-  // Another client: first their predecessor stops seeing the codes, then the shipment moves.
-  const workspace = u?.clientId ?? null;
-  await stamp(actor.companyId, s, workspace);
-  await repo().patch(id, { client_id: userId, workspace_id: workspace, updated_at: now() });
-  return { name: s.name, from: whose(s, people) };
+  const people = await byId(actor.companyId);
+  if (userId) {
+    const u = people.get(userId);
+    if (!u?.active || u.role !== "client") throw bad("харилцагч");
+  }
+  await repo().patch(id, { client_id: userId, updated_at: now() });
+  return { name: s.name, from: (s.client_id && people.get(s.client_id)?.name) || null };
 }
 
 /** The day it has to be finished; null takes it off. */
@@ -814,7 +749,7 @@ export async function askPapers(actor: Actor, id: string, keys: unknown): Promis
   if (!Array.isArray(keys) || keys.length === 0 || !keys.every(isPaperKey)) throw bad("бичиг баримт");
   if (!can(actor.role, "track")) throw forbidden();
   const s = await find(actor, id);
-  if (!s.client_id && !s.workspace_id) throw new DecisionError("Энэ ачаанд харилцагч сонгоогүй байна. Эхлээд харилцагчийг нь сонгоно уу.", 422);
+  if (!s.client_id) throw new DecisionError("Энэ ачаанд харилцагч сонгоогүй байна. Эхлээд харилцагчийг нь сонгоно уу.", 422);
   await begin(actor, s);
   let n = 0;
   for (const key of new Set(keys)) if (await request(actor, id, paperLabel(key))) n++;
@@ -855,7 +790,7 @@ export async function addMessage(actor: Actor, id: string, kind: "message" | "do
 
 async function askOn(actor: Actor, s: Ship, line: number | null, text: string): Promise<void> {
   // Nobody could answer it.
-  const client = s.workspace_id ?? s.client_id ?? ((await byId(actor.companyId)).get(s.created_by)?.role === "client" ? s.created_by : null);
+  const client = s.client_id ?? ((await byId(actor.companyId)).get(s.created_by)?.role === "client" ? s.created_by : null);
   if (!client) throw new DecisionError("Энэ ачаанд харилцагч сонгоогүй байна. Эхлээд харилцагчийг нь сонгоно уу.", 422);
   await begin(actor, s);
   await write(actor, s.id, { kind: "question", text, line });
@@ -923,7 +858,7 @@ const placeOf = async (companyId: string, decision: string) => {
 /** By saved code, for every code that belongs to a shipment. Staff who check codes only. */
 export async function threads(actor: Actor): Promise<Record<string, Thread>> {
   if (!can(actor, "queue")) throw forbidden();
-  const [ships, msgs, people] = await Promise.all([repo().list(actor.companyId), repo().messages(actor.companyId), directory(actor.companyId)]);
+  const [ships, msgs, people] = await Promise.all([repo().list(actor.companyId, null), repo().messages(actor.companyId), byId(actor.companyId)]);
   const of = Map.groupBy(msgs.toReversed(), (m) => m.shipment_id);
   return Object.fromEntries(
     ships.flatMap((s) =>
@@ -933,7 +868,7 @@ export async function threads(actor: Actor): Promise<Record<string, Thread>> {
         const asked = all
           .filter((m) => m.kind === "question" && m.line === i)
           .map((m) => ({ id: m.id, text: m.text, open: !m.done_at, answers: all.filter((a) => a.reply_to === m.id).map((a) => a.text) }));
-        return [[l.decision, { shipId: s.id, shipName: s.name, clientName: whose(s, people), assignedTo: s.assigned_to, assignedName: (s.assigned_to && people.get(s.assigned_to)?.name) || null, client: !!s.client_id || !!s.workspace_id || people.get(s.created_by)?.role === "client", asked }] as const];
+        return [[l.decision, { shipId: s.id, shipName: s.name, clientName: (s.client_id && people.get(s.client_id)?.name) || null, assignedTo: s.assigned_to, assignedName: (s.assigned_to && people.get(s.assigned_to)?.name) || null, client: !!s.client_id || people.get(s.created_by)?.role === "client", asked }] as const];
       }),
     ),
   );

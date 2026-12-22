@@ -3,7 +3,7 @@
 import type { Decision } from "../decisions";
 import { can, holderOf, type EventKind } from "../roles";
 import type { ChangeReason, EscalateReason, MissingFact } from "../review-reasons";
-import { ALL, DecisionError, escalateRow, listEvents, listRows, resolveRow, returnRow, seeEvents, type Actor, type DecisionEvent, type Words, type Workspace } from "./decisions-store";
+import { DecisionError, escalateRow, listEvents, listRows, resolveRow, returnRow, seeEvents, type Actor, type DecisionEvent, type Words } from "./decisions-store";
 import { askAbout, closeQuestions, threads, workplace, type Thread } from "./shipments-store";
 import { natFor } from "./nat-codes";
 import { riskOf, type Risk } from "./risk";
@@ -35,13 +35,12 @@ const talkOf = (events: DecisionEvent[], names: Map<string, string>): Handover[]
 /** Who handed it to a senior. */
 const askerOf = (d: Decision, events: DecisionEvent[]) => events.find((e) => e.kind === "escalate")?.user_id ?? (d.submitted_role === "broker" ? d.user_id : null);
 
-/** `ws`: only the codes of one workspace. */
-export async function review(actor: Actor, ws: Workspace = ALL): Promise<Review> {
+export async function review(actor: Actor): Promise<Review> {
   if (!can(actor, "queue")) throw forbidden();
   // Read as a senior reads: a declarant's own list leaves out what they handed up.
-  const [rows, events, ships, people] = await Promise.all([listRows({ ...actor, role: "senior" }, undefined, 1000, ws), listEvents(actor.companyId), threads(actor), listUsers(actor.companyId)]);
+  const [rows, events, ships, people] = await Promise.all([listRows({ ...actor, role: "senior" }, undefined, 1000), listEvents(actor.companyId), threads(actor), listUsers(actor.companyId)]);
   // Old codes still open can lie beyond the newest thousand rows.
-  const open = new Map((await listRows({ ...actor, role: "senior" }, "review", 1000, ws)).map((d) => [d.id, d]));
+  const open = new Map((await listRows({ ...actor, role: "senior" }, "review", 1000)).map((d) => [d.id, d]));
   const names = new Map(people.map((u) => [u.id, u.name]));
   /** Can still finish what they started; the codes of someone who left are any declarant's. */
   const works = new Set(people.filter((u) => u.active && can(u, "review")).map((u) => u.id));
@@ -113,14 +112,12 @@ export type HistoryRow = {
   checkedAt: string | null;
   note: string | null;
   ship: { id: string; name: string } | null;
-  /** The client company it was for. */
-  client: string | null;
 };
 export const HISTORY_ROWS = 1000;
 
-export async function historyRows(actor: Actor, ws: Workspace = ALL): Promise<HistoryRow[]> {
+export async function historyRows(actor: Actor): Promise<HistoryRow[]> {
   if (!can(actor.role, "history") || actor.role === "client") throw forbidden();
-  const [rows, events, ships] = await Promise.all([listRows(actor, undefined, HISTORY_ROWS, ws), listEvents(actor.companyId), can(actor, "queue") ? threads(actor) : ({} as Record<string, Thread>)]);
+  const [rows, events, ships] = await Promise.all([listRows(actor, undefined, HISTORY_ROWS), listEvents(actor.companyId), can(actor, "queue") ? threads(actor) : ({} as Record<string, Thread>)]);
   const last = new Map<string, EventKind>();
   for (const e of events) if (!last.has(e.decision_id)) last.set(e.decision_id, e.kind);
   return rows.map((d) => ({
@@ -138,6 +135,5 @@ export async function historyRows(actor: Actor, ws: Workspace = ALL): Promise<Hi
     checkedAt: d.resolved_at,
     note: d.note,
     ship: ships[d.id] ? { id: ships[d.id].shipId, name: ships[d.id].shipName } : null,
-    client: d.client_name ?? null,
   }));
 }

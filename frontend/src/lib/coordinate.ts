@@ -36,7 +36,7 @@ export function shipTodos(s: ShipmentSummary, now: number): Todo[] {
   if (due === "late" || due === "soon") add("late", `Хугацаа: ${dueText(s.due!, now)}`, "Нээх");
   if (s.unanswered) add("reply", `Мессеж: «${s.unanswered}»`, "Хариулах");
   if (s.shipAnswers > 0) add("reply", `Асуултад хариулсан: ${s.shipAnswers}`, "Үзэх");
-  if (!s.clientId && !s.clientName) add("setup", "Харилцагч сонгоогүй", "Сонгох");
+  if (!s.clientId) add("setup", "Харилцагч сонгоогүй", "Сонгох");
   if (!s.assignedTo) add("setup", "Мэдүүлэгч хуваарилаагүй", "Хуваарилах");
   if (s.status !== "declared") {
     const told = s.papers.filter((p) => p.state === "told").length + s.needs.filter((n) => n.kind === "document" && n.told && !s.papers.some((p) => p.messageId === n.id)).length;
