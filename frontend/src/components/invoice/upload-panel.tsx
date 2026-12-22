@@ -10,10 +10,10 @@ export type UploadInfo = { sheet: ParsedSheet; file: File; column: number; skipH
 
 const select =
   "max-w-full truncate rounded-xl border border-ink/20 bg-paper px-3 py-2 text-sm font-semibold text-ink focus:border-brand focus:outline-2 focus:outline-brand/25";
-const start = `${pill} cursor-pointer bg-brand px-8 py-3.5 text-base text-on-brand hover:bg-brand-strong`;
+const start = `${pill} cursor-pointer bg-brand px-8 py-3.5 text-base text-on-brand hover:bg-brand-strong @max-[420px]:px-5 @max-[420px]:py-2.5 @max-[420px]:text-sm`;
 
 /** The start: drop a file, or type a product. A file that needs a look stops here with its one question. */
-export function UploadPanel({ upload, changeUpload, uploadError, failedFile, reading, notes, itemCount, tooMany, fileRef, handleFile, onText, onRun, onClear }: {
+export function UploadPanel({ upload, changeUpload, uploadError, failedFile, reading, notes, itemCount, tooMany, fileRef, handleFile, onText, onRun, onClear, fill = false }: {
   upload: UploadInfo | null;
   changeUpload: (patch: Partial<UploadInfo>) => void;
   uploadError: string | null;
@@ -28,12 +28,16 @@ export function UploadPanel({ upload, changeUpload, uploadError, failedFile, rea
   onText: (text: string) => void;
   onRun: () => void;
   onClear: () => void;
+  /** The start page on a laptop: fill the height left under the heading, the ring as large as fits. */
+  fill?: boolean;
 }) {
   const [dragging, setDragging] = useState(false);
   const [typed, setTyped] = useState("");
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className={fill ? "flex flex-col gap-5 lg:min-h-0 lg:flex-1 lg:gap-3" : "flex flex-col gap-5"}>
+      {/* In fill mode this box is the height left for the ring; the ring is its shorter side. */}
+      <div className={fill ? "lg:flex lg:min-h-0 lg:flex-1 lg:items-center lg:justify-center lg:[container-type:size]" : "contents"}>
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -53,7 +57,7 @@ export function UploadPanel({ upload, changeUpload, uploadError, failedFile, rea
                 dragging ? "border-brand bg-brand/[0.06]" : "border-ink/20 bg-paper"
               }`
             // The whole ring fits under the heading on a laptop screen; below 400px the card would cover its dots.
-            : "@container relative mx-auto w-[min(720px,100%,max(400px,calc(77svh_-_133px)))]"
+            : `@container relative mx-auto w-[min(720px,100%,max(400px,calc(77svh_-_133px)))] ${fill ? "lg:w-[min(720px,100cqw,100cqh)]" : ""}`
         }
       >
         <input
@@ -75,15 +79,15 @@ export function UploadPanel({ upload, changeUpload, uploadError, failedFile, rea
             <div className="relative mx-auto aspect-square w-full max-sm:w-[82%]">
               <IdleRing />
             </div>
-            <div className="absolute top-1/2 left-1/2 w-[min(340px,56%)] -translate-x-1/2 -translate-y-1/2 max-sm:relative max-sm:top-auto max-sm:left-auto max-sm:mx-auto max-sm:-mt-24 max-sm:w-full max-sm:translate-x-0 max-sm:translate-y-0">
+            <div className="absolute top-1/2 left-1/2 w-[min(340px,56%)] -translate-x-1/2 @max-[420px]:w-[62%] -translate-y-1/2 max-sm:relative max-sm:top-auto max-sm:left-auto max-sm:mx-auto max-sm:-mt-24 max-sm:w-full max-sm:translate-x-0 max-sm:translate-y-0">
               <div
-                className={`anim-rise flex flex-col items-center gap-3 rounded-[28px] bg-paper px-6 py-7 text-center @max-[560px]:gap-2 @max-[560px]:py-5 shadow-[var(--shadow-lift)] transition-shadow ${dragging ? "ring-2 ring-brand" : ""}`}
+                className={`anim-rise flex flex-col items-center gap-3 rounded-[28px] bg-paper px-6 py-7 text-center @max-[560px]:gap-2 @max-[560px]:py-5 @max-[420px]:gap-1.5 @max-[420px]:rounded-[22px] @max-[420px]:px-4 @max-[420px]:py-4 shadow-[var(--shadow-lift)] transition-shadow ${dragging ? "ring-2 ring-brand" : ""}`}
                 style={{ animationDelay: "160ms" }}
               >
-                <span className="flex size-13 items-center justify-center rounded-full bg-brand/10 text-brand @max-[560px]:size-10">
+                <span className="flex size-13 items-center justify-center rounded-full bg-brand/10 text-brand @max-[560px]:size-10 @max-[420px]:hidden">
                   <UploadIcon className="size-6" />
                 </span>
-                <p className="text-[17px] font-semibold tracking-[-0.015em] text-balance @max-[560px]:text-base">Нэхэмжлэхээ энд оруулна уу</p>
+                <p className="text-[17px] font-semibold tracking-[-0.015em] text-balance @max-[560px]:text-base @max-[420px]:text-sm">Нэхэмжлэхээ энд оруулна уу</p>
                 <div className="order-last mt-1 flex flex-wrap items-center justify-center gap-2">
                   <label htmlFor="invoice-file" className={`${start} peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand`}>
                     Файл сонгох
@@ -108,13 +112,14 @@ export function UploadPanel({ upload, changeUpload, uploadError, failedFile, rea
                     Зураг авах
                   </label>
                 </div>
-                <p role="status" className="text-sm text-balance text-ink/65">
+                <p role="status" className="text-sm text-balance text-ink/65 @max-[420px]:text-xs">
                   {reading ?? "Excel, CSV, PDF эсвэл зураг"}
                 </p>
               </div>
             </div>
           </>
         )}
+      </div>
       </div>
 
       {uploadError && (
@@ -130,9 +135,11 @@ export function UploadPanel({ upload, changeUpload, uploadError, failedFile, rea
 
       {!upload && (
         <>
-          <p className="-mt-1 text-center text-[13px] text-ink/60">Цэг бүр нэг БТКУС код. Нийт 5,613.</p>
+          <p className="-mt-1 shrink-0 text-center text-[13px] text-ink/60">Цэг бүр нэг БТКУС код. Нийт 5,613.</p>
+          {/* The other ways in share one row, so the start still fits one screen. */}
+          <div className="flex shrink-0 flex-col items-center gap-x-5 gap-y-3 sm:flex-row sm:justify-center">
           <form
-            className="relative mx-auto w-full max-w-[560px]"
+            className="relative w-full max-w-[460px]"
             onSubmit={(e) => {
               e.preventDefault();
               if (typed.trim() && !reading) onText(typed);
@@ -158,10 +165,11 @@ export function UploadPanel({ upload, changeUpload, uploadError, failedFile, rea
               </button>
             )}
           </form>
-          <button type="button" onClick={() => onText(sampleLines())} className="self-center text-sm font-semibold text-brand underline-offset-4 hover:underline">
+          <button type="button" onClick={() => onText(sampleLines())} className="shrink-0 text-sm font-semibold text-brand underline-offset-4 hover:underline">
             Жишээ бараагаар туршиж үзэх
           </button>
-          <p className="flex items-center justify-center gap-2 text-sm text-ink/65">
+          </div>
+          <p className="flex shrink-0 items-center justify-center gap-2 text-sm text-ink/65">
             <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
               <rect x="5" y="11" width="14" height="9" rx="2.5" />
               <path d="M8 11V8a4 4 0 0 1 8 0v3" />
