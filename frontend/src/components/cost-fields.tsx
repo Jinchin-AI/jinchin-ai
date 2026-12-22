@@ -9,11 +9,15 @@ import { COUNTRY_OPTIONS } from "@/lib/origin";
 export const NO_SETTINGS: CostSettings = { currency: null, fx: null, origin: null, certificate: false, freight: "" };
 
 const field =
-  "tabular w-full min-w-0 rounded-lg border bg-paper px-2.5 py-1.5 text-sm text-ink placeholder:text-ink/40 focus:border-brand focus:outline-2 focus:outline-brand/25";
+  "tabular w-full min-w-0 rounded-lg border bg-paper px-2.5 py-1.5 text-sm text-ink placeholder:text-ink/65 focus:border-brand focus:outline-2 focus:outline-brand/25";
 
 /** The saved customs exchange rates at first, then today's when gaali.mn answers. */
-export function useFx(): Fx {
-  const [fx, setFx] = useState(savedFx);
+/** The saved rates until today's arrive. */
+export const useFx = (): Fx => useTodayFx() ?? savedFx;
+
+/** Null until it is known which rates apply: today's, or the saved ones when gaali.mn does not answer. */
+export function useTodayFx(): Fx | null {
+  const [fx, setFx] = useState<Fx | null>(null);
   useEffect(() => {
     let alive = true;
     todayFx().then((f) => {
@@ -34,7 +38,7 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
         {label}
       </label>
       {children(id)}
-      {hint && <span className="text-[11px] leading-4 text-ink/55">{hint}</span>}
+      {hint && <span className="text-[11px] leading-4 text-ink/65">{hint}</span>}
     </div>
   );
 }

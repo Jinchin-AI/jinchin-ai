@@ -197,7 +197,7 @@ export function AskScreen({ r, i, n, total, busy, error, done, onReply, onConfir
                 );
               })}
             </div>
-            {ask.kind === "fact" && root && <p className="mt-3 text-center text-[13px] text-ink/60">Хариултаас тань хамаарч код өөрчлөгдөж болно.</p>}
+            {ask.kind === "fact" && root && <p className="mt-3 text-center text-[13px] text-ink/65">Хариултаас тань хамаарч код өөрчлөгдөж болно.</p>}
           </div>
         )}
 
@@ -215,7 +215,7 @@ export function AskScreen({ r, i, n, total, busy, error, done, onReply, onConfir
               disabled={waiting}
               aria-label="Өөр хариулт"
               placeholder={ask.options.length ? "Өөр хариулт" : "Хариултаа бичнэ үү"}
-              className="w-full rounded-2xl border border-ink/20 bg-paper py-3.5 pr-14 pl-5 text-[15px] placeholder:text-ink/55 focus:border-brand focus:outline-2 focus:outline-brand/25"
+              className="w-full rounded-2xl border border-ink/20 bg-paper py-3.5 pr-14 pl-5 text-[15px] placeholder:text-ink/65 focus:border-brand focus:outline-2 focus:outline-brand/25"
             />
             {own.trim() && !waiting && (
               <button type="submit" aria-label="Хариулах" className="absolute top-1/2 right-2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full bg-brand text-on-brand hover:bg-brand-strong">
@@ -245,7 +245,7 @@ export function AskScreen({ r, i, n, total, busy, error, done, onReply, onConfir
                 </svg>
               )}
               {esc.ask}
-              {esc.hint && <span className="font-normal text-ink/60">· {esc.hint}</span>}
+              {esc.hint && <span className="font-normal text-ink/65">· {esc.hint}</span>}
             </button>
           )}
           {onSupplier && (

@@ -85,7 +85,7 @@ test("a review that someone else already resolved", async () => {
     assert.equal(init.method, "PATCH");
     return Response.json({ detail: "Энэ барааг аль хэдийн хянасан байна. Жагсаалтаа шинэчилнэ үү." }, { status: 409 });
   };
-  await assert.rejects(resolveDecision(newId(), "610910", null), (e) => e instanceof StorageError && /аль хэдийн хянасан/.test(e.message));
+  await assert.rejects(resolveDecision(newId(), "610910", "61091000", null), (e) => e instanceof StorageError && /аль хэдийн хянасан/.test(e.message));
 });
 
 test("list and memory ask the server and keep the newest code per description", async () => {
@@ -114,7 +114,7 @@ test("a server that never answers: every call stops waiting", async () => {
   globalThis.fetch = () => new Promise(() => {});
   const hold = setTimeout(() => {}, 5000); // AbortSignal.timeout alone does not keep Node running
   try {
-    for (const call of [() => listDecisions(), () => loadMemory(), () => resolveDecision(newId(), "610910", null), () => saveDecisions([toSave([row("ready")], {}, [])[0].decision])])
+    for (const call of [() => listDecisions(), () => loadMemory(), () => resolveDecision(newId(), "610910", "61091000", null), () => saveDecisions([toSave([row("ready")], {}, [])[0].decision])])
       await assert.rejects(call(), (e) => e instanceof StorageError && /хариу өгсөнгүй/.test(e.message));
   } finally {
     clearTimeout(hold);

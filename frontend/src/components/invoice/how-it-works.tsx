@@ -15,7 +15,7 @@ export function HowItWorks() {
       <ol className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
         {STEPS.map((s, k) => (
           <li key={s.title} className="flex flex-col gap-2.5 rounded-[22px] bg-paper p-5 shadow-[var(--shadow)]">
-            <span className="tabular flex size-[30px] items-center justify-center rounded-full bg-brand/10 text-sm font-bold text-brand">{k + 1}</span>
+            <span className="tabular flex size-[30px] items-center justify-center rounded-full bg-brand/10 text-sm font-bold text-brand-strong">{k + 1}</span>
             <span className="text-lg font-bold tracking-[-0.02em]">{s.title}</span>
             <span className="text-[15px] leading-relaxed text-ink/65">{s.text}</span>
           </li>

@@ -84,7 +84,7 @@ export function UploadPanel({ upload, changeUpload, uploadError, failedFile, rea
                 className={`anim-rise flex flex-col items-center gap-3 rounded-[28px] bg-paper px-6 py-7 text-center @max-[560px]:gap-2 @max-[560px]:py-5 @max-[420px]:gap-1.5 @max-[420px]:rounded-[22px] @max-[420px]:px-4 @max-[420px]:py-4 shadow-[var(--shadow-lift)] transition-shadow ${dragging ? "ring-2 ring-brand" : ""}`}
                 style={{ animationDelay: "160ms" }}
               >
-                <span className="flex size-13 items-center justify-center rounded-full bg-brand/10 text-brand @max-[560px]:size-10 @max-[420px]:hidden">
+                <span className="flex size-13 items-center justify-center rounded-full bg-brand/10 text-brand-strong @max-[560px]:size-10 @max-[420px]:hidden">
                   <UploadIcon className="size-6" />
                 </span>
                 <p className="text-[17px] font-semibold tracking-[-0.015em] text-balance @max-[560px]:text-base @max-[420px]:text-sm">Нэхэмжлэхээ энд оруулна уу</p>
@@ -97,7 +97,8 @@ export function UploadPanel({ upload, changeUpload, uploadError, failedFile, rea
                     type="file"
                     accept="image/*"
                     capture="environment"
-                    className="peer/photo sr-only"
+                    aria-label="Зураг авах"
+                    className="peer/photo sr-only not-pointer-coarse:hidden"
                     id="invoice-photo"
                     onChange={(e) => {
                       handleFile(e.target.files?.[0]);
@@ -135,7 +136,7 @@ export function UploadPanel({ upload, changeUpload, uploadError, failedFile, rea
 
       {!upload && (
         <>
-          <p className="-mt-1 shrink-0 text-center text-[13px] text-ink/60">Цэг бүр нэг БТКУС код. Нийт 5,613.</p>
+          <p className="-mt-1 shrink-0 text-center text-[13px] text-ink/65">Цэг бүр нэг БТКУС код. Нийт 5,613.</p>
           {/* The other ways in share one row, so the start still fits one screen. */}
           <div className="flex shrink-0 flex-col items-center gap-x-5 gap-y-3 sm:flex-row sm:justify-center">
           <form
@@ -157,7 +158,7 @@ export function UploadPanel({ upload, changeUpload, uploadError, failedFile, rea
               }}
               aria-label="Барааны нэр"
               placeholder="эсвэл барааны нэр бичнэ үү"
-              className="w-full rounded-full border border-ink/20 bg-paper py-3.5 pr-14 pl-6 text-[15px] placeholder:text-ink/55 focus:border-brand focus:outline-2 focus:outline-brand/25"
+              className="w-full rounded-full border border-ink/20 bg-paper py-3.5 pr-14 pl-6 text-[15px] placeholder:text-ink/65 focus:border-brand focus:outline-2 focus:outline-brand/25"
             />
             {typed.trim() && (
               <button type="submit" aria-label="Код олох" className="absolute top-1/2 right-2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full bg-brand text-on-brand hover:bg-brand-strong">

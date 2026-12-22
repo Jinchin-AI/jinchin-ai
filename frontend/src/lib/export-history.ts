@@ -3,6 +3,7 @@
 import { answersOf } from "./clarify";
 import { auditOf, newId, type NewDecision } from "./decisions";
 import type { Row } from "./rows";
+import type { ShipmentLine } from "./shipment";
 
 /** A row to save. `decision.id` is fixed here, so sending it twice cannot make two records. */
 export type Unsaved = { index: number; sig: string; decision: NewDecision & { id: string } };
@@ -26,10 +27,23 @@ export function toSave(rows: Row[], saved: Record<number, string>, unsaved: Unsa
       suggested_code: r.result.code,
       chosen_code: r.code,
       status: r.state === "senior" ? ("review" as const) : ("accepted" as const),
+      ...(r.state === "senior" && r.why ? { why: r.why } : {}),
       candidates: r.result.candidates,
       note: r.clarified?.length ? `Тодруулга: ${answersOf(r.clarified).join(", ")}` : null,
       ...auditOf(r.result, r.nat),
     };
     return [{ index, sig, decision }];
   });
+}
+
+/** The invoice's products as the company's shipment shows them. `ids`: the saved code of each row. */
+export function shipmentLines(rows: Row[], ids: Record<number, string>): ShipmentLine[] {
+  return rows.map((r, i) => ({
+    // An open row's earlier saved code no longer stands.
+    decision: r.state === "check" ? null : (ids[i] ?? null),
+    description: r.source,
+    code: r.code,
+    nat: r.nat,
+    open: r.state !== "ready",
+  }));
 }

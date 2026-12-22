@@ -13,7 +13,7 @@ function IssueItem({ issue, onOpen, action }: { issue: Issue; onOpen: (i: number
     <li className="flex flex-col gap-2 border-t border-ink/10 pt-3 first:border-t-0 first:pt-0">
       <p className="text-[13px]">
         <span className={`font-semibold ${issue.blocking ? "text-warn" : ""}`}>{issue.title}</span>
-        <span className="tabular text-ink/60"> · {issue.items.length} бараа</span>
+        <span className="tabular text-ink/65"> · {issue.items.length} бараа</span>
         {issue.kind === "certificate" && (issue.saves ?? 0) >= 1 && (
           <span className="font-semibold text-brand"> · {mnt(issue.saves ?? 0)} хэмнэнэ</span>
         )}

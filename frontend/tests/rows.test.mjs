@@ -141,7 +141,7 @@ test("every combination: any warning means check", () => {
 for (const [name, over, label, why] of [
   ["sure and clean", {}, "Бэлэн", /Эргэлзээтэй зүйл илрээгүй/],
   ["needs_review with high confidence", { needs_review: true }, "Шалгах", /тэмдэглэсэн/],
-  ["null confidence", { confidence: null }, "Шалгах", /магадлалыг тооцоогүй/],
+  ["null confidence", { confidence: null }, "Шалгах", /итгэлийн түвшингээ өгөөгүй/],
   ["low confidence", { confidence: 0.5, needs_review: true }, "Шалгах", /70%-иас бага/],
   ["question", { confidence: 0.55, needs_review: true, clarifying_question: "Сүлжмэл үү?" }, "Шалгах", /асуултад/],
   ["Gemini unavailable", { decided_by: "retrieval", confidence: null, needs_review: true }, "Шалгах", /AI ажиллаагүй/],

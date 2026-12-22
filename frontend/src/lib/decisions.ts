@@ -5,6 +5,8 @@
 import { untilAborted, type Candidate, type ClassifyResult } from "./api";
 import { memoryKey, type MemoryEntry } from "./memory";
 import type { Role } from "./roles";
+import type { ChangeReason, EscalateReason, MissingFact } from "./review-reasons";
+import type { Review } from "./server/review";
 
 export type DecisionStatus = "accepted" | "review" | "resolved";
 
@@ -31,6 +33,9 @@ export type Decision = {
   created_by_name?: string | null;
   resolved_by_name?: string | null;
   submitted_role?: Role | null;
+  /** The code as it was sent (6 or 8 digits) and why whoever checked it chose another. Null when it was not corrected. */
+  changed_from?: string | null;
+  change_reason?: ChangeReason | null;
   /** The client company's workspace this belongs to; null for the brokerage's own work. */
   client_id?: string | null;
   client_name?: string | null;
@@ -42,6 +47,8 @@ export type NewDecision = Pick<Decision, "description" | "suggested_code" | "cho
   /** From newId(). Give the same id when saving again after an error, so there is never a second record. */
   id?: string;
   note?: string | null;
+  /** Of a declarant's row that goes to a senior: why. */
+  why?: EscalateReason;
 } & Partial<Audit>;
 
 /** Random UUID (v4). crypto.randomUUID() is missing on plain http, e.g. a phone testing the dev site. */
@@ -103,6 +110,9 @@ function call<T>(ms: number, path: string, init?: RequestInit): Promise<T> {
     }
     const body = (await res.json().catch(() => null)) as { detail?: string } | null;
     if (res.status === 409 || res.status === 403) throw new StorageError(body?.detail ?? "Энэ үйлдлийг хийх боломжгүй.");
+    // The server says itself whether it was the database or the site.
+    if (res.status >= 500 && body?.detail) throw new StorageError(body.detail);
+    if (res.status >= 500) throw new StorageError("Сайт дээр алдаа гарлаа. Дахин оролдоно уу.");
     if (!res.ok) throw new StorageError(`Мэдээллийн сан хүсэлтийг хүлээж авсангүй.${body?.detail ? ` (${body.detail})` : ""}`);
     return body as T;
   });
@@ -119,15 +129,20 @@ function slim(candidates: Candidate[]): Candidate[] {
   }));
 }
 
+/** Rows as the server takes them. */
+export function forServer(rows: NewDecision[]) {
+  // Development can use fake replies (src/lib/mocks); those never go into the history.
+  if (rows.some((r) => r.model === "mock")) throw new StorageError("Туршилтын хариуг түүхэнд хадгалахгүй.");
+  return rows.map((r) => ({ ...r, id: r.id ?? newId(), candidates: slim(r.candidates) }));
+}
+
 /**
  * Save all rows or none. A row whose `id` is already stored is skipped: when a save reached the server
  * but its answer was lost, saving again does not add duplicates.
  */
 export async function saveDecisions(rows: NewDecision[]): Promise<void> {
   if (rows.length === 0) return;
-  // Development can use fake replies (src/lib/mocks); those never go into the history.
-  if (rows.some((r) => r.model === "mock")) throw new StorageError("Туршилтын хариуг түүхэнд хадгалахгүй.");
-  const full = rows.map((r) => ({ ...r, id: r.id ?? newId(), candidates: slim(r.candidates) }));
+  const full = forServer(rows);
   await call(TIMEOUT, "/api/decisions", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -155,13 +170,24 @@ export async function loadMemory(): Promise<Map<string, MemoryEntry>> {
   return memory;
 }
 
-export function resolveDecision(id: string, chosen_code: string, note: string | null): Promise<Decision> {
+export function resolveDecision(id: string, chosen_code: string, nat_code: string | null, note: string | null, why: ChangeReason | null = null): Promise<Decision> {
   return call<Decision>(TIMEOUT, `/api/decisions/${encodeURIComponent(id)}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ chosen_code, note }),
+    body: JSON.stringify({ chosen_code, nat_code, note, ...(why ? { why } : {}) }),
   });
 }
+
+export type Choices = { ships: { id: string; name: string; client: string | null }[]; clients: { id: string; name: string }[] };
+/** The shipments an invoice can join and the clients it can be for. */
+export const loadChoices = (into?: string) => call<Choices>(TIMEOUT, `/api/shipments${into ? `?into=${encodeURIComponent(into)}` : ""}`);
+
+/** Everything the signed-in person has to check. */
+export const loadReview = () => call<Review>(TIMEOUT, "/api/review");
+
+/** One step on one code: ask the client, hand it to a senior, hand it back, or mark a senior's decision as read. */
+export const reviewStep = (step: "ask" | "escalate" | "return" | "seen", id: string, text = "", more: { reason?: EscalateReason; missing?: MissingFact[] } = {}) =>
+  call<Review>(TIMEOUT, "/api/review", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step, id, text, ...more }) });
 
 export const STATUS_LABEL: Record<DecisionStatus, string> = {
   accepted: "Батлагдсан",

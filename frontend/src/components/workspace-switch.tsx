@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { OWN_WORK } from "@/lib/roles";
 
 /** The workspaces a staff member can open: every client, the brokerage's own work, or one client company. */
 export type Workspaces = { clients: { id: string; name: string }[]; current: string };
@@ -13,7 +14,7 @@ export function WorkspaceSwitch({ ws }: { ws: Workspaces }) {
   const [picked, setPicked] = useState(ws.current);
   const switching = picked !== ws.current;
   return (
-    <label className="relative flex min-w-0 items-center">
+    <label className="relative flex min-w-0 items-center max-sm:flex-1">
       <span className="sr-only">Ажлын орчин</span>
       {/* autoComplete off: Firefox would otherwise put back the old choice after the reload. */}
       <select
@@ -27,10 +28,10 @@ export function WorkspaceSwitch({ ws }: { ws: Workspaces }) {
           document.cookie = `${COOKIE}=${encodeURIComponent(next)}; path=/; max-age=${180 * 24 * 3600}; samesite=lax`;
           location.reload();
         }}
-        className="max-w-[13rem] cursor-pointer appearance-none truncate rounded-full bg-ink/[0.05] py-1.5 pr-8 pl-3 text-sm font-medium outline-offset-2 transition-opacity hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-wait disabled:opacity-60"
+        className="w-full max-w-[13rem] min-w-0 cursor-pointer appearance-none truncate rounded-full bg-ink/[0.05] py-1.5 pr-8 pl-3 text-sm font-medium outline-offset-2 transition-opacity hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-wait disabled:opacity-60"
       >
         <option value="all">Бүх харилцагч</option>
-        <option value="own">Өөрийн ажил</option>
+        <option value="own">{OWN_WORK}</option>
         {ws.clients.map((c) => (
           <option key={c.id} value={c.id}>
             {c.name}

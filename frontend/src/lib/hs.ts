@@ -7,6 +7,9 @@ export function formatNatCode(code: string): string {
   return formatCode(code);
 }
 
+/** A code as every list shows it: all 8 digits when they are known. */
+export const fullCode = (hs6: string, nat: string | null | undefined) => (isNatOf(nat, hs6) ? formatNatCode(nat) : formatCode(hs6));
+
 /** A code that can be declared: exactly 8 digits (not a 7-digit gaali.mn heading) under this 6-digit code. */
 export function isNatOf(nat: string | null | undefined, hs6: string): nat is string {
   return !!nat && /^\d{6}$/.test(hs6) && /^\d{8}$/.test(nat) && nat.startsWith(hs6);

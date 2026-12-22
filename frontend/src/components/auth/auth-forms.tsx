@@ -47,9 +47,9 @@ export function LoginForm({ demo }: { demo: boolean }) {
               </button>
             }
           />
-          {/* No mail is sent from here: an admin makes a new password (Хэрэглэгчид) and hands it over. */}
+          {/* No mail is sent from here: an admin makes the link (Хэрэглэгчид), and it leads to /invite. */}
           <div id="forgot" hidden={!forgot} className="rounded-xl border border-line bg-paper px-4 py-3.5 text-sm leading-relaxed text-muted">
-            Компанийнхаа админаас шинэ нууц үг аваарай. Админ нь та бол{" "}
+            Компанийнхаа админаас шинэ холбоос аваарай. Холбоосоор ороод шинэ нууц үгээ тохируулна. Админ нь та бол{" "}
             <Link href="/contact" className={LINK}>
               бидэнтэй холбогдоно уу
             </Link>

@@ -50,3 +50,24 @@ export function readToken(token: string | undefined, now = Date.now()): Claims |
     return null;
   }
 }
+
+export const INVITE_DAYS = 7;
+
+/**
+ * A link that lets one person choose a password. It carries the session version, which the new password raises,
+ * so the link works once. Signed over a different text than sessions: neither can be used as the other.
+ */
+export function signInvite(userId: string, version: number, now = Date.now()): string {
+  const body = Buffer.from(JSON.stringify({ i: userId, v: version, e: now + INVITE_DAYS * 86_400_000 })).toString("base64url");
+  return `${body}.${mac(`invite:${body}`)}`;
+}
+
+export function readInvite(token: string | undefined, now = Date.now()): { userId: string; version: number } | null {
+  const [body, sig] = (token ?? "").split(".");
+  if (!body || !sig) return null;
+  const want = Buffer.from(mac(`invite:${body}`));
+  const got = Buffer.from(sig);
+  if (want.length !== got.length || !timingSafeEqual(want, got)) return null;
+  const c = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as { i: string; v: number; e: number };
+  return c.e < now ? null : { userId: c.i, version: c.v };
+}

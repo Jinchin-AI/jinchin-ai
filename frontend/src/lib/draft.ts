@@ -1,18 +1,31 @@
 // Invoices worked on in this browser (IndexedDB), so a refresh, a closed tab or the next invoice does not lose them.
-// Nothing here is sent anywhere.
+// Nothing here is sent anywhere. Several people may use one browser, so each sees only their own.
 import type { UploadInfo } from "@/components/invoice/upload-panel";
 import type { CostSettings } from "./cost";
 import type { Packing } from "./packing";
+import { newId } from "./decisions";
+import type { Role } from "./roles";
 import type { Row } from "./rows";
 import type { Sent } from "./supplier-letter";
 import type { LineInfo } from "./spreadsheet";
 
+/** What the company already has of this invoice: the saved code of each row, and whether the shipment itself is registered. */
+export type Shipped = { ids: Record<number, string>; sent: boolean; /** Where staff chose to save it. */ target?: Target };
+/** into: the shipment it joins; absent for one of its own, with its name and client. */
+export type Target = { into?: string; name?: string; clientId?: string | null };
+export const NOT_SHIPPED: Shipped = { ids: {}, sent: false };
+
 /** The signature of each row already in the history, by row number. */
 export type Saved = Record<number, string>;
+
+/** Whose invoices are asked for. */
+export type Owner = { id: string; role: Role } | null | undefined;
 
 export type Draft = {
   /** Absent on drafts saved before the list existed. */
   id?: string;
+  /** The user who worked on it; absent on drafts saved before this was kept. */
+  owner?: string;
   text: string;
   upload: UploadInfo | null;
   hints: (string | null)[];
@@ -26,6 +39,8 @@ export type Draft = {
   sent?: Sent | null;
   /** The packing list read against the invoice, if any. */
   packing?: Packing | null;
+  /** Absent on drafts saved before shipments were registered. */
+  shipped?: Shipped;
   at: number;
 };
 
@@ -40,6 +55,9 @@ export type Shipment = {
   open: number;
   /** File name of the packing list read against it. */
   packing: string | null;
+  /** Registered with the company. */
+  sent?: boolean;
+  owner?: string;
 };
 
 const VERSION = 1; // raise when Draft or Row changes shape
@@ -66,20 +84,24 @@ export function summary(d: Draft & { id: string }): Shipment {
     ready: d.rows.filter((r) => r.state === "ready").length,
     open: d.rows.filter((r) => r.state === "check").length + d.total - d.rows.length,
     packing: d.packing?.fileName ?? null,
+    ...(d.shipped?.sent ? { sent: true } : {}),
+    ...(d.owner ? { owner: d.owner } : {}),
   };
 }
 
-/** The list as kept: newest first, recent ones only, at most MAX_SHIPMENTS. */
+/** Whose an old draft without an owner is, nobody knows, so a client never gets one: it may be a colleague's or another client's. */
+export const isOwn = (d: { owner?: string }, who: Owner): boolean => !!who && (d.owner ? d.owner === who.id : who.role !== "client");
+
+/** The list as kept: newest first, recent ones only, at most MAX_SHIPMENTS a person. */
 export function keep(list: Shipment[], now = Date.now()): Shipment[] {
+  const n = new Map<string | undefined, number>();
   return list
     .filter((s) => now - s.at <= KEEP_DAYS * DAY)
     .sort((a, b) => b.at - a.at)
-    .slice(0, MAX_SHIPMENTS);
-}
-
-/** A new id; crypto.randomUUID needs https, and a phone on the office network may use plain http. */
-export function newId(): string {
-  return globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    .filter((s) => {
+      n.set(s.owner, (n.get(s.owner) ?? 0) + 1);
+      return n.get(s.owner)! <= MAX_SHIPMENTS;
+    });
 }
 
 function open(): Promise<IDBDatabase> {
@@ -124,8 +146,8 @@ function putList(s: IDBObjectStore, before: Shipment[], next: Shipment[]) {
 
 // Private windows and full disks refuse storage: the page then works as before, without a list.
 
-/** Invoices in this browser, newest first. A draft saved before the list existed joins it. */
-export async function listShipments(): Promise<Shipment[]> {
+/** This person's invoices in this browser, newest first. A draft saved before the list existed joins it. */
+export async function listShipments(who: Owner): Promise<Shipment[]> {
   return withStore("readwrite", async (s) => {
     const before = await listIn(s);
     const old = await done(s.get("current"));
@@ -141,14 +163,14 @@ export async function listShipments(): Promise<Shipment[]> {
     }
     const kept = keep(list);
     putList(s, list, kept);
-    return kept;
+    return kept.filter((x) => isOwn(x, who));
   }).catch(() => []);
 }
 
-export async function loadShipment(id: string): Promise<Draft | null> {
+export async function loadShipment(id: string, who: Owner): Promise<Draft | null> {
   const found = await withStore("readonly", (s) => done(s.get(key(id)))).catch(() => null);
   const d = usable(found);
-  return d ? { ...d, id } : null;
+  return d && isOwn(d, who) ? { ...d, id } : null;
 }
 
 export async function saveShipment(d: Omit<Draft, "at"> & { id: string }): Promise<void> {
@@ -167,3 +189,5 @@ export async function dropShipment(id: string): Promise<void> {
     putList(s, before, before.filter((x) => x.id !== id));
   }).catch(() => {});
 }
+
+export { newId };

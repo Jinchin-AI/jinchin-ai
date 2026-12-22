@@ -1,5 +1,6 @@
 -- Client workspaces: the client companies a brokerage serves. Run once in the Supabase SQL editor,
 -- after supabase_v3_company_login.sql. It adds one table and one column to two tables; nothing is removed.
+-- Do not run it again after supabase_v11_admin.sql, which has the newer app_users_bump; if you did, run v11 again.
 --
 -- A client company's people share its workspace: its invoices, the products it sent and their history.
 -- The brokerage's declarants and seniors can open every client's workspace. Server-only, like v3.

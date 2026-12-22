@@ -14,7 +14,7 @@ import { isoDay, TARIFF_DATE } from "@/lib/tariff";
 import { dealText, LedgerLine } from "../cost-ledger";
 import { stepText } from "./row-parts";
 
-type Props = { source: string; rows: Row[]; costs: RowCost[]; settings: CostSettings; fx: Fx };
+type Props = { source: string; rows: Row[]; costs: RowCost[]; settings: CostSettings; fx: Fx; /** Who checks a row that was handed on. */ checker?: string };
 
 /** The pages a client gets. They exist only while the browser prints, in place of the site. */
 export function Report(props: Props) {
@@ -50,7 +50,8 @@ function toAsk(r: Row): string {
 
 const codeText = (r: Row) => (r.nat ? formatNatCode(r.nat) : formatCode(r.code));
 
-function Pages({ source, rows, costs, settings, fx }: Props) {
+function Pages({ source, rows, costs, settings, fx, checker = STATE_LABEL.senior }: Props) {
+  const stateOf = (r: Row) => (r.state === "senior" ? checker : STATE_LABEL[r.state]);
   const sum = sumCosts(costs);
   const model = rows.find((r) => r.result.model)?.result;
   const kinds = (Object.keys(sum.taxes) as TaxKind[]).filter((k) => sum.taxes[k] > 0);
@@ -123,7 +124,7 @@ function Pages({ source, rows, costs, settings, fx }: Props) {
                     <td className="tabular text-right whitespace-nowrap">{c.state === "done" && c.cost.total != null && mnt(c.cost.total)}</td>
                   </>
                 )}
-                <td className={r.state === "ready" ? "" : "font-bold"}>{STATE_LABEL[r.state]}</td>
+                <td className={r.state === "ready" ? "" : "font-bold"}>{stateOf(r)}</td>
               </tr>
             );
           })}
@@ -148,7 +149,7 @@ function Pages({ source, rows, costs, settings, fx }: Props) {
                 <p>{codeName(r)}</p>
                 {r.state !== "ready" && (
                   <p>
-                    <b>{ask ? "Тодруулах" : STATE_LABEL[r.state]}:</b> {ask || "мэдүүлэхийн өмнө гаалийн зуучлагч кодыг батална."}
+                    <b>{ask ? "Тодруулах" : stateOf(r)}:</b> {ask || "мэдүүлэхийн өмнө гаалийн зуучлагч кодыг батална."}
                   </p>
                 )}
                 <p>

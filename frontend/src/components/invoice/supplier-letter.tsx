@@ -77,7 +77,7 @@ export function SupplierLetter({ list, onCopied, onClose }: { list: Asked[]; onC
                 setLang(l.id);
                 setError(null);
               }}
-              className={`rounded-full px-3.5 py-1.5 text-sm font-semibold ${lang === l.id ? "bg-brand/10 text-brand" : "text-ink/65 hover:bg-ink/5"}`}
+              className={`rounded-full px-3.5 py-1.5 text-sm font-semibold ${lang === l.id ? "bg-brand/10 text-brand-strong" : "text-ink/65 hover:bg-ink/5"}`}
             >
               {l.label}
             </button>

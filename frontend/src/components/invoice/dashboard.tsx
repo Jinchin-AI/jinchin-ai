@@ -20,7 +20,7 @@ function Panel({ title, note, children, className = "" }: { title: string; note?
     <section aria-label={title} className={`flex flex-col gap-4 rounded-2xl bg-paper p-5 ${className}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h3 className="text-sm font-bold">{title}</h3>
-        {note && <p className="text-xs text-ink/60">{note}</p>}
+        {note && <p className="text-xs text-ink/65">{note}</p>}
       </div>
       {children}
     </section>
@@ -42,7 +42,7 @@ function Tile({ name, value, sub, green }: { name: string; value: string; sub?: 
     <div className="flex min-w-0 flex-col gap-1 rounded-2xl bg-paper px-5 py-4">
       <span className="text-xs text-ink/65">{name}</span>
       <span className={`tabular text-[26px] leading-tight font-bold tracking-[-0.4px] ${green ? "text-brand" : ""}`}>{value}</span>
-      {sub && <span className="text-xs text-ink/60">{sub}</span>}
+      {sub && <span className="text-xs text-ink/65">{sub}</span>}
     </div>
   );
 }
@@ -57,11 +57,11 @@ function ProductRow({ p, max, onOpen }: { p: ProductBar; max: number; onOpen: (i
         aria-label={`${p.name}: татвар ${mnt(p.tax)}, гаалийн үнийн ${pct(p.rate)}. Жагсаалтад нээх`}
       >
         <span className="min-w-0 truncate text-[13px] font-medium">
-          {p.name} <span className="tabular font-normal text-ink/55">{formatNatCode(p.code)}</span>
+          {p.name} <span className="tabular font-normal text-ink/65">{formatNatCode(p.code)}</span>
         </span>
         <span className="tabular text-right text-[13px] font-semibold">{mnt(p.tax)}</span>
         <Bar of={p.tax} max={max} strong />
-        <span className="tabular text-right text-xs text-ink/55">{pct(p.rate)}</span>
+        <span className="tabular text-right text-xs text-ink/65">{pct(p.rate)}</span>
       </button>
       {/* Hover and focus detail: the parts of this product's tax. */}
       <div
@@ -150,7 +150,7 @@ export function Dashboard({ rows, costs, total, border, packing, onPacking, onOp
               ))}
             </ol>
             {products.rest.n > 0 && (
-              <p className="text-xs text-ink/60">
+              <p className="text-xs text-ink/65">
                 Бусад {products.rest.n} бараа: <span className="tabular font-semibold text-ink/80">{mnt(products.rest.tax)}</span>
               </p>
             )}
@@ -163,7 +163,7 @@ export function Dashboard({ rows, costs, total, border, packing, onPacking, onOp
                   <li key={k.kind} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5">
                     <span className="truncate text-[13px] font-medium">{k.name}</span>
                     <span className="tabular text-right text-[13px] font-semibold">
-                      {mnt(k.amount)} <span className="font-normal text-ink/55">{pct(k.share)}</span>
+                      {mnt(k.amount)} <span className="font-normal text-ink/65">{pct(k.share)}</span>
                     </span>
                     <span className="col-span-2">
                       <Bar of={k.amount} max={maxKind} />
@@ -179,7 +179,7 @@ export function Dashboard({ rows, costs, total, border, packing, onPacking, onOp
                   {origins.map((o) => (
                     <li key={o.origin} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5">
                       <span className="truncate text-[13px] font-medium">
-                        {o.name} <span className="font-normal text-ink/55">{o.n} бараа</span>
+                        {o.name} <span className="font-normal text-ink/65">{o.n} бараа</span>
                       </span>
                       <span className="tabular text-right text-[13px] font-semibold">{pct(o.share)}</span>
                       <span className="col-span-2">

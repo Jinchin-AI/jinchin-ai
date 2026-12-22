@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, canRetry, classifyChunked, codeInfo, errorText, MAX_LINES, supplierReply, untilAborted, type Candidate, type ClassifyResult } from "@/lib/api";
 import { codeLabel, reclassify, reclassifyMany } from "@/lib/clarify";
-import { loadMemory } from "@/lib/decisions";
+import { loadChoices, loadMemory } from "@/lib/decisions";
 import { appendRows, batchOf } from "@/lib/batch";
-import { dropShipment, keep, listShipments, loadShipment, newId, saveShipment, summary, type Draft, type Saved, type Shipment } from "@/lib/draft";
+import { dropShipment, keep, listShipments, loadShipment, newId, NOT_SHIPPED, saveShipment, summary, type Draft, type Saved, type Shipment, type Shipped, type Target } from "@/lib/draft";
 import type { CostSettings } from "@/lib/cost";
 import { findMemory, type MemoryEntry } from "@/lib/memory";
 import { packRows, withoutPacks, withPacks, type PackLine, type Packing } from "@/lib/packing";
+import { can } from "@/lib/roles";
 import { newRow, withCandidate, type Row } from "@/lib/rows";
 import { clip, FileError, MAX_DESCRIPTION, numberList } from "@/lib/file-check";
 import { extractItems, parseInvoiceFile, sheetNotes, type LineInfo } from "@/lib/spreadsheet";
@@ -22,7 +23,7 @@ import type { Outcome } from "./invoice/supplier-reply";
 import { UploadPanel, type UploadInfo } from "./invoice/upload-panel";
 import { HowItWorks } from "./invoice/how-it-works";
 import { CHUNK, Working } from "./invoice/working";
-import { useMe } from "./use-me";
+import { fetchMe, useMe } from "./use-me";
 
 type State =
   | { status: "idle" }
@@ -51,8 +52,6 @@ export function Invoice() {
   const [hints, setHints] = useState<(string | null)[]>([]);
   const [infos, setInfos] = useState<LineInfo[]>([]);
   const [state, setState] = useState<State>({ status: "idle" });
-  /** Staff working in a client company's workspace: what they save belongs to that client. */
-  const forClient = useMe()?.workspace?.name ?? null;
   const fileRef = useRef<HTMLInputElement>(null);
   /** The run in progress. Only that run may change the results; null when nothing is running. */
   const abortRef = useRef<AbortController | null>(null);
@@ -62,42 +61,69 @@ export function Invoice() {
   const [settings, setSettings] = useState<CostSettings>(NO_SETTINGS);
   const [saved, setSaved] = useState<Saved>({});
   const [sent, setSent] = useState<Sent | null>(null);
+  const [shipped, setShipped] = useState<Shipped>(NOT_SHIPPED);
+  /** The shipment page asked for an invoice to be added to that shipment. */
+  const [joins, setJoins] = useState<{ target: Target; name: string } | null>(null);
   const [packing, setPacking] = useState<Packing | null>(null);
   /** The view of the AI at work is open. */
   const [working, setWorking] = useState(false);
   /** Invoices kept in this browser, offered on the start page. */
   const [shipments, setShipments] = useState<Shipment[]>([]);
+  const me = useMe();
   /** The id the invoice on screen is kept under; a new run gets a new one. */
   const [shipId, setShipId] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
-    listShipments().then((list) => {
+    fetchMe().then(async (who) => {
+      const list = await listShipments(who);
       if (alive) setShipments(list);
     });
+    // The dashboard links to one of these invoices with ?open=<id>.
+    const wanted = new URLSearchParams(window.location.search).get("open");
+    if (wanted) {
+      window.history.replaceState(null, "", "/invoice");
+      fetchMe().then((who) => loadShipment(wanted, who)).then((d) => {
+        if (alive && d) openDraft(d, wanted);
+      });
+    }
+    const ship = new URLSearchParams(window.location.search).get("ship");
+    if (ship) {
+      window.history.replaceState(null, "", "/invoice");
+      // What is on screen stays in the list of invoices; a new one starts.
+      clearAll();
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the address says it once, when the page opens
+      setJoins({ target: { into: ship }, name: "сонгосон" });
+      loadChoices().then((c) => {
+        const s = c.ships.find((x) => x.id === ship);
+        // Not one this person can add to: the invoice starts without it.
+        if (alive) setJoins((j) => (j && s ? { ...j, name: s.name } : null));
+      }, () => {});
+    }
     return () => {
       alive = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the page opens
   }, []);
 
   // A refresh, a closed tab or the next invoice must not lose one that took an hour to check.
   const onScreen = (): (Omit<Draft, "at"> & { id: string }) | null =>
     state.status === "done" && state.rows.length > 0 && shipId
-      ? { id: shipId, text, upload, hints, infos, rows: state.rows, total: state.total, seconds: state.seconds, settings, saved, sent, packing }
+      ? { id: shipId, owner: me?.id, text, upload, hints, infos, rows: state.rows, total: state.total, seconds: state.seconds, settings, saved, sent, packing, shipped }
       : null;
   useEffect(() => {
     if (state.status !== "done" || state.rows.length === 0 || !shipId) return;
     const { rows, total, seconds } = state;
-    const timer = setTimeout(() => saveShipment({ id: shipId, text, upload, hints, infos, rows, total, seconds, settings, saved, sent, packing }), 600);
+    const timer = setTimeout(() => saveShipment({ id: shipId, owner: me?.id, text, upload, hints, infos, rows, total, seconds, settings, saved, sent, packing, shipped }), 600);
     return () => clearTimeout(timer);
-  }, [state, text, upload, hints, infos, settings, saved, sent, packing, shipId]);
+  }, [state, text, upload, hints, infos, settings, saved, sent, packing, shipped, shipId, me?.id]);
 
   async function openShipment(id: string) {
-    const d = await loadShipment(id);
+    const d = await loadShipment(id, await fetchMe());
     if (d) openDraft(d, id);
     else {
       await dropShipment(id);
-      setShipments(await listShipments());
+      setShipments(await listShipments(await fetchMe()));
     }
   }
 
@@ -110,6 +136,7 @@ export function Invoice() {
     setSaved(d.saved);
     setSent(d.sent ?? null);
     setPacking(d.packing ?? null);
+    setShipped(d.shipped ?? NOT_SHIPPED);
     setState({ status: "done", rows: d.rows, total: d.total, seconds: d.seconds });
     setShipId(id);
   }
@@ -191,6 +218,8 @@ export function Invoice() {
       setSaved({});
       setSent(null);
       setPacking(null);
+      setShipped(joins ? { ...NOT_SHIPPED, target: joins.target } : NOT_SHIPPED);
+      setJoins(null);
       setShipId(newId());
     }
     const { signal } = controller;
@@ -371,7 +400,7 @@ export function Invoice() {
       setShipments((prev) => keep([summary({ ...d, at: Date.now() }), ...prev.filter((x) => x.id !== d.id)]));
       await saveShipment(d);
     }
-    setShipments(await listShipments());
+    setShipments(await listShipments(await fetchMe()));
   }
 
   return (
@@ -379,12 +408,10 @@ export function Invoice() {
       {state.status !== "loading" && state.status !== "done" && (
       // On a laptop the start is exactly one screen: heading, the ring with the upload, the other ways in.
       // The ring takes the height that is left (upload-panel.tsx); the rest of the page begins below the fold.
-      <div className={upload ? "contents" : "flex flex-col gap-5 lg:h-[calc(100svh-108px)] lg:min-h-[560px]"}>
+      <div className={upload ? "contents" : "flex flex-col gap-5 lg:h-[calc(100svh-var(--top)-51px)] lg:min-h-[560px]"}>
         <div className="relative isolate flex shrink-0 flex-col items-center gap-4 pt-4 text-center sm:pt-[clamp(4px,calc(2.5svh_-_8px),24px)]">
-          {forClient && (
-            <p className="anim-rise -mb-1 rounded-full bg-brand/10 px-3.5 py-1 text-sm font-medium text-brand">Ажлын орчин: {forClient}</p>
-          )}
           <div aria-hidden className="pointer-events-none absolute top-[-240px] left-1/2 -z-10 h-[1000px] w-[min(1400px,100vw)] -translate-x-1/2 bg-[radial-gradient(closest-side,var(--glow),transparent)]" />
+          {me?.workspace?.name && <p className="anim-rise -mb-1 rounded-full bg-brand/10 px-3.5 py-1 text-sm font-medium text-brand-strong">Ажлын орчин: {me.workspace.name}</p>}
           <h1 className="anim-rise text-[clamp(34px,min(8.4vw,5.8svh),64px)] leading-[1.06] font-bold tracking-[-0.04em] text-balance">
             Нэхэмжлэхээ оруулаарай.
             <br />
@@ -394,6 +421,16 @@ export function Invoice() {
             Бараа бүрийн 8 оронтой код, татвар, гаалийн шаардлага нэг дор. Мэдүүлгийн Excel-ээ шууд татаарай.
           </p>
         </div>
+        {joins && (
+          <p role="status" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 self-center rounded-full bg-brand/10 px-5 py-2 text-sm text-brand-strong">
+            <span>
+              Энэ нэхэмжлэх <strong>{joins.name}</strong> ачаанд нэмэгдэнэ.
+            </span>
+            <button type="button" onClick={() => setJoins(null)} className="font-semibold underline underline-offset-4">
+              Болих
+            </button>
+          </p>
+        )}
         <UploadPanel
           upload={upload}
           changeUpload={changeUpload}
@@ -416,10 +453,11 @@ export function Invoice() {
       {state.status === "idle" && !upload && (
         <ShipmentList
           list={shipments}
+          sends={!!me && !can(me.role, "approve")}
           onOpen={openShipment}
           onDrop={async (id) => {
             await dropShipment(id);
-            setShipments(await listShipments());
+            setShipments(await listShipments(await fetchMe()));
           }}
         />
       )}
@@ -471,6 +509,9 @@ export function Invoice() {
           setSent={setSent}
           packing={packing}
           onPacking={readPacking}
+          shipId={shipId}
+          shipped={shipped}
+          setShipped={setShipped}
           setRow={setRow}
           onClarify={clarifyRow}
           onReadReply={readReply}

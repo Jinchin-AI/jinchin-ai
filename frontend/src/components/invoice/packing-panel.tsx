@@ -32,7 +32,7 @@ function Chip({ v }: { v: Verdict }) {
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${
-        v.ok ? "bg-brand/10 text-brand" : "bg-warn/10 text-warn"
+        v.ok ? "bg-brand/10 text-brand-strong" : "bg-warn/10 text-warn"
       }`}
     >
       {v.ok ? <CheckIcon /> : <AlertIcon />}
@@ -115,7 +115,7 @@ export function PackingPanel({ rows, packing, onPacking, onOpen, inputRef }: {
                 ? "Нэхэмжлэхэд жин бичсэн байна. Жагсаалтаа оруулбал хоёр баримтыг тулгаж, зөрүүг олно."
                 : "Жагсаалтаа (packing list) оруулбал цэвэр, бохир жин, баглааны тоог мэдүүлэгт бөглөж, нэхэмжлэхтэй тулгана."}
             </p>
-            <p className="text-xs text-ink/60">
+            <p className="text-xs text-ink/65">
               Excel, CSV файлыг зөвхөн энэ браузерт уншина. PDF, зурагны үнэ, нийлүүлэгчийн мэдээллийг нуугаад барааны мөрийг ялгахад л AI ашиглана.
             </p>
           </div>
@@ -140,7 +140,7 @@ export function PackingPanel({ rows, packing, onPacking, onOpen, inputRef }: {
             {problems === 0 ? <CheckIcon className="size-4 text-brand" /> : <AlertIcon className="size-4 text-warn" />}
             {problems === 0 ? "Хоёр баримт таарч байна" : `${problems} зөрүү олдлоо`}
           </p>
-          <p className="truncate text-xs text-ink/60">
+          <p className="truncate text-xs text-ink/65">
             {packing.fileName}, {packing.lines} мөр
           </p>
         </div>
@@ -163,11 +163,11 @@ export function PackingPanel({ rows, packing, onPacking, onOpen, inputRef }: {
             <li key={i} className="flex flex-col gap-1 border-t border-ink/10 py-3">
               <div className="flex items-start justify-between gap-3">
                 <button type="button" onClick={() => onOpen(i)} className="min-w-0 text-left text-[14px] font-medium break-words">
-                  <span className="tabular text-ink/55">{i + 1}.</span> {r.source}
+                  <span className="tabular text-ink/65">{i + 1}.</span> {r.source}
                 </button>
                 <Chip v={verdicts[i]} />
               </div>
-              {listed && listed !== r.source && <p className="text-xs break-words text-ink/60">Жагсаалтад: {listed}</p>}
+              {listed && listed !== r.source && <p className="text-xs break-words text-ink/65">Жагсаалтад: {listed}</p>}
               <p className="tabular text-xs text-ink/70">
                 {qtyText(r.line?.qty, r.line?.unit)}
                 {w && ` · ${n(w.packages)} баглаа · бохир ${n(w.gross)} кг · цэвэр ${n(w.net)} кг`}
@@ -194,7 +194,7 @@ export function PackingPanel({ rows, packing, onPacking, onOpen, inputRef }: {
       </ul>
       <div className="-mx-1 hidden overflow-x-auto md:block">
         <table className="w-full min-w-[720px] text-left text-[13px]">
-          <thead className="text-xs text-ink/60">
+          <thead className="text-xs text-ink/65">
             <tr>
               {["#", "Нэхэмжлэх", "Жагсаалт", "Тоо хэмжээ", "Баглаа", "Бохир, кг", "Цэвэр, кг", ""].map((h, k) => (
                 <th key={k} scope="col" className={`px-1 py-2 font-medium ${k >= 4 && k <= 6 ? "text-right" : ""}`}>
@@ -209,7 +209,7 @@ export function PackingPanel({ rows, packing, onPacking, onOpen, inputRef }: {
               const diff = qtyDiff(r);
               return (
                 <tr key={i} className="border-t border-ink/10 align-top">
-                  <td className="px-1 py-2 text-ink/55">{i + 1}</td>
+                  <td className="px-1 py-2 text-ink/65">{i + 1}</td>
                   <td className="max-w-[220px] px-1 py-2">
                     <button type="button" onClick={() => onOpen(i)} className="text-left font-medium break-words hover:text-brand hover:underline">
                       {r.source}
@@ -231,8 +231,8 @@ export function PackingPanel({ rows, packing, onPacking, onOpen, inputRef }: {
             })}
             {packing.extra.map((l, k) => (
               <tr key={`extra-${k}`} className="border-t border-ink/10 bg-warn/[0.04] align-top">
-                <td className="px-1 py-2 text-ink/55">–</td>
-                <td className="px-1 py-2 text-ink/55">–</td>
+                <td className="px-1 py-2 text-ink/65">–</td>
+                <td className="px-1 py-2 text-ink/65">–</td>
                 <td className="max-w-[200px] px-1 py-2 font-medium break-words">{l.name}</td>
                 <td className="px-1 py-2">{qtyText(l.qty, l.unit)}</td>
                 <td className="px-1 py-2 text-right">{n(l.packages)}</td>
