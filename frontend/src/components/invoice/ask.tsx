@@ -127,7 +127,13 @@ export function AskScreen({ r, i, n, total, busy, error, done, onReply, onConfir
         </div>
       </div>
 
-      <div key={`${i}:${ask.title}`} className="anim-slide-in flex flex-col gap-4 rounded-[28px] bg-paper px-[clamp(20px,4vw,36px)] py-8 shadow-[var(--shadow)] ring-1 ring-line">
+      <div key={`${i}:${ask.title}`} aria-busy={waiting} className="anim-slide-in relative flex flex-col gap-4 overflow-hidden rounded-[28px] bg-paper px-[clamp(20px,4vw,36px)] py-8 shadow-[var(--shadow)] ring-1 ring-line">
+        {/* While the AI thinks, a light runs along the top of the card. */}
+        {waiting && (
+          <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] overflow-hidden">
+            <span className="anim-sweep block h-full w-2/5 bg-gradient-to-r from-transparent via-brand to-transparent" />
+          </span>
+        )}
         <p className="text-sm break-words text-ink/65">
           <span className="tabular">{i + 1}</span> · {r.source}
         </p>
@@ -168,12 +174,12 @@ export function AskScreen({ r, i, n, total, busy, error, done, onReply, onConfir
                       disabled={waiting}
                       aria-pressed={on || undefined}
                       onClick={p.run}
-                      className={`flex h-full min-h-20 w-full flex-col items-start gap-1.5 rounded-[18px] px-4 py-3.5 text-left outline-offset-2 transition-[background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-wait ${
+                      className={`flex h-full min-h-20 w-full flex-col items-start gap-1.5 rounded-[18px] px-4 py-3.5 text-left outline-offset-2 transition-[background-color,box-shadow,opacity] duration-300 focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-wait ${
                         on
                           ? "bg-brand text-on-brand"
                           : p.main
                             ? "bg-brand/[0.07] shadow-[inset_0_0_0_1.5px_var(--brand)]"
-                            : "bg-ink/[0.04] hover:shadow-[inset_0_0_0_1.5px_var(--brand)] disabled:opacity-50"
+                            : "bg-ink/[0.04] hover:shadow-[inset_0_0_0_1.5px_var(--brand)] disabled:opacity-35"
                       }`}
                     >
                       <span className="flex items-start gap-2.5">

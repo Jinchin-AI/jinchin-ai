@@ -168,6 +168,20 @@ body {
   animation: fade-in 300ms ease-out both;
 }
 
+/* Working: a light runs along an edge, again and again. */
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+/* Linear: an easing curve would leave the light idling off the edge for most of each pass. */
+.anim-sweep {
+  animation: sweep 1.5s linear infinite;
+}
+
 /* Departure-board digits: each digit rolls on a short reel and settles. */
 .flap {
   display: inline-block;
