@@ -12,12 +12,15 @@ export const DEMO_PEOPLE: readonly { role: Role; name: string; email: string }[]
   { role: "client", name: "Харилцагч Туршилт", email: "client@demo.test" },
 ];
 
-/** Roles the /demo page offers in one click, in the order work flows. Never the admin: anyone can press
- *  these, and an admin could lock the others out. */
-export const DEMO_ROLES: readonly Role[] = ["client", "broker", "senior", "sales"];
+/** Roles the /demo page offers in one click, in the order work flows. */
+export const DEMO_ROLES: readonly Role[] = ["client", "broker", "senior", "sales", "admin"];
 
-/** With `admin` the admin too: only for `npm run dev` on one's own computer (see demoLogin). */
-export const demoRoles = (admin = false): readonly Role[] => (admin ? [...DEMO_ROLES, "admin"] : DEMO_ROLES);
+/** Anyone can open the demo admin, who could lock the others out: on a public site they look at everything and change
+ *  no person and no company setting. On one's own computer (`npm run dev`) they can. */
+export const demoLocked = (email: string, env: { JINCHIN_DEMO_LOGIN?: string; NODE_ENV?: string } = process.env): boolean =>
+  env.JINCHIN_DEMO_LOGIN === "1" && env.NODE_ENV !== "development" && DEMO_PEOPLE.some((p) => p.email === email);
+
+export const DEMO_LOCKED = "Туршилтын орчинд хэрэглэгч, компанийн тохиргоог өөрчлөх боломжгүй.";
 
 export const DEMO_TASK: Record<Role, string> = {
   client: "Нэхэмжлэх илгээх, үр дүн харах",
@@ -27,6 +30,4 @@ export const DEMO_TASK: Record<Role, string> = {
   admin: "Байгууллага, хэрэглэгчийг удирдах",
 };
 
-export function demoEmail(role: Role, admin = false): string | null {
-  return demoRoles(admin).includes(role) ? (DEMO_PEOPLE.find((p) => p.role === role)?.email ?? null) : null;
-}
+export const demoEmail = (role: Role): string | null => DEMO_PEOPLE.find((p) => p.role === role)?.email ?? null;

@@ -1,5 +1,6 @@
 "use server";
 import { refresh } from "next/cache";
+import { DEMO_LOCKED, demoLocked } from "@/lib/demo";
 import { isRole, roleLabel } from "@/lib/roles";
 import { audit } from "@/lib/server/audit";
 import { requireUser, type SessionUser } from "@/lib/server/auth";
@@ -12,6 +13,7 @@ export type UserState = { error?: string; done?: string; invite?: string; typed?
 // Who may do what, and what must stay true of the company, is decided in staff.ts and users.ts.
 async function run(work: (me: SessionUser) => Promise<UserState>): Promise<UserState> {
   const me = await requireUser("users");
+  if (demoLocked(me.email)) return { error: DEMO_LOCKED };
   try {
     const out = await work(me);
     refresh();

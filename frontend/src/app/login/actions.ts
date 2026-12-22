@@ -58,11 +58,11 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
   redirect(next ? safeNext(next) : homeOf(user.role));
 }
 
-/** One click into the demo company as one of its roles. Only with JINCHIN_DEMO_LOGIN=1, only those accounts; the admin only under `npm run dev`. */
+/** One click into the demo company as one of its roles. Only with JINCHIN_DEMO_LOGIN=1, only those accounts. The public demo admin changes nothing (demoLocked). */
 export async function demoLogin(_: FormState, form: FormData): Promise<FormState> {
   if (process.env.JINCHIN_DEMO_LOGIN !== "1") return { error: "Туршилтын эрхээр нэвтрэх боломжгүй байна." };
   const role = field(form, "role");
-  const email = isRole(role) ? demoEmail(role, process.env.NODE_ENV === "development") : null;
+  const email = isRole(role) ? demoEmail(role) : null;
   const user = email ? await findActiveUser(email) : null;
   if (!user || user.role !== role) return { error: "Туршилтын эрх олдсонгүй." };
   await startSession(user);

@@ -1,4 +1,5 @@
 // Who hands a product to whom (src/lib/roles.ts). Run: npm test.
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { test } from "node:test";
@@ -75,10 +76,17 @@ test("running the company and working on its goods are two rights", () => {
   assert.deepEqual(rightsDiff({ role: "senior", admin: true }, { role: "senior", admin: true }), { gained: [], lost: [] });
 });
 
-test("the one-click demo login never opens the admin, and each button has an account", async () => {
-  const { DEMO_PEOPLE, DEMO_ROLES, demoEmail } = await import("../src/lib/demo.ts");
-  assert.equal(demoEmail("admin"), null);
-  assert.equal(demoEmail("admin", true), "admin@demo.test"); // npm run dev only
-  assert.ok(!DEMO_ROLES.includes("admin"));
+test("the one-click demo offers all five roles; on a public site its accounts change no person or company setting", async () => {
+  const { DEMO_PEOPLE, DEMO_ROLES, demoEmail, demoLocked } = await import("../src/lib/demo.ts");
+  assert.deepEqual([...DEMO_ROLES].sort(), [...ROLES].sort());
   for (const role of DEMO_ROLES) assert.equal(demoEmail(role), DEMO_PEOPLE.find((p) => p.role === role).email);
+  const site = { JINCHIN_DEMO_LOGIN: "1", NODE_ENV: "production" };
+  assert.equal(demoLocked("admin@demo.test", site), true);
+  assert.equal(demoLocked("someone@company.test", site), false);
+  assert.equal(demoLocked("admin@demo.test", { ...site, NODE_ENV: "development" }), false);
+  // Every change of a person or of the company asks first.
+  for (const f of ["users", "company"]) {
+    const src = readFileSync(new URL(`../src/app/${f}/actions.ts`, import.meta.url), "utf8");
+    assert.equal(src.match(/requireUser\(/g).length, src.match(/demoLocked\(me\.email\)/g).length, f);
+  }
 });
