@@ -115,9 +115,15 @@ function call<T>(ms: number, path: string, init?: RequestInit): Promise<T> {
   });
 }
 
-/** Keep only what the queue needs to re-pick a code: no similarity noise beyond 3 decimals. */
-function slim(candidates: Candidate[]): Candidate[] {
-  return candidates.map(({ rank, hs6, text, text_mn, similarity }) => ({
+/** The server keeps at most this many per code (decisions-store). A second search can bring 45. */
+export const MAX_CANDIDATES = 30;
+
+/** Keep only what the queue needs to re-pick a code: the codes in play, then the best of the rest, in their order;
+ *  no similarity noise beyond 3 decimals. */
+function slim(candidates: Candidate[], keep: (string | null | undefined)[] = []): Candidate[] {
+  const pinned = new Set(keep.filter((c): c is string => !!c));
+  let room = MAX_CANDIDATES - candidates.filter((c) => pinned.has(c.hs6)).length;
+  return candidates.filter((c) => pinned.has(c.hs6) || room-- > 0).map(({ rank, hs6, text, text_mn, similarity }) => ({
     rank,
     hs6,
     text,
@@ -130,7 +136,7 @@ function slim(candidates: Candidate[]): Candidate[] {
 export function forServer(rows: NewDecision[]) {
   // Development can use fake replies (src/lib/mocks); those never go into the history.
   if (rows.some((r) => r.model === "mock")) throw new StorageError("Туршилтын хариуг түүхэнд хадгалахгүй.");
-  return rows.map((r) => ({ ...r, id: r.id ?? newId(), candidates: slim(r.candidates) }));
+  return rows.map((r) => ({ ...r, id: r.id ?? newId(), candidates: slim(r.candidates, [r.suggested_code, r.chosen_code]) }));
 }
 
 /**

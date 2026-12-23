@@ -6,7 +6,7 @@ import { afterEach, mock, test } from "node:test";
 registerHooks({
   resolve: (spec, ctx, next) => next(ctx.parentURL?.includes("/src/") && !ctx.parentURL.includes("/node_modules/") && /^\.\.?\//.test(spec) && !/\.\w+$/.test(spec) ? `${spec}.ts` : spec, ctx),
 });
-const { listDecisions, loadMemory, newId, resolveDecision, saveDecisions, StorageError } = await import("../src/lib/decisions.ts");
+const { forServer, listDecisions, loadMemory, MAX_CANDIDATES, newId, resolveDecision, saveDecisions, StorageError } = await import("../src/lib/decisions.ts");
 const { toSave } = await import("../src/lib/export-history.ts");
 
 const realFetch = globalThis.fetch;
@@ -121,4 +121,14 @@ test("a server that never answers: every call stops waiting", async () => {
     mock.restoreAll();
   }
   assert.deepEqual(limits, [20000, 8000, 20000, 20000]);
+});
+
+test("a code with 45 candidates is sent with 30, the AI's and the chosen code kept", () => {
+  const cands = Array.from({ length: 45 }, (_, i) => ({ rank: i + 1, hs6: String(610000 + i), text: "t", similarity: 0.5 }));
+  const [r] = forServer([{ description: "apron", suggested_code: "610040", chosen_code: "610044", status: "review", candidates: cands }]);
+  assert.equal(r.candidates.length, MAX_CANDIDATES);
+  assert.ok(r.candidates.some((c) => c.hs6 === "610040") && r.candidates.some((c) => c.hs6 === "610044"));
+  assert.deepEqual(r.candidates.slice(0, 3).map((c) => c.hs6), ["610000", "610001", "610002"]);
+  const [few] = forServer([{ description: "shirt", suggested_code: "610000", chosen_code: "610000", status: "review", candidates: cands.slice(0, 15) }]);
+  assert.equal(few.candidates.length, 15);
 });
