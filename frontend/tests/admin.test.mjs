@@ -225,6 +225,32 @@ test("an error says whether the database is behind, silent, or the site itself f
   assert.deepEqual(await storageState(), { where: "local", missing: [], down: false });
 });
 
+test("the database check: a table the server may only add to is there, a silent database is down", async () => {
+  const saved = { url: process.env.JINCHIN_REST_URL, key: process.env.SUPABASE_SECRET_KEY, fetch: globalThis.fetch, log: console.error };
+  process.env.JINCHIN_REST_URL = "http://rest.test";
+  process.env.SUPABASE_SECRET_KEY = "sb_secret_test";
+  const answer = (status, body) => new Response(JSON.stringify(body), { status });
+  console.error = () => {};
+  try {
+    globalThis.fetch = async (url) =>
+      String(url).includes("app_demo_requests")
+        ? answer(401, { code: "42501", message: "permission denied for table app_demo_requests" })
+        : String(url).includes("quote_days")
+          ? answer(400, { code: "42703", message: "column app_companies.quote_days does not exist" })
+          : answer(200, []);
+    assert.deepEqual(await storageState(), { where: "supabase", missing: ["supabase_v11_admin.sql"], down: false });
+    globalThis.fetch = async () => answer(500, { code: null, message: "boom" });
+    assert.deepEqual(await storageState(), { where: "supabase", missing: [], down: true });
+  } finally {
+    globalThis.fetch = saved.fetch;
+    console.error = saved.log;
+    if (saved.url === undefined) delete process.env.JINCHIN_REST_URL;
+    else process.env.JINCHIN_REST_URL = saved.url;
+    if (saved.key === undefined) delete process.env.SUPABASE_SECRET_KEY;
+    else process.env.SUPABASE_SECRET_KEY = saved.key;
+  }
+});
+
 test("one saved row that cannot be read does not take the review page down", async () => {
   const r = row({ description: "Broken" });
   await saveRows(A.client, [r]);

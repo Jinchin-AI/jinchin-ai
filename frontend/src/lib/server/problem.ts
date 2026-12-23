@@ -46,7 +46,13 @@ export async function storageState(): Promise<StorageState> {
     SCHEMA.map(({ file, path }) =>
       rest(`${path}&limit=1`).then(
         () => null,
-        (e) => (isSchemaGap(e) ? { file } : { file: null }),
+        (e) => {
+          if (isSchemaGap(e)) return { file };
+          // Permission denied still means the table is there: the server may only add demo requests, never read them.
+          if (e instanceof RestError && e.code === "42501") return null;
+          console.error(`[storage] ${file} check failed`, e);
+          return { file: null };
+        },
       ),
     ),
   );
