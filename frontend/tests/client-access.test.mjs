@@ -46,7 +46,7 @@ const get = ships.getShipment;
 
 test("every API route and server action file asks who is signed in", () => {
   const open = ["login/actions.ts", "contact/actions.ts", "invite/actions.ts"]; // for people without a session
-  const files = readdirSync("src/app", { recursive: true }).filter((f) => /(^|\/)(route|actions)\.ts$/.test(f) && !open.includes(f));
+  const files = readdirSync("src/app", { recursive: true }).map((f) => f.replaceAll("\\", "/")).filter((f) => /(^|\/)(route|actions)\.ts$/.test(f) && !open.includes(f));
   assert.ok(files.length >= 8);
   for (const f of files) assert.match(readFileSync(join("src/app", f), "utf8"), /await (currentUser|requireUser)\(/, f);
 });
