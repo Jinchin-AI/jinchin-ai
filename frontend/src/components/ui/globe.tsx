@@ -44,6 +44,8 @@ export type GlobeConfig = {
   shininess?: number;
   polygonColor?: string;
   /** One colour for every route and ring, instead of their own. */
+  /** One country's dots, by its name in globe.json: their own colour, larger and a little raised. */
+  highlight?: { name: string; color: string };
   arcColor?: string;
   ambientLight?: string;
   directionalLeftLight?: string;
@@ -51,6 +53,8 @@ export type GlobeConfig = {
   pointLight?: string;
   arcTime?: number;
   arcLength?: number;
+  /** Space after each route's dash, in route lengths: smaller fires more often. */
+  arcGap?: number;
   rings?: number;
   maxRings?: number;
   initialPosition?: {
@@ -96,10 +100,14 @@ export function Globe({ globeConfig, data }: WorldProps) {
     shininess: 0.9,
     arcTime: 2000,
     arcLength: 0.9,
+    arcGap: 15,
     rings: 1,
     maxRings: 3,
     ...globeConfig,
   };
+
+  const isHighlight = (e: any) => !!globeConfig.highlight && e?.properties?.name === globeConfig.highlight.name;
+  const dotColor = (e: any) => (isHighlight(e) ? globeConfig.highlight!.color : defaultProps.polygonColor);
 
   useEffect(() => {
     if (globeRef.current) {
@@ -163,13 +171,12 @@ export function Globe({ globeConfig, data }: WorldProps) {
       globeRef.current
         .hexPolygonsData(countries.features)
         .hexPolygonResolution(3)
-        .hexPolygonMargin(0.7)
+        .hexPolygonMargin((e: any) => (isHighlight(e) ? 0.3 : 0.7))
+        .hexPolygonAltitude((e: any) => (isHighlight(e) ? 0.006 : 0.001))
         .showAtmosphere(defaultProps.showAtmosphere)
         .atmosphereColor(defaultProps.atmosphereColor)
         .atmosphereAltitude(defaultProps.atmosphereAltitude)
-        .hexPolygonColor((e) => {
-          return defaultProps.polygonColor;
-        });
+        .hexPolygonColor(dotColor);
       startAnimation();
     }
   }, [globeData]);
@@ -188,11 +195,11 @@ export function Globe({ globeConfig, data }: WorldProps) {
         return (e as { arcAlt: number }).arcAlt * 1;
       })
       .arcStroke((e) => {
-        return [0.32, 0.28, 0.3][Math.round(Math.random() * 2)];
+        return [0.5, 0.42, 0.46][Math.round(Math.random() * 2)];
       })
       .arcDashLength(defaultProps.arcLength)
       .arcDashInitialGap((e) => (e as { order: number }).order * 1)
-      .arcDashGap(15)
+      .arcDashGap(defaultProps.arcGap)
       .arcDashAnimateTime((e) => defaultProps.arcTime);
 
     globeRef.current
@@ -213,7 +220,7 @@ export function Globe({ globeConfig, data }: WorldProps) {
     globeRef.current
       .atmosphereColor(defaultProps.atmosphereColor)
       .atmosphereAltitude(defaultProps.atmosphereAltitude)
-      .hexPolygonColor(() => defaultProps.polygonColor)
+      .hexPolygonColor(dotColor)
       .arcColor((e: any) => globeConfig.arcColor ?? e.color)
       .ringColor((e: any) => (t: number) => (ring ? `rgba(${ring.r}, ${ring.g}, ${ring.b}, ${1 - t})` : e.color(t)));
   }, [globeConfig, globeData]);
@@ -229,8 +236,9 @@ export function Globe({ globeConfig, data }: WorldProps) {
         Math.floor((data.length * 4) / 5)
       );
 
+      // The first point is where the routes start: it always pulses.
       globeRef.current.ringsData(
-        globeData.filter((d, i) => numbersOfRings.includes(i))
+        globeData.filter((d, i) => i === 0 || numbersOfRings.includes(i))
       );
     }, 2000);
 

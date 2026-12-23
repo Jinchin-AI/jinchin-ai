@@ -6,7 +6,7 @@ import type { GlobeConfig } from "../ui/globe";
 
 const World = dynamic(() => import("../ui/globe").then((m) => m.World), { ssr: false });
 
-// The settings and routes of the original, in white and this site's greens.
+// The settings of the original, in white and this site's greens.
 const LIGHT: GlobeConfig = {
   pointSize: 4,
   globeColor: "#ffffff",
@@ -17,15 +17,17 @@ const LIGHT: GlobeConfig = {
   emissiveIntensity: 0.45,
   shininess: 0.9,
   polygonColor: "rgba(20,122,64,0.95)",
+  highlight: { name: "Mongolia", color: "#30d158" },
   ambientLight: "#ffffff",
   directionalLeftLight: "#ffffff",
   directionalTopLight: "#ffffff",
   pointLight: "#ffffff",
-  arcTime: 1000,
+  arcTime: 1200,
   arcLength: 0.9,
+  arcGap: 3,
   rings: 1,
   maxRings: 3,
-  initialPosition: { lat: 22.3193, lng: 114.1694 },
+  initialPosition: { lat: 47.9184, lng: 106.9177 },
   autoRotate: true,
   autoRotateSpeed: 0.5,
 };
@@ -37,374 +39,61 @@ const DARK: GlobeConfig = {
   emissive: "#aab5af",
   emissiveIntensity: 0.25,
   polygonColor: "rgba(16,98,52,0.95)",
+  highlight: { name: "Mongolia", color: "#3ddc6a" },
   arcColor: "#1fa851",
 };
 /** Beside a form (auth-shell.tsx), cut off by the corner: turned so that Mongolia is in the part that shows. */
 const CLOSE = { initialPosition: { lat: 47, lng: 128 }, atmosphereAltitude: 0.07 };
 const VIEWS = { front: { light: LIGHT, dark: DARK }, close: { light: { ...LIGHT, ...CLOSE }, dark: { ...DARK, ...CLOSE } } };
 const colors = ["#1fb655", "#1a7f45", "#30d158"];
-const sampleArcs = [
-  {
-    order: 1,
-    startLat: -19.885592,
-    startLng: -43.951191,
-    endLat: -22.9068,
-    endLng: -43.1729,
-    arcAlt: 0.1,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 1,
-    startLat: 28.6139,
-    startLng: 77.209,
-    endLat: 3.139,
-    endLng: 101.6869,
-    arcAlt: 0.2,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 1,
-    startLat: -19.885592,
-    startLng: -43.951191,
-    endLat: -1.303396,
-    endLng: 36.852443,
-    arcAlt: 0.5,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 2,
-    startLat: 1.3521,
-    startLng: 103.8198,
-    endLat: 35.6762,
-    endLng: 139.6503,
-    arcAlt: 0.2,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 2,
-    startLat: 51.5072,
-    startLng: -0.1276,
-    endLat: 3.139,
-    endLng: 101.6869,
-    arcAlt: 0.3,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 2,
-    startLat: -15.785493,
-    startLng: -47.909029,
-    endLat: 36.162809,
-    endLng: -115.119411,
-    arcAlt: 0.3,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 3,
-    startLat: -33.8688,
-    startLng: 151.2093,
-    endLat: 22.3193,
-    endLng: 114.1694,
-    arcAlt: 0.3,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 3,
-    startLat: 21.3099,
-    startLng: -157.8581,
-    endLat: 40.7128,
-    endLng: -74.006,
-    arcAlt: 0.3,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 3,
-    startLat: -6.2088,
-    startLng: 106.8456,
-    endLat: 51.5072,
-    endLng: -0.1276,
-    arcAlt: 0.3,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 4,
-    startLat: 11.986597,
-    startLng: 8.571831,
-    endLat: -15.595412,
-    endLng: -56.05918,
-    arcAlt: 0.5,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 4,
-    startLat: -34.6037,
-    startLng: -58.3816,
-    endLat: 22.3193,
-    endLng: 114.1694,
-    arcAlt: 0.7,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 4,
-    startLat: 51.5072,
-    startLng: -0.1276,
-    endLat: 48.8566,
-    endLng: -2.3522,
-    arcAlt: 0.1,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 5,
-    startLat: 14.5995,
-    startLng: 120.9842,
-    endLat: 51.5072,
-    endLng: -0.1276,
-    arcAlt: 0.3,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 5,
-    startLat: 1.3521,
-    startLng: 103.8198,
-    endLat: -33.8688,
-    endLng: 151.2093,
-    arcAlt: 0.2,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 5,
-    startLat: 34.0522,
-    startLng: -118.2437,
-    endLat: 48.8566,
-    endLng: -2.3522,
-    arcAlt: 0.2,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 6,
-    startLat: -15.432563,
-    startLng: 28.315853,
-    endLat: 1.094136,
-    endLng: -63.34546,
-    arcAlt: 0.7,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 6,
-    startLat: 37.5665,
-    startLng: 126.978,
-    endLat: 35.6762,
-    endLng: 139.6503,
-    arcAlt: 0.1,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 6,
-    startLat: 22.3193,
-    startLng: 114.1694,
-    endLat: 51.5072,
-    endLng: -0.1276,
-    arcAlt: 0.3,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 7,
-    startLat: -19.885592,
-    startLng: -43.951191,
-    endLat: -15.595412,
-    endLng: -56.05918,
-    arcAlt: 0.1,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 7,
-    startLat: 48.8566,
-    startLng: -2.3522,
-    endLat: 52.52,
-    endLng: 13.405,
-    arcAlt: 0.1,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 7,
-    startLat: 52.52,
-    startLng: 13.405,
-    endLat: 34.0522,
-    endLng: -118.2437,
-    arcAlt: 0.2,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 8,
-    startLat: -8.833221,
-    startLng: 13.264837,
-    endLat: -33.936138,
-    endLng: 18.436529,
-    arcAlt: 0.2,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 8,
-    startLat: 49.2827,
-    startLng: -123.1207,
-    endLat: 52.3676,
-    endLng: 4.9041,
-    arcAlt: 0.2,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 8,
-    startLat: 1.3521,
-    startLng: 103.8198,
-    endLat: 40.7128,
-    endLng: -74.006,
-    arcAlt: 0.5,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 9,
-    startLat: 51.5072,
-    startLng: -0.1276,
-    endLat: 34.0522,
-    endLng: -118.2437,
-    arcAlt: 0.2,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 9,
-    startLat: 22.3193,
-    startLng: 114.1694,
-    endLat: -22.9068,
-    endLng: -43.1729,
-    arcAlt: 0.7,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 9,
-    startLat: 1.3521,
-    startLng: 103.8198,
-    endLat: -34.6037,
-    endLng: -58.3816,
-    arcAlt: 0.5,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 10,
-    startLat: -22.9068,
-    startLng: -43.1729,
-    endLat: 28.6139,
-    endLng: 77.209,
-    arcAlt: 0.7,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 10,
-    startLat: 34.0522,
-    startLng: -118.2437,
-    endLat: 31.2304,
-    endLng: 121.4737,
-    arcAlt: 0.3,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 10,
-    startLat: -6.2088,
-    startLng: 106.8456,
-    endLat: 52.3676,
-    endLng: 4.9041,
-    arcAlt: 0.3,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 11,
-    startLat: 41.9028,
-    startLng: 12.4964,
-    endLat: 34.0522,
-    endLng: -118.2437,
-    arcAlt: 0.2,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 11,
-    startLat: -6.2088,
-    startLng: 106.8456,
-    endLat: 31.2304,
-    endLng: 121.4737,
-    arcAlt: 0.2,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 11,
-    startLat: 22.3193,
-    startLng: 114.1694,
-    endLat: 1.3521,
-    endLng: 103.8198,
-    arcAlt: 0.2,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 12,
-    startLat: 34.0522,
-    startLng: -118.2437,
-    endLat: 37.7749,
-    endLng: -122.4194,
-    arcAlt: 0.1,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 12,
-    startLat: 35.6762,
-    startLng: 139.6503,
-    endLat: 22.3193,
-    endLng: 114.1694,
-    arcAlt: 0.2,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 12,
-    startLat: 22.3193,
-    startLng: 114.1694,
-    endLat: 34.0522,
-    endLng: -118.2437,
-    arcAlt: 0.3,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 13,
-    startLat: 52.52,
-    startLng: 13.405,
-    endLat: 22.3193,
-    endLng: 114.1694,
-    arcAlt: 0.3,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 13,
-    startLat: 11.986597,
-    startLng: 8.571831,
-    endLat: 35.6762,
-    endLng: 139.6503,
-    arcAlt: 0.3,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 13,
-    startLat: -22.9068,
-    startLng: -43.1729,
-    endLat: -34.6037,
-    endLng: -58.3816,
-    arcAlt: 0.1,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
-  {
-    order: 14,
-    startLat: -33.936138,
-    startLng: 18.436529,
-    endLat: 21.395643,
-    endLng: 39.883798,
-    arcAlt: 0.3,
-    color: colors[Math.floor(Math.random() * (colors.length - 1))],
-  },
+const HOME = { lat: 47.9184, lng: 106.9177 }; // Ulaanbaatar
+// Where Mongolia's goods come from and go to, near and far mixed so the launches alternate.
+const PLACES: [number, number][] = [
+  [39.9042, 116.4074], // Beijing
+  [55.7558, 37.6173], // Moscow
+  [37.5665, 126.978], // Seoul
+  [50.1109, 8.6821], // Frankfurt
+  [43.6531, 111.9772], // Erenhot, across from Zamyn-Üüd
+  [34.0522, -118.2437], // Los Angeles
+  [35.6762, 139.6503], // Tokyo
+  [25.2048, 55.2708], // Dubai
+  [52.287, 104.305], // Irkutsk
+  [51.5072, -0.1276], // London
+  [31.2304, 121.4737], // Shanghai
+  [41.0082, 28.9784], // Istanbul
+  [39.3434, 117.3616], // Tianjin
+  [40.7128, -74.006], // New York
+  [51.1694, 71.4491], // Astana
+  [1.3521, 103.8198], // Singapore
+  [55.0084, 82.9357], // Novosibirsk
+  [48.8566, 2.3522], // Paris
+  [22.3193, 114.1694], // Hong Kong
+  [-33.8688, 151.2093], // Sydney
+  [43.1332, 131.9113], // Vladivostok
+  [28.6139, 77.209], // Delhi
+  [21.0278, 105.8342], // Hanoi
+  [49.2827, -123.1207], // Vancouver
+  [52.52, 13.405], // Berlin
+  [13.7563, 100.5018], // Bangkok
+  [25.033, 121.5654], // Taipei
+  [47.3769, 8.5417], // Zurich
+  [35.1796, 129.0756], // Busan
+  [45.4642, 9.19], // Milan
 ];
+const RAD = Math.PI / 180;
+/** Angle between two places, in radians: the farther, the higher the arc. */
+const apart = (lat: number, lng: number) =>
+  2 * Math.asin(Math.sqrt(Math.sin(((lat - HOME.lat) * RAD) / 2) ** 2 + Math.cos(HOME.lat * RAD) * Math.cos(lat * RAD) * Math.sin(((lng - HOME.lng) * RAD) / 2) ** 2));
+// Every route leaves Ulaanbaatar, a few at a time, each again every few seconds.
+const routes = PLACES.map(([lat, lng], i) => ({
+  order: 1 + i * 0.15,
+  startLat: HOME.lat,
+  startLng: HOME.lng,
+  endLat: lat,
+  endLng: lng,
+  arcAlt: Math.min(0.6, 0.06 + 0.19 * apart(lat, lng)),
+  color: colors[i % colors.length],
+}));
 
 /** No WebGL, or a file that did not arrive: the hero's words stand on their own. */
 class Quiet extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -434,7 +123,7 @@ export function HeroGlobe({ view = "front" }: { view?: keyof typeof VIEWS }) {
     <div ref={box} aria-hidden className="absolute inset-0 cursor-grab active:cursor-grabbing [&_*]:touch-pan-y!">
       {state && (
         <Quiet>
-          <World data={sampleArcs} globeConfig={VIEWS[view][theme ?? "light"]} {...state} />
+          <World data={routes} globeConfig={VIEWS[view][theme ?? "light"]} {...state} />
         </Quiet>
       )}
     </div>
