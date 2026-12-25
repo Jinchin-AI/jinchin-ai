@@ -1,6 +1,6 @@
 import { useState, type RefObject } from "react";
 import { MAX_LINES } from "@/lib/api";
-import { sampleLines } from "@/lib/samples";
+import { sampleInvoice } from "@/lib/samples";
 import type { ParsedSheet } from "@/lib/spreadsheet";
 import { AlertIcon, ArrowIcon, CameraIcon, UploadIcon } from "../icons";
 import { IdleRing } from "./idle-ring";
@@ -166,7 +166,7 @@ export function UploadPanel({ upload, changeUpload, uploadError, failedFile, rea
               </button>
             )}
           </form>
-          <button type="button" onClick={() => onText(sampleLines())} className="shrink-0 text-sm font-semibold text-brand underline-offset-4 hover:underline">
+          <button type="button" onClick={() => handleFile(sampleInvoice())} className="shrink-0 text-sm font-semibold text-brand underline-offset-4 hover:underline">
             Жишээ бараагаар туршиж үзэх
           </button>
           </div>
